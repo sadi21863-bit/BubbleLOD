@@ -1,0 +1,179 @@
+# For syntax, see https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
+# This workflow is automatically triggered for every push and pull request, to verify that everything still builds.
+
+name: Continuous Integration
+on:
+  workflow_call:
+  push:
+  pull_request:
+  merge_group:
+
+jobs:
+  build:
+    continue-on-error: ${{ matrix.simulation_profile == 'hybrid' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Test a few selected combinations of parameters ("test case matrix").
+        # While it would be nice to test all needed combinations, in practice this would a waste of CI usage time.
+        # By building just with a few combinations, we only need a few runners,
+        # while still achieving adequate coverage.
+        # To make a full build with all combinations, use the make_build.yml workflow instead.
+        #
+        # This has to be a real matrix axis, not an `include:` list. `include:` entries
+        # are merged into every combination of the other axes (a later entry overwrites
+        # values added by an earlier one), so an include list combined with the
+        # `simulation_profile` axis below would only ever build the *last* row.
+        target:
+          - { platform: linux, arch: x86_64, os: ubuntu-22.04, type: template_debug, precision: single }
+          - { platform: windows, arch: x86_64, os: windows-latest, type: template_debug, precision: single }
+          - { platform: macos, arch: universal, os: macos-latest, type: template_debug, precision: single }
+          - { platform: android, arch: arm64, os: ubuntu-22.04, type: template_debug, precision: single }
+          - { platform: web, arch: wasm32, os: ubuntu-22.04, type: template_release, precision: double }
+        # Second axis: the simulation backend. The "cpp" profile builds the C++ extension
+        # only (default); the "hybrid" profile additionally builds the Rust core in rust/
+        # and links it statically. A hybrid failure doesn't fail the build job.
+        simulation_profile: [cpp, hybrid]
+    runs-on: ${{ matrix.target.os }}
+    steps:
+      # Clone this repository
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      # Lint
+      #- name: Setup clang-format
+      #  shell: bash
+      #  run: |
+      #    python -m pip install clang-format
+      #- name: Run clang-format
+      #  shell: bash
+      #  run: |
+      #    clang-format src/** --dry-run --Werror
+
+      # Add linux x86_32 toolchain
+      - name: Install multilib support
+        if: ${{ matrix.target.platform == 'linux' && matrix.target.arch == 'x86_32' }}
+        run: |
+          sudo apt-get update && sudo apt-get install -y gcc-multilib g++-multilib
+
+      # The hybrid simulation profile builds the Rust core first (SConstruct runs
+      # `cargo build --release --manifest-path=rust/Cargo.toml`), so a stable
+      # toolchain is needed for those matrix columns.
+      - name: Install Rust toolchain
+        if: ${{ matrix.simulation_profile == 'hybrid' }}
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust builds
+        if: ${{ matrix.simulation_profile == 'hybrid' }}
+        uses: Swatinem/rust-cache@v2
+
+      # Setup dependencies
+      - name: Setup godot-cpp
+        uses: ./godot-cpp/.github/actions/setup-godot-cpp
+        with:
+          platform: ${{ matrix.target.platform }}
+          em-version: 3.1.62
+
+      # Build GDExtension (with caches)
+
+      - name: Restore .scons_cache
+        uses: ./godot-cpp/.github/actions/godot-cache-restore
+        with:
+          scons-cache: ${{ github.workspace }}/.scons-cache/
+          cache-name: ${{ matrix.target.platform }}_${{ matrix.target.arch }}_${{ matrix.target.precision }}_${{ matrix.target.type }}_${{ matrix.simulation_profile }}
+
+      - name: Build GDExtension
+        shell: sh
+        env:
+          SCONS_CACHE: ${{ github.workspace }}/.scons-cache/
+        run: |
+          scons target=${{ matrix.target.type }} platform=${{ matrix.target.platform }} arch=${{ matrix.target.arch }} precision=${{ matrix.target.precision }} simulation_profile=${{ matrix.simulation_profile }}
+
+      - name: Save .scons_cache
+        uses: ./godot-cpp/.github/actions/godot-cache-save
+        with:
+          scons-cache: ${{ github.workspace }}/.scons-cache/
+          cache-name: ${{ matrix.target.platform }}_${{ matrix.target.arch }}_${{ matrix.target.precision }}_${{ matrix.target.type }}_${{ matrix.simulation_profile }}
+
+      # Upload the cpp-profile build so the smoke-test job can run the headless
+      # test suite against it. The hybrid profile is exercised at build level
+      # (the smoke test only needs one library per OS).
+      - name: Upload build artifact
+        if: ${{ matrix.simulation_profile == 'cpp' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: hybrid_sim-${{ matrix.target.platform }}-${{ matrix.target.type }}-cpp
+          path: |
+            ${{ github.workspace }}/demo/bin/${{ matrix.target.platform }}/**
+          if-no-files-found: error
+          retention-days: 3
+
+  # Smoke tests: boot the demo project headlessly with a real Godot editor build
+  # and run the test suite, using the library that the build job for the same OS
+  # just produced. A non-zero exit code from the test script fails the job.
+  #
+  # The official Godot editor binaries are single-precision builds with debug
+  # features enabled, so the loader looks for keys like
+  # `linux.x86_64.single.debug`. The two smoke-test matrix rows below therefore
+  # have to stay in sync with `type: template_debug` + `precision: single` in the
+  # build matrix; otherwise the extension silently fails to load and every test
+  # fails with "Identifier HybridSimulationManager not declared".
+  smoke-test:
+    needs: build
+    # `continue-on-error` does not change a job's result for `needs`: a failed
+    # hybrid leg would otherwise skip the smoke test entirely. Run unless the
+    # whole workflow was cancelled; a missing cpp artifact still fails the
+    # download step, which is the desired outcome.
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - godot: { os: ubuntu-22.04, platform: linux, target-type: template_debug }
+          - godot: { os: windows-latest, platform: windows, target-type: template_debug }
+
+    runs-on: ${{ matrix.godot.os }}
+    steps:
+      # Clone this repository (demo project, .gdextension and test suite).
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download Godot 4.7.2-stable editor (Linux)
+        if: ${{ runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          curl --fail --location --retry 3 --output godot.zip "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip"
+          unzip -o godot.zip -d godot
+          chmod +x godot/Godot_v4.7.2-stable_linux.x86_64
+
+      - name: Download Godot 4.7.2-stable editor (Windows)
+        if: ${{ runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip" -OutFile "godot.zip"
+          Expand-Archive -Path "godot.zip" -DestinationPath "godot"
+
+      - name: Download the cpp-profile build artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: hybrid_sim-${{ matrix.godot.platform }}-${{ matrix.godot.target-type }}-cpp
+          path: demo/bin/${{ matrix.godot.platform }}
+
+      - name: Show the downloaded build output
+        shell: bash
+        run: |
+          find demo/bin -type f
+
+      - name: Run headless test suite (Linux)
+        if: ${{ runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          ./godot/Godot_v4.7.2-stable_linux.x86_64 --path demo --headless --script res://test/run_tests.gd
+
+      - name: Run headless test suite (Windows)
+        if: ${{ runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          & "./godot/Godot_v4.7.2-stable_win64.exe" --path demo --headless --script res://test/run_tests.gd

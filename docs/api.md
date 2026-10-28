@@ -1,0 +1,154 @@
+# API reference — `HybridSimulationManager`
+
+GDScript-facing reference generated from `src/hybrid_manager.h` / `src/hybrid_manager.cpp`. The class extends `Node` and is registered at scene initialization level as `HybridSimulationManager`.
+
+```gdscript
+var sim := HybridSimulationManager.new()
+add_child(sim)
+```
+
+All work happens on the main thread, normally inside `_physics_process` (or explicitly via `debug_force_tick()`). The manager needs a focus point (a valid `player_path` node or `debug_set_focus()`) before any activation or deactivation can occur; frozen-tier kinematics still advance without one.
+
+## Exported properties
+
+| Property | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `activate_radius` | `float` | `150.0` | Distance threshold (compared as squared distance) at which a frozen/unsynced entity becomes active. Negative values clamp to `0`. Raising it above `deactivate_radius` also raises `deactivate_radius` to match. |
+| `deactivate_radius` | `float` | `180.0` | Exit threshold; an active entity freezes only when its squared distance is **greater** than this. Values below `activate_radius` clamp up to `activate_radius`. |
+| `sim_tick_hz` | `float` | `30.0` | Frozen-tier tick rate. Values below `1.0` clamp to `1.0`. |
+| `spawn_budget_per_frame` | `int` | `24` | Maximum activations per simulation tick. Values below `0` clamp to `0`. Despite the name, the budget is applied per tick; `_physics_process` may run up to 4 ticks in one frame. |
+| `player_path` | `NodePath` | empty | Path resolved with `get_node_or_null()` relative to the manager. Must resolve to a `Node3D`; the focus is its `global_position`. |
+| `pool_allow_grow` | `bool` | `true` | When `false`, an empty archetype pool makes activation fail and emits `pool_exhausted` instead of instantiating a new node. |
+
+Hysteresis is the pair `activate_radius` / `deactivate_radius`: an entity already active stays active anywhere inside `deactivate_radius`, so strafing the 150–180 m ring produces no churn.
+
+## Methods
+
+### `register_archetype(name: StringName, scene: PackedScene, pool_size: int) -> void`
+
+Registers (or re-registers) an archetype and pre-instantiates `pool_size` nodes into its pool. Negative `pool_size` is treated as `0`. The scene root must be a `Node3D`; a null scene, an empty name, or a non-`Node3D` root logs an error and is rejected. Re-registering an existing name reuses the same archetype id, replaces the stored scene, and **appends** another `pool_size` instances to the existing pool rather than clearing it.
+
+### `spawn(archetype: StringName, position: Vector3, rotation_y: float) -> int`
+
+Allocates a slot and returns its packed handle. The entity always starts in `"frozen"` state, at `position`, with yaw `rotation_y` (radians) and **zero velocity**. `spawn()` never takes a node from the pool. An unregistered archetype logs an error and returns `0`; `0` is never a valid handle.
+
+### `despawn(handle: int) -> bool`
+
+Removes the entity and recycles its slot. If the entity was active, its node is disconnected from the watchdog and returned to the archetype pool. Returns `false` for a stale, unknown, or already-despawned handle. Does **not** emit `entity_deactivated`.
+
+### `get_state(handle: int) -> Dictionary`
+
+Returns a snapshot, or an empty `Dictionary` for an invalid/stale handle. Keys:
+
+| Key | Type | Value |
+| --- | --- | --- |
+| `position` | `Vector3` | Last known simulation position (written back from the node on deactivation). |
+| `velocity` | `Vector3` | Current velocity plane value; always `Vector3.ZERO` until a velocity API exists. |
+| `health` | `int` | Always `100` in the current scaffold. |
+| `archetype` | `StringName` | Registered archetype name. |
+| `state` | `String` | `"frozen"`, `"active"`, or `"unsynced"`. |
+| `index` | `int` | Slot index (lower 32 bits of the handle). |
+| `generation` | `int` | Slot generation, 31-bit masked. |
+| `handle` | `int` | The handle argument, echoed back. |
+
+### `query_radius(center: Vector3, radius: float) -> Array`
+
+Returns an `Array` of integer handles for every live slot (frozen, active, or unsynced) whose position is within `radius` of `center`, inclusive. Negative radii return an empty array. Linear scan over capacity.
+
+### `debug_stats() -> Dictionary`
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `active` | `int` | Slots in `"active"` state. |
+| `frozen` | `int` | Slots in `"frozen"` state. |
+| `unsynced` | `int` | Slots in `"unsynced"` state. |
+| `total` | `int` | Live slots (`active + frozen + unsynced`). |
+| `activations_last_tick` | `int` | Activations performed by the most recent tick. |
+| `deactivations_last_tick` | `int` | Deactivations performed by the most recent tick. |
+| `sim_ms_last_tick` | `float` | Wall-clock duration of the most recent tick, in milliseconds. |
+| `pool_free` | `Dictionary` | Parked node count per archetype name: `{ &"wanderer": 256, ... }`. |
+
+Counters are reset at the start of every tick, including ticks driven by `debug_force_tick()`.
+
+### `debug_set_focus(position: Vector3) -> void`
+
+Sets a manual focus point and marks it valid. A resolvable `player_path` takes priority over this value; the manual focus is used as a fallback.
+
+### `debug_force_tick(delta: float) -> void`
+
+Runs one full simulation tick immediately with the given `delta`, bypassing the accumulator and the 4-tick cap. It does **not** call `pull_active_positions()` first, so active-node transforms are not sampled before the tick. Intended for tests and tooling.
+
+### `save_world(path: String) -> Error`
+
+Not implemented. Prints a notice and returns `ERR_UNAVAILABLE`.
+
+### `load_world(path: String) -> Error`
+
+Not implemented. Prints a notice and returns `ERR_UNAVAILABLE`.
+
+## Signals
+
+| Signal | Arguments | When |
+| --- | --- | --- |
+| `entity_activated` | `index: int, generation: int, node: Node3D` | After a node is reparented, positioned, made visible, and marked active. Emitted from inside the tick. |
+| `entity_deactivated` | `index: int, generation: int` | After the node's position/yaw are written back, the node is parked, and the slot is marked frozen. Emitted from inside the tick. |
+| `pool_exhausted` | `archetype: StringName` | Activation could not obtain a node because `pool_allow_grow` is `false` (or instantiation failed). Emitted at most once per archetype per tick. |
+
+`index` and `generation` are the two halves of a handle: `handle == (generation << 32) | index`. Signals are not emitted for `despawn()`, and the watchdog path deliberately does not emit `entity_deactivated`.
+
+## Handles
+
+Handles are packed signed 64-bit integers:
+
+```text
+handle = (generation << 32) | index
+```
+
+- `index` is the slot, reused through a free list.
+- `generation` starts at `1`, increments on despawn, and is masked to 31 bits (`0x7FFFFFFF`); zero is skipped, so the packed value always stays positive and fits a GDScript `int`.
+- `despawn()` and `get_state()` validate both index and generation. A stale handle is rejected (`false` / empty `Dictionary`) instead of aliasing a recycled entity.
+
+## Usage example
+
+```gdscript
+extends Node3D
+
+@onready var sim: HybridSimulationManager = $SimManager
+
+func _ready() -> void:
+    sim.activate_radius = 150.0
+    sim.deactivate_radius = 180.0
+    sim.sim_tick_hz = 30.0
+    sim.spawn_budget_per_frame = 24
+    sim.player_path = ^"../Player"
+
+    sim.register_archetype("wanderer", preload("res://Wanderer.tscn"), 256)
+
+    sim.entity_activated.connect(_on_entity_activated)
+    sim.entity_deactivated.connect(_on_entity_deactivated)
+    sim.pool_exhausted.connect(_on_pool_exhausted)
+
+    for i in 10_000:
+        var pos := Vector3(randf_range(-1000.0, 1000.0), 0.0, randf_range(-1000.0, 1000.0))
+        sim.spawn("wanderer", pos, randf() * TAU)
+
+
+func _on_entity_activated(index: int, generation: int, node: Node3D) -> void:
+    # Bind gameplay logic here. `node` is a pooled archetype instance.
+    pass
+
+
+func _on_entity_deactivated(index: int, generation: int) -> void:
+    pass
+
+
+func _on_pool_exhausted(archetype: StringName) -> void:
+    push_warning("hybrid_sim: pool exhausted for %s" % archetype)
+```
+
+## Behavior notes
+
+- **No velocity yet.** `spawn()` hard-codes `Vector3.ZERO` velocity and no setter is exposed, so frozen entities do not move. The demo therefore exercises activation churn by orbiting the focus through a static field.
+- **Active nodes are authoritative.** Each physics frame `_physics_process()` pulls `global_position` from every active node into the SoA position plane. The manager never writes active transforms per frame; gameplay scripts may move the node freely.
+- **Deactivation write-back** captures `global_position` and global yaw only. Other node properties are not sampled.
+- **Activation requires a tick.** Spawning inside the activate radius does not create a node immediately; the next tick (or `debug_force_tick()`) performs the transition.

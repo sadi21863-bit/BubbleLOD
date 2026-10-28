@@ -1,0 +1,143 @@
+#ifndef HYBRID_SIM_MANAGER_H
+#define HYBRID_SIM_MANAGER_H
+
+#include <cstdint>
+#include <unordered_map>
+#include <vector>
+
+#include <godot_cpp/classes/global_constants.hpp>
+#include <godot_cpp/classes/node.hpp>
+#include <godot_cpp/classes/node3d.hpp>
+#include <godot_cpp/classes/packed_scene.hpp>
+#include <godot_cpp/variant/array.hpp>
+#include <godot_cpp/variant/callable.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/node_path.hpp>
+#include <godot_cpp/variant/string.hpp>
+#include <godot_cpp/variant/string_name.hpp>
+#include <godot_cpp/variant/vector3.hpp>
+
+#include "sim_state.h"
+
+namespace godot {
+
+// HybridSimulationManager
+//
+// Simulation-LOD bubble manager:
+//   - Every spawned entity always has a slot in SimState (flat SoA planes).
+//   - FROZEN entities exist only as numbers; they integrate at sim_tick_hz.
+//   - ACTIVE entities own a pooled Node3D inside the activate radius.
+//   - Hysteresis: activation <= activate_radius, deactivation > deactivate_radius.
+//   - Activation is budgeted per tick and processes nearest entities first.
+//
+// The manager never pre-assigns nodes on spawn(). Nodes are only taken from the
+// per-archetype pool during a tick, which keeps 10k+ spawns cheap.
+class HybridSimulationManager : public Node {
+	GDCLASS(HybridSimulationManager, Node)
+
+public:
+	HybridSimulationManager();
+	~HybridSimulationManager() override;
+
+	// Exported properties.
+	void set_activate_radius(double p_radius);
+	double get_activate_radius() const { return activate_radius_; }
+
+	void set_deactivate_radius(double p_radius);
+	double get_deactivate_radius() const { return deactivate_radius_; }
+
+	void set_sim_tick_hz(double p_hz);
+	double get_sim_tick_hz() const { return sim_tick_hz_; }
+
+	void set_spawn_budget_per_frame(int p_budget);
+	int get_spawn_budget_per_frame() const { return spawn_budget_per_frame_; }
+
+	void set_player_path(const NodePath &p_path) { player_path_ = p_path; }
+	NodePath get_player_path() const { return player_path_; }
+
+	void set_pool_allow_grow(bool p_allow) { pool_allow_grow_ = p_allow; }
+	bool get_pool_allow_grow() const { return pool_allow_grow_; }
+
+	// Public API (names/semantics are relied on by demo/test/run_tests.gd).
+	void register_archetype(const StringName &p_name, const Ref<PackedScene> &p_scene, int p_pool_size);
+	int64_t spawn(const StringName &p_archetype, const Vector3 &p_position, double p_rotation_y);
+	bool despawn(int64_t p_handle);
+	Dictionary get_state(int64_t p_handle) const;
+	Array query_radius(const Vector3 &p_center, double p_radius) const;
+	Dictionary debug_stats() const;
+	void debug_set_focus(const Vector3 &p_position);
+	void debug_force_tick(double p_delta);
+	Error save_world(const String &p_path);
+	Error load_world(const String &p_path);
+
+protected:
+	static void _bind_methods();
+	void _notification(int p_what);
+	void _ready() override;
+	void _physics_process(double p_delta) override;
+
+private:
+	struct ArchetypeRuntime {
+		uint32_t id = 0;
+		Ref<PackedScene> scene;
+		std::vector<ObjectID> pool;
+	};
+
+	struct ActivationCandidate {
+		uint32_t index = 0;
+		uint64_t spawn_serial = 0;
+		float distance_sq = 0.0f;
+	};
+
+	Node *ensure_pool_root();
+	Node3D *instantiate_archetype(const ArchetypeRuntime &p_archetype);
+	Node3D *acquire_node(uint32_t p_archetype_id, bool &r_exhausted);
+	void park_node(Node3D *p_node);
+	void release_node(uint32_t p_index, Node3D *p_node);
+	void activate_index(uint32_t p_index, Node3D *p_node);
+	void connect_watchdog(uint32_t p_index, Node3D *p_node);
+	void disconnect_watchdog(uint32_t p_index, Node3D *p_node);
+	void mark_unsynced(uint32_t p_index);
+	void pull_active_positions();
+	bool resolve_focus(Vector3 &r_focus) const;
+	void run_tick(float p_delta);
+
+	// Watchdog callback. Bound to both slot index and generation so a stale
+	// connection cannot corrupt a recycled slot.
+	void _on_node_tree_exiting(int64_t p_index, int64_t p_generation);
+
+	// Exported properties.
+	double activate_radius_ = 150.0;
+	double deactivate_radius_ = 180.0;
+	double sim_tick_hz_ = 30.0;
+	int spawn_budget_per_frame_ = 24;
+	NodePath player_path_;
+	bool pool_allow_grow_ = true;
+
+	// Simulation data.
+	SimState sim_;
+	std::unordered_map<uint32_t, ArchetypeRuntime> archetypes_;
+	std::unordered_map<uint32_t, Node3D *> active_by_index_;
+	std::unordered_map<uint32_t, Callable> watchdog_by_index_;
+	Node *pool_root_ = nullptr;
+
+	// Focus / tick bookkeeping.
+	Vector3 debug_focus_;
+	bool has_debug_focus_ = false;
+	double accumulator_ = 0.0;
+	int activations_last_tick_ = 0;
+	int deactivations_last_tick_ = 0;
+	float sim_ms_last_tick_ = 0.0f;
+	bool despawn_in_progress_ = false;
+	bool shutting_down_ = false;
+	bool ticking_ = false;
+
+	// Reused scratch buffers (no per-tick allocations once warmed up).
+	std::vector<uint32_t> deactivate_scratch_;
+	std::vector<ActivationCandidate> activation_scratch_;
+	std::vector<uint32_t> exhausted_scratch_;
+};
+
+} // namespace godot
+
+#endif // HYBRID_SIM_MANAGER_H

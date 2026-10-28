@@ -1,0 +1,724 @@
+#include "hybrid_manager.h"
+
+#include "hybrid_config.h"
+
+#include <algorithm>
+#include <chrono>
+
+#include <godot_cpp/classes/global_constants.hpp>
+#include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/core/error_macros.hpp>
+#include <godot_cpp/core/memory.hpp>
+#include <godot_cpp/core/object.hpp>
+#include <godot_cpp/core/print_string.hpp>
+#include <godot_cpp/variant/basis.hpp>
+#include <godot_cpp/variant/callable_method_pointer.hpp>
+#include <godot_cpp/variant/vector3.hpp>
+
+namespace godot {
+
+namespace {
+
+String state_to_string(uint8_t p_state) {
+	switch (p_state) {
+		case SimState::STATE_FROZEN:
+			return String("frozen");
+		case SimState::STATE_ACTIVE:
+			return String("active");
+		case SimState::STATE_UNSYNCED:
+			return String("unsynced");
+		default:
+			return String("unknown");
+	}
+}
+
+double distance_squared(const Vector3 &p_a, const Vector3 &p_b) {
+	const double dx = static_cast<double>(p_a.x) - static_cast<double>(p_b.x);
+	const double dy = static_cast<double>(p_a.y) - static_cast<double>(p_b.y);
+	const double dz = static_cast<double>(p_a.z) - static_cast<double>(p_b.z);
+	return dx * dx + dy * dy + dz * dz;
+}
+
+} // namespace
+
+HybridSimulationManager::HybridSimulationManager() = default;
+
+HybridSimulationManager::~HybridSimulationManager() {
+	// Node's NOTIFICATION_PREDELETE deletes children (active nodes and PoolRoot)
+	// before this destructor runs, so there is nothing left to free here. Just
+	// make sure no Callable can call back into a partially destroyed manager.
+	shutting_down_ = true;
+	active_by_index_.clear();
+	watchdog_by_index_.clear();
+	archetypes_.clear();
+}
+
+void HybridSimulationManager::set_activate_radius(double p_radius) {
+	activate_radius_ = (p_radius < 0.0) ? 0.0 : p_radius;
+	if (deactivate_radius_ < activate_radius_) {
+		deactivate_radius_ = activate_radius_;
+	}
+}
+
+void HybridSimulationManager::set_deactivate_radius(double p_radius) {
+	deactivate_radius_ = (p_radius < activate_radius_) ? activate_radius_ : p_radius;
+}
+
+void HybridSimulationManager::set_sim_tick_hz(double p_hz) {
+	sim_tick_hz_ = (p_hz < 1.0) ? 1.0 : p_hz;
+}
+
+void HybridSimulationManager::set_spawn_budget_per_frame(int p_budget) {
+	spawn_budget_per_frame_ = (p_budget < 0) ? 0 : p_budget;
+}
+
+void HybridSimulationManager::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("set_activate_radius", "radius"), &HybridSimulationManager::set_activate_radius);
+	ClassDB::bind_method(D_METHOD("get_activate_radius"), &HybridSimulationManager::get_activate_radius);
+	ClassDB::bind_method(D_METHOD("set_deactivate_radius", "radius"), &HybridSimulationManager::set_deactivate_radius);
+	ClassDB::bind_method(D_METHOD("get_deactivate_radius"), &HybridSimulationManager::get_deactivate_radius);
+	ClassDB::bind_method(D_METHOD("set_sim_tick_hz", "hz"), &HybridSimulationManager::set_sim_tick_hz);
+	ClassDB::bind_method(D_METHOD("get_sim_tick_hz"), &HybridSimulationManager::get_sim_tick_hz);
+	ClassDB::bind_method(D_METHOD("set_spawn_budget_per_frame", "budget"), &HybridSimulationManager::set_spawn_budget_per_frame);
+	ClassDB::bind_method(D_METHOD("get_spawn_budget_per_frame"), &HybridSimulationManager::get_spawn_budget_per_frame);
+	ClassDB::bind_method(D_METHOD("set_player_path", "path"), &HybridSimulationManager::set_player_path);
+	ClassDB::bind_method(D_METHOD("get_player_path"), &HybridSimulationManager::get_player_path);
+	ClassDB::bind_method(D_METHOD("set_pool_allow_grow", "allow"), &HybridSimulationManager::set_pool_allow_grow);
+	ClassDB::bind_method(D_METHOD("get_pool_allow_grow"), &HybridSimulationManager::get_pool_allow_grow);
+
+	ClassDB::bind_method(D_METHOD("register_archetype", "name", "scene", "pool_size"), &HybridSimulationManager::register_archetype);
+	ClassDB::bind_method(D_METHOD("spawn", "archetype", "position", "rotation_y"), &HybridSimulationManager::spawn);
+	ClassDB::bind_method(D_METHOD("despawn", "handle"), &HybridSimulationManager::despawn);
+	ClassDB::bind_method(D_METHOD("get_state", "handle"), &HybridSimulationManager::get_state);
+	ClassDB::bind_method(D_METHOD("query_radius", "center", "radius"), &HybridSimulationManager::query_radius);
+	ClassDB::bind_method(D_METHOD("debug_stats"), &HybridSimulationManager::debug_stats);
+	ClassDB::bind_method(D_METHOD("debug_set_focus", "position"), &HybridSimulationManager::debug_set_focus);
+	ClassDB::bind_method(D_METHOD("debug_force_tick", "delta"), &HybridSimulationManager::debug_force_tick);
+	ClassDB::bind_method(D_METHOD("save_world", "path"), &HybridSimulationManager::save_world);
+	ClassDB::bind_method(D_METHOD("load_world", "path"), &HybridSimulationManager::load_world);
+
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "activate_radius", PROPERTY_HINT_RANGE, "0,2000,1,or_greater"), "set_activate_radius", "get_activate_radius");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "deactivate_radius", PROPERTY_HINT_RANGE, "0,2000,1,or_greater"), "set_deactivate_radius", "get_deactivate_radius");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sim_tick_hz", PROPERTY_HINT_RANGE, "1,240,0.1,or_greater"), "set_sim_tick_hz", "get_sim_tick_hz");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "spawn_budget_per_frame", PROPERTY_HINT_RANGE, "0,4096,1,or_greater"), "set_spawn_budget_per_frame", "get_spawn_budget_per_frame");
+	ADD_PROPERTY(PropertyInfo(Variant::NODE_PATH, "player_path"), "set_player_path", "get_player_path");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "pool_allow_grow"), "set_pool_allow_grow", "get_pool_allow_grow");
+
+	ADD_SIGNAL(MethodInfo("entity_activated",
+			PropertyInfo(Variant::INT, "index"),
+			PropertyInfo(Variant::INT, "generation"),
+			PropertyInfo(Variant::OBJECT, "node", PROPERTY_HINT_NODE_TYPE, "Node3D")));
+	ADD_SIGNAL(MethodInfo("entity_deactivated",
+			PropertyInfo(Variant::INT, "index"),
+			PropertyInfo(Variant::INT, "generation")));
+	ADD_SIGNAL(MethodInfo("pool_exhausted",
+			PropertyInfo(Variant::STRING_NAME, "archetype")));
+}
+
+void HybridSimulationManager::_notification(int p_what) {
+	if (p_what == NOTIFICATION_PREDELETE) {
+		// Children are removed/deleted right after this notification. Ignore
+		// watchdog callbacks during that teardown.
+		shutting_down_ = true;
+	}
+}
+
+void HybridSimulationManager::_ready() {
+	set_physics_process(true);
+	ensure_pool_root();
+}
+
+Node *HybridSimulationManager::ensure_pool_root() {
+	if (pool_root_ == nullptr) {
+		pool_root_ = memnew(Node);
+		pool_root_->set_name("PoolRoot");
+		add_child(pool_root_);
+	}
+	return pool_root_;
+}
+
+Node3D *HybridSimulationManager::instantiate_archetype(const ArchetypeRuntime &p_archetype) {
+	if (p_archetype.scene.is_null()) {
+		return nullptr;
+	}
+
+	Node *instance = p_archetype.scene->instantiate();
+	if (instance == nullptr) {
+		ERR_PRINT("hybrid_sim: PackedScene::instantiate() returned null for an archetype.");
+		return nullptr;
+	}
+
+	Node3D *node = Object::cast_to<Node3D>(instance);
+	if (node == nullptr) {
+		ERR_PRINT("hybrid_sim: archetype scene root must be a Node3D; instance discarded.");
+		memdelete(instance);
+		return nullptr;
+	}
+	return node;
+}
+
+void HybridSimulationManager::register_archetype(const StringName &p_name, const Ref<PackedScene> &p_scene, int p_pool_size) {
+	if (p_name.is_empty()) {
+		ERR_PRINT("hybrid_sim: register_archetype() called with an empty name.");
+		return;
+	}
+	if (p_scene.is_null()) {
+		ERR_PRINT("hybrid_sim: register_archetype() called with a null PackedScene.");
+		return;
+	}
+
+	const int id = sim_.register_archetype_id(p_name);
+	ArchetypeRuntime &archetype = archetypes_[static_cast<uint32_t>(id)];
+	archetype.id = static_cast<uint32_t>(id);
+	archetype.scene = p_scene;
+
+	ensure_pool_root();
+
+	const int count = (p_pool_size < 0) ? 0 : p_pool_size;
+	for (int i = 0; i < count; ++i) {
+		Node3D *node = instantiate_archetype(archetype);
+		if (node == nullptr) {
+			break;
+		}
+		park_node(node);
+		archetype.pool.push_back(ObjectID(node->get_instance_id()));
+	}
+}
+
+Node3D *HybridSimulationManager::acquire_node(uint32_t p_archetype_id, bool &r_exhausted) {
+	r_exhausted = false;
+
+	auto it = archetypes_.find(p_archetype_id);
+	if (it == archetypes_.end()) {
+		return nullptr;
+	}
+
+	ArchetypeRuntime &archetype = it->second;
+	while (!archetype.pool.empty()) {
+		const ObjectID object_id = archetype.pool.back();
+		archetype.pool.pop_back();
+
+		// The pool stores ObjectIDs, not raw pointers: a parked node can be
+		// freed externally (e.g. a script deleting children of PoolRoot). In
+		// that case the entry is stale and must be discarded, not dereferenced.
+		Object *object = ObjectDB::get_instance(static_cast<uint64_t>(object_id));
+		Node3D *node = Object::cast_to<Node3D>(object);
+		if (node != nullptr && !node->is_queued_for_deletion()) {
+			return node;
+		}
+	}
+
+	if (!pool_allow_grow_) {
+		r_exhausted = true;
+		return nullptr;
+	}
+
+	Node3D *node = instantiate_archetype(archetype);
+	if (node == nullptr) {
+		r_exhausted = true;
+		return nullptr;
+	}
+	return node;
+}
+
+void HybridSimulationManager::park_node(Node3D *p_node) {
+	if (p_node == nullptr) {
+		return;
+	}
+
+	Node *root = ensure_pool_root();
+	despawn_in_progress_ = true;
+	if (p_node->get_parent() != root) {
+		if (p_node->get_parent() != nullptr) {
+			p_node->reparent(root, false);
+		} else {
+			root->add_child(p_node);
+		}
+	}
+	despawn_in_progress_ = false;
+
+	p_node->set_visible(false);
+	p_node->set_process_mode(PROCESS_MODE_DISABLED);
+}
+
+void HybridSimulationManager::release_node(uint32_t p_index, Node3D *p_node) {
+	if (p_node == nullptr) {
+		return;
+	}
+
+	// Read the archetype before the slot is reused; this is what makes the
+	// node available for the next activation of the same archetype.
+	const uint32_t archetype_id = sim_.meta(p_index).archetype_id;
+	park_node(p_node);
+
+	auto it = archetypes_.find(archetype_id);
+	if (it != archetypes_.end()) {
+		it->second.pool.push_back(ObjectID(p_node->get_instance_id()));
+	}
+}
+
+void HybridSimulationManager::connect_watchdog(uint32_t p_index, Node3D *p_node) {
+	if (p_node == nullptr) {
+		return;
+	}
+	Callable callable = callable_mp(this, &HybridSimulationManager::_on_node_tree_exiting)
+			.bind(static_cast<int64_t>(p_index), static_cast<int64_t>(sim_.generation_for(p_index)));
+	p_node->connect("tree_exiting", callable, Object::CONNECT_ONE_SHOT);
+	watchdog_by_index_[p_index] = callable;
+}
+
+void HybridSimulationManager::disconnect_watchdog(uint32_t p_index, Node3D *p_node) {
+	auto it = watchdog_by_index_.find(p_index);
+	if (it == watchdog_by_index_.end()) {
+		return;
+	}
+	if (p_node != nullptr) {
+		p_node->disconnect("tree_exiting", it->second);
+	}
+	watchdog_by_index_.erase(it);
+}
+
+void HybridSimulationManager::mark_unsynced(uint32_t p_index) {
+	sim_.meta(p_index).node_oid = ObjectID();
+	sim_.set_state(p_index, SimState::STATE_UNSYNCED);
+}
+
+void HybridSimulationManager::activate_index(uint32_t p_index, Node3D *p_node) {
+	if (p_node == nullptr) {
+		return;
+	}
+
+	if (p_node->get_parent() != this) {
+		if (p_node->get_parent() != nullptr) {
+			p_node->reparent(this, false);
+		} else {
+			add_child(p_node);
+		}
+	}
+
+	p_node->set_process_mode(PROCESS_MODE_INHERIT);
+	p_node->set_visible(true);
+	// The manager is a plain Node, so a Node3D parented under it would inherit
+	// an identity transform and could also be nested under a transformed
+	// Node3D (e.g. a scene root). Top-level makes the node's transform truly
+	// world-space, so set_global_position() is exact regardless of where the
+	// manager lives in the scene tree.
+	p_node->set_as_top_level(true);
+	p_node->set_global_position(sim_.get_position(p_index));
+
+	// Apply the slot's yaw as a delta so the node's current pitch/roll and
+	// scale survive activation. Only yaw is authoritative in SimState.
+	const Basis current_basis = p_node->get_basis();
+	const real_t current_yaw = p_node->get_rotation().y;
+	const real_t yaw_delta = static_cast<real_t>(sim_.meta(p_index).rot_y) - current_yaw;
+	p_node->set_basis(current_basis.rotated(Vector3::UP, yaw_delta));
+
+	sim_.meta(p_index).node_oid = ObjectID(p_node->get_instance_id());
+	active_by_index_[p_index] = p_node;
+	sim_.set_state(p_index, SimState::STATE_ACTIVE);
+	connect_watchdog(p_index, p_node);
+
+	emit_signal("entity_activated",
+			static_cast<int64_t>(p_index),
+			static_cast<int64_t>(sim_.generation_for(p_index)),
+			p_node);
+	++activations_last_tick_;
+}
+
+void HybridSimulationManager::pull_active_positions() {
+	for (auto it = active_by_index_.begin(); it != active_by_index_.end();) {
+		const uint32_t index = it->first;
+		if (index >= sim_.capacity() || sim_.state(index) != SimState::STATE_ACTIVE) {
+			watchdog_by_index_.erase(index);
+			it = active_by_index_.erase(it);
+			continue;
+		}
+
+		Object *object = ObjectDB::get_instance(static_cast<uint64_t>(sim_.meta(index).node_oid));
+		Node3D *node = Object::cast_to<Node3D>(object);
+		if (node == nullptr) {
+			// The watchdog normally handles this synchronously; this is the
+			// defensive path for a missed notification.
+			mark_unsynced(index);
+			watchdog_by_index_.erase(index);
+			it = active_by_index_.erase(it);
+			continue;
+		}
+
+		sim_.set_position(index, node->get_global_position());
+		++it;
+	}
+}
+
+bool HybridSimulationManager::resolve_focus(Vector3 &r_focus) const {
+	if (!player_path_.is_empty()) {
+		Node *node = get_node_or_null(player_path_);
+		Node3D *node3d = Object::cast_to<Node3D>(node);
+		if (node3d != nullptr) {
+			r_focus = node3d->get_global_position();
+			return true;
+		}
+	}
+	if (has_debug_focus_) {
+		r_focus = debug_focus_;
+		return true;
+	}
+	return false;
+}
+
+void HybridSimulationManager::run_tick(float p_delta) {
+	if (ticking_) {
+		// Signals are synchronous: a handler calling debug_force_tick() must
+		// not re-enter this function while the scratch vectors are in use.
+		return;
+	}
+	ticking_ = true;
+
+	const std::chrono::steady_clock::time_point tick_start = std::chrono::steady_clock::now();
+	activations_last_tick_ = 0;
+	deactivations_last_tick_ = 0;
+
+	// 1. Far-field kinematics. FROZEN slots are the only ones integrated; ACTIVE
+	// and UNSYNCED slots are driven by gameplay (or intentionally untouched).
+#if HYBRID_SIM_ACTIVE_PROFILE == HYBRID_SIM_PROFILE_RUSTCORE
+	HYBRID_SIM_CALL_RUST(
+			sim_.position_data(),
+			sim_.velocity_data(),
+			sim_.state_data(),
+			static_cast<uint64_t>(sim_.state_count()),
+			p_delta);
+#else
+	{
+		const uint32_t capacity = sim_.capacity();
+		float *positions = sim_.position_data();
+		const float *velocities = sim_.velocity_data();
+		for (uint32_t i = 0; i < capacity; ++i) {
+			if (sim_.state(i) != SimState::STATE_FROZEN) {
+				continue;
+			}
+			const size_t base = static_cast<size_t>(i) * 3u;
+			positions[base + 0] += velocities[base + 0] * p_delta;
+			positions[base + 1] += velocities[base + 1] * p_delta;
+			positions[base + 2] += velocities[base + 2] * p_delta;
+		}
+	}
+#endif
+
+	// 2. Resolve the focus. Without one, transitions are skipped but far-field
+	// kinematics still advance.
+	Vector3 focus;
+	if (!resolve_focus(focus)) {
+		const std::chrono::steady_clock::time_point tick_end = std::chrono::steady_clock::now();
+		sim_ms_last_tick_ = std::chrono::duration<float, std::milli>(tick_end - tick_start).count();
+		ticking_ = false;
+		return;
+	}
+
+	// 3. Deactivate pass: ACTIVE -> FROZEN when beyond the deactivate radius.
+	deactivate_scratch_.clear();
+	for (const auto &entry : active_by_index_) {
+		deactivate_scratch_.push_back(entry.first);
+	}
+
+	const double deactivate_sq = deactivate_radius_ * deactivate_radius_;
+	for (uint32_t index : deactivate_scratch_) {
+		if (index >= sim_.capacity() || sim_.state(index) != SimState::STATE_ACTIVE) {
+			continue;
+		}
+
+		Object *object = ObjectDB::get_instance(static_cast<uint64_t>(sim_.meta(index).node_oid));
+		Node3D *node = Object::cast_to<Node3D>(object);
+		if (node == nullptr) {
+			mark_unsynced(index);
+			active_by_index_.erase(index);
+			continue;
+		}
+
+		const double dist_sq = distance_squared(sim_.get_position(index), focus);
+		if (dist_sq <= deactivate_sq) {
+			continue;
+		}
+
+		// Read back the live node state before parking it.
+		sim_.set_position(index, node->get_global_position());
+		sim_.meta(index).rot_y = static_cast<float>(node->get_global_rotation().y);
+
+		disconnect_watchdog(index, node);
+		release_node(index, node);
+
+		sim_.set_state(index, SimState::STATE_FROZEN);
+		active_by_index_.erase(index);
+
+		emit_signal("entity_deactivated",
+				static_cast<int64_t>(index),
+				static_cast<int64_t>(sim_.generation_for(index)));
+		++deactivations_last_tick_;
+	}
+
+	// 4. Activate pass: FROZEN/UNSYNCED -> ACTIVE, nearest first, budgeted.
+	activation_scratch_.clear();
+	const double activate_sq = activate_radius_ * activate_radius_;
+	const uint32_t capacity = sim_.capacity();
+	for (uint32_t i = 0; i < capacity; ++i) {
+		const uint8_t state = sim_.state(i);
+		if (state != SimState::STATE_FROZEN && state != SimState::STATE_UNSYNCED) {
+			continue;
+		}
+		const double dist_sq = distance_squared(sim_.get_position(i), focus);
+		if (dist_sq > activate_sq) {
+			continue;
+		}
+		ActivationCandidate candidate;
+		candidate.index = i;
+		candidate.spawn_serial = sim_.spawn_serial_for(i);
+		candidate.distance_sq = static_cast<float>(dist_sq);
+		activation_scratch_.push_back(candidate);
+	}
+
+	std::sort(activation_scratch_.begin(), activation_scratch_.end(),
+			[](const ActivationCandidate &p_a, const ActivationCandidate &p_b) {
+				if (p_a.distance_sq != p_b.distance_sq) {
+					return p_a.distance_sq < p_b.distance_sq;
+				}
+				// Equal distance: oldest spawn wins, so activation order is
+				// stable regardless of which recycled slot was used.
+				if (p_a.spawn_serial != p_b.spawn_serial) {
+					return p_a.spawn_serial < p_b.spawn_serial;
+				}
+				return p_a.index < p_b.index;
+			});
+
+	exhausted_scratch_.clear();
+	int activated = 0;
+	for (const ActivationCandidate &candidate : activation_scratch_) {
+		if (activated >= spawn_budget_per_frame_) {
+			break;
+		}
+
+		// A synchronous signal handler may have despawned or deactivated this
+		// slot since the candidate list was built.
+		const uint8_t candidate_state = sim_.state(candidate.index);
+		if (candidate_state != SimState::STATE_FROZEN && candidate_state != SimState::STATE_UNSYNCED) {
+			continue;
+		}
+
+		const uint32_t archetype_id = sim_.meta(candidate.index).archetype_id;
+		bool exhausted = false;
+		Node3D *node = acquire_node(archetype_id, exhausted);
+		if (node == nullptr) {
+			if (exhausted) {
+				bool already_reported = false;
+				for (uint32_t reported : exhausted_scratch_) {
+					if (reported == archetype_id) {
+						already_reported = true;
+						break;
+					}
+				}
+				if (!already_reported) {
+					exhausted_scratch_.push_back(archetype_id);
+					emit_signal("pool_exhausted", sim_.archetype_name(archetype_id));
+				}
+			}
+			continue;
+		}
+
+		activate_index(candidate.index, node);
+		++activated;
+	}
+
+	const std::chrono::steady_clock::time_point tick_end = std::chrono::steady_clock::now();
+	sim_ms_last_tick_ = std::chrono::duration<float, std::milli>(tick_end - tick_start).count();
+	ticking_ = false;
+}
+
+void HybridSimulationManager::_physics_process(double p_delta) {
+	if (shutting_down_) {
+		return;
+	}
+
+	// Pull only: active nodes are authoritative for their position while they
+	// exist. The manager never writes to active node transforms per frame.
+	pull_active_positions();
+
+	const double hz = (sim_tick_hz_ < 1.0) ? 1.0 : sim_tick_hz_;
+	const double period = 1.0 / hz;
+	accumulator_ += p_delta;
+
+	int steps = 0;
+	while (accumulator_ >= period && steps < 4) {
+		accumulator_ -= period;
+		run_tick(static_cast<float>(period));
+		++steps;
+	}
+
+	// Avoid a spiral of death after a long stall.
+	if (accumulator_ > period * 4.0) {
+		accumulator_ = 0.0;
+	}
+}
+
+int64_t HybridSimulationManager::spawn(const StringName &p_archetype, const Vector3 &p_position, double p_rotation_y) {
+	const int archetype_id = sim_.find_archetype_id(p_archetype);
+	if (archetype_id < 0) {
+		ERR_PRINT("hybrid_sim: spawn() called with an unregistered archetype.");
+		return 0;
+	}
+	return sim_.spawn(static_cast<uint32_t>(archetype_id), p_position, Vector3(), static_cast<float>(p_rotation_y));
+}
+
+bool HybridSimulationManager::despawn(int64_t p_handle) {
+	const int index = sim_.validate_handle(p_handle);
+	if (index < 0) {
+		return false;
+	}
+
+	const uint32_t i = static_cast<uint32_t>(index);
+	if (sim_.state(i) == SimState::STATE_ACTIVE) {
+		Object *object = ObjectDB::get_instance(static_cast<uint64_t>(sim_.meta(i).node_oid));
+		Node3D *node = Object::cast_to<Node3D>(object);
+		if (node != nullptr) {
+			disconnect_watchdog(i, node);
+			release_node(i, node);
+		} else {
+			watchdog_by_index_.erase(i);
+		}
+		active_by_index_.erase(i);
+	} else {
+		watchdog_by_index_.erase(i);
+		active_by_index_.erase(i);
+	}
+
+	return sim_.despawn_by_index(i);
+}
+
+Dictionary HybridSimulationManager::get_state(int64_t p_handle) const {
+	Dictionary result;
+	const int index = sim_.validate_handle(p_handle);
+	if (index < 0) {
+		return result;
+	}
+
+	const uint32_t i = static_cast<uint32_t>(index);
+	const SimState::ColdMeta &meta = sim_.meta(i);
+
+	result["position"] = sim_.get_position(i);
+	result["velocity"] = sim_.get_velocity(i);
+	result["health"] = static_cast<int64_t>(meta.health);
+	result["archetype"] = sim_.archetype_name(meta.archetype_id);
+	result["state"] = state_to_string(meta.state);
+	result["index"] = static_cast<int64_t>(i);
+	result["generation"] = static_cast<int64_t>(sim_.generation_for(i));
+	result["handle"] = p_handle;
+	return result;
+}
+
+Array HybridSimulationManager::query_radius(const Vector3 &p_center, double p_radius) const {
+	Array result;
+	if (p_radius < 0.0) {
+		return result;
+	}
+
+	const double radius_sq = p_radius * p_radius;
+	const uint32_t capacity = sim_.capacity();
+	for (uint32_t i = 0; i < capacity; ++i) {
+		if (sim_.state(i) == SimState::STATE_FREE) {
+			continue;
+		}
+		if (distance_squared(sim_.get_position(i), p_center) <= radius_sq) {
+			result.push_back(sim_.handle_for(i));
+		}
+	}
+	return result;
+}
+
+Dictionary HybridSimulationManager::debug_stats() const {
+	Dictionary result;
+
+	int active = 0;
+	int frozen = 0;
+	int unsynced = 0;
+	const uint32_t capacity = sim_.capacity();
+	for (uint32_t i = 0; i < capacity; ++i) {
+		switch (sim_.state(i)) {
+			case SimState::STATE_ACTIVE:
+				++active;
+				break;
+			case SimState::STATE_FROZEN:
+				++frozen;
+				break;
+			case SimState::STATE_UNSYNCED:
+				++unsynced;
+				break;
+			default:
+				break;
+		}
+	}
+
+	result["active"] = static_cast<int64_t>(active);
+	result["frozen"] = static_cast<int64_t>(frozen);
+	result["unsynced"] = static_cast<int64_t>(unsynced);
+	result["total"] = static_cast<int64_t>(sim_.alive_count());
+	result["activations_last_tick"] = static_cast<int64_t>(activations_last_tick_);
+	result["deactivations_last_tick"] = static_cast<int64_t>(deactivations_last_tick_);
+	result["sim_ms_last_tick"] = static_cast<double>(sim_ms_last_tick_);
+
+	Dictionary pool_free;
+	for (const auto &entry : archetypes_) {
+		pool_free[sim_.archetype_name(entry.first)] = static_cast<int64_t>(entry.second.pool.size());
+	}
+	result["pool_free"] = pool_free;
+
+	return result;
+}
+
+void HybridSimulationManager::debug_set_focus(const Vector3 &p_position) {
+	debug_focus_ = p_position;
+	has_debug_focus_ = true;
+}
+
+void HybridSimulationManager::debug_force_tick(double p_delta) {
+	run_tick(static_cast<float>(p_delta));
+}
+
+Error HybridSimulationManager::save_world(const String &p_path) {
+	(void)p_path;
+	print_line("hybrid_sim: save/load not implemented yet (planned M3)");
+	return ERR_UNAVAILABLE;
+}
+
+Error HybridSimulationManager::load_world(const String &p_path) {
+	(void)p_path;
+	print_line("hybrid_sim: save/load not implemented yet (planned M3)");
+	return ERR_UNAVAILABLE;
+}
+
+void HybridSimulationManager::_on_node_tree_exiting(int64_t p_index, int64_t p_generation) {
+	if (shutting_down_ || despawn_in_progress_) {
+		return;
+	}
+	if (p_index < 0) {
+		return;
+	}
+
+	const uint64_t index64 = static_cast<uint64_t>(p_index);
+	if (index64 >= sim_.capacity()) {
+		return;
+	}
+
+	const uint32_t index = static_cast<uint32_t>(index64);
+	if (static_cast<uint64_t>(p_generation) != sim_.generation_for(index)) {
+		return;
+	}
+	if (sim_.state(index) != SimState::STATE_ACTIVE) {
+		return;
+	}
+
+	// External deletion: never write back to the freed node, and never emit
+	// entity_deactivated. The entity becomes UNSYNCED and can be re-activated
+	// with a fresh pooled node if the focus is still inside the bubble.
+	mark_unsynced(index);
+	active_by_index_.erase(index);
+	watchdog_by_index_.erase(index);
+}
+
+} // namespace godot

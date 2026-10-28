@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[sub_resource type="SphereMesh" id="1"]
+
+radius = 0.5
+height = 1.0
+
+[node name="Wanderer" type="MeshInstance3D"]
+mesh = SubResource("1")

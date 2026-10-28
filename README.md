@@ -1,0 +1,72 @@
+# hybrid_sim — simulation LOD for Godot 4.7
+
+`hybrid_sim` is a Godot 4.7 GDExtension that keeps large entity populations cheap by splitting them into simulation tiers. Entities near the focus point are backed by pooled `Node3D`s; everything else exists only in flat numeric arrays advanced at a low fixed rate. A hysteresis proximity bubble moves entities between the two as the focus moves.
+
+**Status: M0–M2 implemented, M3 partial.** Implemented: the `HybridSimulationManager` class, the SoA entity store, the C++ fixed-rate tick, per-archetype pooling, activation/deactivation with hysteresis and budget, the external-deletion watchdog, the debug/introspection API, and the headless T1–T13 suite. The optional Rust tick seam is implemented and wired into the SCons build as a static library. Still pending for M3: save/load (stubs return `ERR_UNAVAILABLE`), pool policy, and the debug visualizer. No local build has been verified yet — `demo/bin/` contains only the `.gdextension` manifest, no compiled library.
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `src/` | C++ GDExtension sources: registration, `HybridSimulationManager`, `SimState` (SoA + cold slab), `hybrid_config.h` profile seam |
+| `rust/` | `hybrid_sim_core` static library (Rust edition 2024); used only by `simulation_profile=hybrid` |
+| `demo/` | Godot demo project: 10k-wanderer driver (`main.tscn`, `performance_tracker.gd`), `Wanderer.tscn`, headless suite in `demo/test/` |
+| `demo/bin/hybrid_sim.gdextension` | Extension manifest; libraries are copied to `demo/bin/<platform>/` |
+| `docs/` | [`docs/api.md`](docs/api.md) and [`docs/architecture.md`](docs/architecture.md) |
+| `plan/` | Canonical design: [`plan/hybrid_simulation_plan_v2.md`](plan/hybrid_simulation_plan_v2.md) |
+| `godot-cpp/` | Official Godot C++ bindings, as a git submodule |
+| `SConstruct`, `CMakeLists.txt` | SCons build (primary, both profiles) and CMake alternative (C++ profile only) |
+| `.github/workflows/` | `ci.yml` (build matrix + smoke tests), `make_build.yml` (manual all-platform packaging) |
+
+## Prerequisites
+
+- **MSVC 2022 Build Tools** with the **Desktop development with C++** workload and a Windows SDK.
+- **Python 3 + SCons.** If `scons` is not on `PATH`, invoke it as `python -m SCons`.
+- **Godot 4.6+** (CI and the demo are tested against **4.7.2-stable**) to run the demo project and the headless tests.
+- **Rust 1.85+** only for the optional `simulation_profile=hybrid` build (`rust/Cargo.toml` uses edition 2024).
+
+## Building
+
+Initialize the bindings submodule first:
+
+```shell
+git submodule update --init --recursive godot-cpp
+```
+
+Default C++ profile (this is `simulation_profile=cpp`, the default):
+
+```shell
+python -m SCons target=template_debug precision=single
+```
+
+Optional hybrid profile — builds `rust/Cargo.toml` with `cargo build --release`, then links the static library and the per-platform Rust runtime libraries:
+
+```shell
+python -m SCons target=template_debug precision=single simulation_profile=hybrid
+```
+
+The resulting library is written to `demo/bin/<platform>/`, which is where `demo/bin/hybrid_sim.gdextension` looks for it. Example on Windows x86_64:
+
+```text
+demo/bin/windows/hybrid_sim.windows.template_debug.x86_64.dll
+```
+
+**Precision warning:** the official Godot editor binary is a **single-precision debug** build, so the loader resolves keys such as `windows.x86_64.single.debug`. Use `precision=single target=template_debug` when you want to open the demo in the editor; a `precision=double` or `template_release` library will not be loaded by the stock editor.
+
+## Running the headless tests
+
+```shell
+godot --path demo --headless --script res://test/run_tests.gd
+```
+
+The suite prints `[PASS]`/`[FAIL]` per check and exits non-zero on any failure, so it works as a regression gate. It drives every transition explicitly through `debug_set_focus()` + `debug_force_tick()` and does not rely on frame iteration.
+
+## CI
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds a matrix of platforms (Linux, Windows, macOS, Android, Web) × `simulation_profile` (`cpp`, `hybrid`). The `hybrid` rows are marked `continue-on-error`. The `cpp` artifacts are then loaded by a smoke-test job on **Ubuntu and Windows** running **Godot 4.7.2-stable** with the command above. [`make_build.yml`](.github/workflows/make_build.yml) is the manual, all-platform packaging workflow.
+
+## Documentation
+
+- [`docs/api.md`](docs/api.md) — GDScript-facing reference: properties, methods, signals, handles, state dictionaries.
+- [`docs/architecture.md`](docs/architecture.md) — tier model, data layout, lifecycle, pooling, watchdog, tick loop, build profiles.
+- [`plan/hybrid_simulation_plan_v2.md`](plan/hybrid_simulation_plan_v2.md) — canonical design and milestone plan.
