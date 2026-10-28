@@ -39,6 +39,12 @@ opts.Update(localEnv)
 
 Help(opts.GenerateHelpText(localEnv))
 
+# `simulation_profile` is this project's option, not a godot-cpp option.
+# Remove it from the shared ARGUMENTS before delegating to godot-cpp so its
+# "unknown SCons variables" warning does not fire; localEnv keeps the value.
+simulation_profile = localEnv["simulation_profile"]
+ARGUMENTS.pop("simulation_profile", None)
+
 env = localEnv.Clone()
 
 if not (os.path.isdir("godot-cpp") and os.listdir("godot-cpp")):
@@ -49,6 +55,7 @@ Run the following command to download godot-cpp:
     sys.exit(1)
 
 env = SConscript("godot-cpp/SConstruct", {"api_version": 4.3, "env": env, "customs": customs})
+env["simulation_profile"] = simulation_profile
 
 # Simulation profiles.
 # "cpp" (default, profile value 1 as defined in the header): the C++ extension only.

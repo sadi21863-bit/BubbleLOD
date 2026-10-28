@@ -2,7 +2,9 @@
 
 `hybrid_sim` is a Godot 4.7 GDExtension that keeps large entity populations cheap by splitting them into simulation tiers. Entities near the focus point are backed by pooled `Node3D`s; everything else exists only in flat numeric arrays advanced at a low fixed rate. A hysteresis proximity bubble moves entities between the two as the focus moves.
 
-**Status: M0–M2 implemented, M3 partial.** Implemented: the `HybridSimulationManager` class, the SoA entity store, the C++ fixed-rate tick, per-archetype pooling, activation/deactivation with hysteresis and budget, the external-deletion watchdog, the debug/introspection API, and the headless T1–T13 suite. The optional Rust tick seam is implemented and wired into the SCons build as a static library. Still pending for M3: save/load (stubs return `ERR_UNAVAILABLE`), pool policy, and the debug visualizer. No local build has been verified yet — `demo/bin/` contains only the `.gdextension` manifest, no compiled library.
+**Status: M0–M2 implemented, M3 partial.** Implemented: the `HybridSimulationManager` class, the SoA entity store, the C++ fixed-rate tick, per-archetype pooling, activation/deactivation with hysteresis and budget, the external-deletion watchdog, the debug/introspection API, and the headless T1–T13 suite. The optional Rust tick seam is implemented and wired into the SCons build as a static library. Still pending for M3: save/load (stubs return `ERR_UNAVAILABLE`), pool policy, and the debug visualizer.
+
+**Verified locally (2026-10-29):** built with MinGW-w64 GCC 16.2.0 + SCons 4.11.1 and passed the full T1–T13 suite with **0 failures** under **Godot 4.7.2-stable** headless. The demo scene also boots headlessly with 10,000 entities and reports roughly 0.5 ms per simulation tick. The MSVC path used by CI was not run on this machine.
 
 ## Repository layout
 
@@ -37,6 +39,12 @@ Default C++ profile (this is `simulation_profile=cpp`, the default):
 
 ```shell
 python -m SCons target=template_debug precision=single
+```
+
+MinGW-w64 is supported as an alternative to MSVC; put its `bin/` on `PATH` and pass `use_mingw=yes` (this is how the local verification above was run):
+
+```shell
+python -m SCons target=template_debug precision=single use_mingw=yes
 ```
 
 Optional hybrid profile — builds `rust/Cargo.toml` with `cargo build --release`, then links the static library and the per-platform Rust runtime libraries:

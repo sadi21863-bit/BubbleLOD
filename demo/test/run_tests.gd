@@ -2,10 +2,11 @@ extends SceneTree
 ## Headless test suite for the hybrid_sim extension (HybridSimulationManager).
 ## Run with:
 ##   godot --path demo --headless --script res://test/run_tests.gd
-## Exits 0 on success, 1 on any failure. No frame iteration happens: every
-## transition below is driven explicitly via debug_set_focus() +
-## debug_force_tick(), so _physics_process never runs and asserted distances
-## stay exact (spawned entities have zero velocity).
+## Exits 0 on success, 1 on any failure. The suite waits one process frame so
+## the SceneTree root is inside the tree, then drives every transition
+## explicitly via debug_set_focus() + debug_force_tick(); no further frame
+## iteration happens, so asserted distances stay exact (spawned entities have
+## zero velocity).
 
 var _fail: int = 0
 var _exhausted: bool = false
@@ -42,6 +43,13 @@ func _has_handle(handles: Array, handle: int) -> bool:
 
 
 func _initialize() -> void:
+	# MainLoop._initialize() runs before the SceneTree root enters the tree, so
+	# Node3D global transforms are invalid there. Run the suite after the first
+	# frame, when the manager and its pooled nodes are inside the tree.
+	process_frame.connect(_run_tests, CONNECT_ONE_SHOT)
+
+
+func _run_tests() -> void:
 	var mgr := HybridSimulationManager.new()
 	root.add_child(mgr)
 	mgr.activate_radius = 150.0

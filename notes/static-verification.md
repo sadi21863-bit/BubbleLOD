@@ -1,15 +1,30 @@
 # Static verification — hybrid_sim
 
 Date: 2026-10-29
-Scope: static audit of `src/` against godot-cpp 4.3 bindings (target runtime Godot 4.7.2).
-No C++ compiler, Godot binary, cargo, SCons, or CMake was available; this is not a build result.
+Scope: static audit of `src/` against godot-cpp 4.3 bindings (target runtime Godot 4.7.2), followed by a real local build and headless run.
 
 ## Verdict
 
-- Confirmed compile blockers: **0**
+- Static compile blockers found: **0** (the real build then caught one access-control issue — see "Local build" below, now fixed).
 - Include mismatches: **0** (22 distinct `godot_cpp/...` paths)
 - API mismatches: **0**
-- Not verified: compilation, linking, Godot 4.7 runtime, GDScript suite, Rust hybrid profile, ABI.
+- Local build: **succeeds** with MinGW-w64 GCC 16.2.0 + SCons 4.11.1.
+- Headless suite: **T1–T13 pass, 0 failures** on Godot 4.7.2-stable.
+- Not verified: MSVC compile/link, hybrid Rust profile, CI runners, ABI on macOS/Linux.
+
+## Local build and runtime verification
+
+Toolchain: portable MinGW-w64 GCC 16.2.0 (WinLibs UCRT POSIX SEH), SCons 4.11.1, Godot 4.7.2-stable win64.
+
+```shell
+python -m SCons platform=windows arch=x86_64 target=template_debug precision=single use_mingw=yes -j8
+godot --path demo --headless --script res://test/run_tests.gd
+```
+
+The first real compile found one access-control blocker that the static audit missed: `_ready()` and `_physics_process()` were declared `protected`. godot-cpp's `Node::register_virtuals()` takes `&T::_ready` / `&T::_physics_process` from the base class, where a protected derived member is not accessible. Both overrides were moved to `public` in `src/hybrid_manager.h`; `_notification()` stays protected because it is non-virtual and bound through `GDCLASS`.
+
+The initial headless run also exposed a test-harness issue, not an extension bug: `MainLoop._initialize()` runs before the `SceneTree` root enters the tree, so `Node3D::get_global_transform()` errors and activation positions are wrong. The suite now waits one `process_frame` before running its checks. With both fixes, all T1–T13 checks pass and the process exits 0. The 10k-wanderer demo also boots headlessly and reports ~0.5 ms per simulation tick.
+
 
 ## How the API was checked
 

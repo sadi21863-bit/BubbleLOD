@@ -70,11 +70,14 @@ public:
 	Error save_world(const String &p_path);
 	Error load_world(const String &p_path);
 
+	// Virtuals bound by godot-cpp's Node::register_virtuals(); they must be
+	// public because the base-class binder takes their addresses.
+	void _ready() override;
+	void _physics_process(double p_delta) override;
+
 protected:
 	static void _bind_methods();
 	void _notification(int p_what);
-	void _ready() override;
-	void _physics_process(double p_delta) override;
 
 private:
 	struct ArchetypeRuntime {
