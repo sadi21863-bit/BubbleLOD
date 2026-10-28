@@ -82,3 +82,41 @@ pub extern "C" fn sim_tick(
 pub extern "C" fn sim_core_version() -> u32 {
     1
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn integrates_only_frozen_entities() {
+        let mut pos = [0.0f32, 1.0, 2.0, 10.0, 20.0, 30.0, -1.0, -2.0, -3.0];
+        let vel = [1.0f32, 2.0, 3.0, 100.0, 100.0, 100.0, -4.0, -5.0, -6.0];
+        // FROZEN, ACTIVE, UNSYNCED.
+        let state = [0u8, 1u8, 2u8];
+
+        sim_tick(pos.as_mut_ptr(), vel.as_ptr(), state.as_ptr(), 3, 0.5);
+
+        assert_eq!(&pos[0..3], &[0.5, 2.0, 3.5]);
+        assert_eq!(&pos[3..6], &[10.0, 20.0, 30.0]);
+        assert_eq!(&pos[6..9], &[-1.0, -2.0, -3.0]);
+    }
+
+    #[test]
+    fn null_buffers_and_zero_count_are_noops() {
+        let mut pos = [1.0f32, 2.0, 3.0];
+        let vel = [4.0f32, 5.0, 6.0];
+        let state = [0u8];
+
+        sim_tick(std::ptr::null_mut(), vel.as_ptr(), state.as_ptr(), 1, 1.0);
+        sim_tick(pos.as_mut_ptr(), std::ptr::null(), state.as_ptr(), 1, 1.0);
+        sim_tick(pos.as_mut_ptr(), vel.as_ptr(), std::ptr::null(), 1, 1.0);
+        sim_tick(pos.as_mut_ptr(), vel.as_ptr(), state.as_ptr(), 0, 1.0);
+
+        assert_eq!(pos, [1.0, 2.0, 3.0]);
+    }
+
+    #[test]
+    fn version_probe_matches_the_contract() {
+        assert_eq!(sim_core_version(), 1);
+    }
+}

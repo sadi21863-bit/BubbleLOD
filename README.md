@@ -4,7 +4,7 @@
 
 **Status: M0–M2 implemented, M3 partial.** Implemented: the `HybridSimulationManager` class, the SoA entity store, the C++ fixed-rate tick, per-archetype pooling, activation/deactivation with hysteresis and budget, the external-deletion watchdog, the debug/introspection API, and the headless T1–T13 suite. The optional Rust tick seam is implemented and wired into the SCons build as a static library. Still pending for M3: save/load (stubs return `ERR_UNAVAILABLE`), pool policy, and the debug visualizer.
 
-**Verified locally (2026-10-29):** built with MinGW-w64 GCC 16.2.0 + SCons 4.11.1 and passed the full T1–T13 suite with **0 failures** under **Godot 4.7.2-stable** headless. The demo scene also boots headlessly with 10,000 entities and reports roughly 0.5 ms per simulation tick. The MSVC path used by CI was not run on this machine.
+**Verified locally (2026-10-29):** both profiles built with MinGW-w64 GCC 16.2.0 + SCons 4.11.1 and passed the full T1–T13 suite with **0 failures** under **Godot 4.7.2-stable** headless. The hybrid profile additionally linked the Rust 1.99.1 GNU staticlib and passed its 3 Rust unit tests. The demo scene also boots headlessly with 10,000 entities and reports roughly 0.5 ms per simulation tick. The MSVC path used by CI was not run on this machine.
 
 ## Repository layout
 
@@ -53,6 +53,12 @@ Optional hybrid profile — builds `rust/Cargo.toml` with `cargo build --release
 python -m SCons target=template_debug precision=single simulation_profile=hybrid
 ```
 
+The hybrid profile was verified locally on Windows x86_64 with the GNU Rust toolchain and MinGW-w64, and the Rust core has unit tests for integration, null/zero-count safety, and the version probe:
+
+```shell
+cargo test --release --manifest-path rust/Cargo.toml
+```
+
 The resulting library is written to `demo/bin/<platform>/`, which is where `demo/bin/hybrid_sim.gdextension` looks for it. Example on Windows x86_64:
 
 ```text
@@ -71,7 +77,7 @@ The suite prints `[PASS]`/`[FAIL]` per check and exits non-zero on any failure, 
 
 ## CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds a matrix of platforms (Linux, Windows, macOS, Android, Web) × `simulation_profile` (`cpp`, `hybrid`). The `hybrid` rows are marked `continue-on-error`. The `cpp` artifacts are then loaded by a smoke-test job on **Ubuntu and Windows** running **Godot 4.7.2-stable** with the command above. [`make_build.yml`](.github/workflows/make_build.yml) is the manual, all-platform packaging workflow.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds a matrix of platforms (Linux, Windows, macOS, Android, Web) × `simulation_profile` (`cpp`, `hybrid`). `hybrid` is only exercised for native Linux and Windows, because the current SConstruct builds the Rust staticlib for the host triple; Android, web and macOS-universal cross-builds are a later M4 task. The `hybrid` rows are marked `continue-on-error`. The `cpp` artifacts are then loaded by a smoke-test job on **Ubuntu and Windows** running **Godot 4.7.2-stable** with the command above. [`make_build.yml`](.github/workflows/make_build.yml) is the manual, all-platform packaging workflow.
 
 ## Documentation
 

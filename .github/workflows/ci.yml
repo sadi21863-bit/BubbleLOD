@@ -34,6 +34,17 @@ jobs:
         # only (default); the "hybrid" profile additionally builds the Rust core in rust/
         # and links it statically. A hybrid failure doesn't fail the build job.
         simulation_profile: [cpp, hybrid]
+        # `cargo build` produces a staticlib for the *host* triple. That only
+        # links into native desktop builds; Android, web and macOS-universal
+        # need explicit Rust cross-compilation (a later M4 task), so those
+        # combinations are excluded rather than failed-and-ignored.
+        exclude:
+          - target: { platform: macos, arch: universal, os: macos-latest, type: template_debug, precision: single }
+            simulation_profile: hybrid
+          - target: { platform: android, arch: arm64, os: ubuntu-22.04, type: template_debug, precision: single }
+            simulation_profile: hybrid
+          - target: { platform: web, arch: wasm32, os: ubuntu-22.04, type: template_release, precision: double }
+            simulation_profile: hybrid
     runs-on: ${{ matrix.target.os }}
     steps:
       # Clone this repository
@@ -68,6 +79,11 @@ jobs:
       - name: Cache Rust builds
         if: ${{ matrix.simulation_profile == 'hybrid' }}
         uses: Swatinem/rust-cache@v2
+
+      - name: Test Rust core
+        if: ${{ matrix.simulation_profile == 'hybrid' }}
+        shell: sh
+        run: cargo test --release --manifest-path rust/Cargo.toml
 
       # Setup dependencies
       - name: Setup godot-cpp

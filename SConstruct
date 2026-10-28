@@ -71,7 +71,9 @@ if env["simulation_profile"] == "hybrid":
 
     cargo_cmd = [cargo, "build", "--release", "--manifest-path=rust/Cargo.toml"]
     print("Building Rust core static library: " + " ".join(cargo_cmd))
-    cargo_exit = subprocess.call(cargo_cmd, cwd=os.path.dirname(os.path.abspath(__file__)))
+    # SConstruct is exec'd by SCons, so `__file__` is not defined; Dir("#") is
+    # the top-level project directory regardless of the invocation directory.
+    cargo_exit = subprocess.call(cargo_cmd, cwd=Dir("#").abspath)
     if cargo_exit != 0:
         print_error("cargo build failed with exit code {}.".format(cargo_exit))
         sys.exit(cargo_exit)

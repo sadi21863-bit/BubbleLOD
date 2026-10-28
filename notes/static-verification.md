@@ -5,12 +5,13 @@ Scope: static audit of `src/` against godot-cpp 4.3 bindings (target runtime God
 
 ## Verdict
 
-- Static compile blockers found: **0** (the real build then caught one access-control issue — see "Local build" below, now fixed).
+- Static compile blockers found: **0** (the real builds then caught an access-control issue and an SConstruct runtime error — see "Local build" below, both fixed).
 - Include mismatches: **0** (22 distinct `godot_cpp/...` paths)
 - API mismatches: **0**
-- Local build: **succeeds** with MinGW-w64 GCC 16.2.0 + SCons 4.11.1.
-- Headless suite: **T1–T13 pass, 0 failures** on Godot 4.7.2-stable.
-- Not verified: MSVC compile/link, hybrid Rust profile, CI runners, ABI on macOS/Linux.
+- Local build: **succeeds** with MinGW-w64 GCC 16.2.0 + SCons 4.11.1, for both `simulation_profile=cpp` and `simulation_profile=hybrid`.
+- Headless suite: **T1–T13 pass, 0 failures** on Godot 4.7.2-stable, with both the C++ and Rust tick cores.
+- Rust unit tests: **3 pass** (`cargo test --release`).
+- Not verified: MSVC compile/link, CI runners, ABI on macOS/Linux, Rust cross-compilation for Android/web/macOS-universal.
 
 ## Local build and runtime verification
 
@@ -24,6 +25,18 @@ godot --path demo --headless --script res://test/run_tests.gd
 The first real compile found one access-control blocker that the static audit missed: `_ready()` and `_physics_process()` were declared `protected`. godot-cpp's `Node::register_virtuals()` takes `&T::_ready` / `&T::_physics_process` from the base class, where a protected derived member is not accessible. Both overrides were moved to `public` in `src/hybrid_manager.h`; `_notification()` stays protected because it is non-virtual and bound through `GDCLASS`.
 
 The initial headless run also exposed a test-harness issue, not an extension bug: `MainLoop._initialize()` runs before the `SceneTree` root enters the tree, so `Node3D::get_global_transform()` errors and activation positions are wrong. The suite now waits one `process_frame` before running its checks. With both fixes, all T1–T13 checks pass and the process exits 0. The 10k-wanderer demo also boots headlessly and reports ~0.5 ms per simulation tick.
+
+### Hybrid (Rust) profile
+
+The optional profile was then built with a portable Rust 1.99.1 `x86_64-pc-windows-gnu` toolchain plus the same MinGW-w64 compiler:
+
+```shell
+python -m SCons platform=windows arch=x86_64 target=template_debug precision=single use_mingw=yes simulation_profile=hybrid -j8
+cargo test --release --manifest-path rust/Cargo.toml
+godot --path demo --headless --script res://test/run_tests.gd
+```
+
+This caught a second bug that only exists at SCons runtime: `SConstruct` is `exec`'d by SCons, so `__file__` is undefined. The cargo invocation used `os.path.dirname(os.path.abspath(__file__))` and raised `NameError` before any compilation. It now uses `Dir("#").abspath`, SCons's top-level project directory. After that fix, the Rust staticlib linked into the DLL and the same T1–T13 suite passed with 0 failures. The three Rust unit tests cover FROZEN-only integration, null/zero-count no-ops, and the `sim_core_version()` probe.
 
 
 ## How the API was checked
