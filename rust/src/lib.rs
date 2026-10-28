@@ -75,9 +75,8 @@ pub extern "C" fn sim_tick(
     }
 }
 
-/// ABI probe for the CI contract test: the C++ side links against this symbol
-/// and checks the return value to confirm the expected core generation is
-/// linked before any real tick is issued.
+/// ABI probe: the C++ manager calls this from `_ready()` under the hybrid
+/// profile and reports an error if the linked core generation is unexpected.
 #[unsafe(no_mangle)]
 pub extern "C" fn sim_core_version() -> u32 {
     1

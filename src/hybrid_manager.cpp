@@ -126,6 +126,14 @@ void HybridSimulationManager::_notification(int p_what) {
 void HybridSimulationManager::_ready() {
 	set_physics_process(true);
 	ensure_pool_root();
+
+#if HYBRID_SIM_ACTIVE_PROFILE == HYBRID_SIM_PROFILE_RUSTCORE
+	// The static library is linked at build time; this also proves the expected
+	// ABI generation is the one actually present at runtime.
+	if (sim_core_version() != 1) {
+		ERR_PRINT("hybrid_sim: unexpected Rust core version (expected 1).");
+	}
+#endif
 }
 
 Node *HybridSimulationManager::ensure_pool_root() {
