@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://performance_tracker.gd" id="1_pt"]
+[ext_resource type="Script" path="res://debug_overlay.gd" id="2_overlay"]
 
 [node name="Root" type="Node3D"]
 script = ExtResource("1_pt")
@@ -17,3 +18,6 @@ current = true
 [node name="Sun" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-50, -30, 0)
 shadow_enabled = false
+
+[node name="DebugOverlay" type="Node3D" parent="."]
+script = ExtResource("2_overlay")

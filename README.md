@@ -2,9 +2,9 @@
 
 `hybrid_sim` is a Godot 4.7 GDExtension that keeps large entity populations cheap by splitting them into simulation tiers. Entities near the focus point are backed by pooled `Node3D`s; everything else exists only in flat numeric arrays advanced at a low fixed rate. A hysteresis proximity bubble moves entities between the two as the focus moves.
 
-**Status: M0–M2 implemented, M3 in progress.** Implemented: the `HybridSimulationManager` class, the SoA entity store, the C++ fixed-rate tick, per-archetype pooling with an optional hard cap, activation/deactivation with hysteresis and budget, the external-deletion watchdog, pause/time-scale gating, versioned save/load with checksums, a public velocity API, `focus_lost` handling, the debug/introspection API, and the headless T1–T17 suite. The optional Rust tick seam is implemented and wired into the SCons build as a static library. Still pending for M3: the debug visualizer.
+**Status: M0–M3 implemented; optional Rust seam (M4) done.** Implemented: the `HybridSimulationManager` class, the SoA entity store, the C++ fixed-rate tick, per-archetype pooling with an optional hard cap, activation/deactivation with hysteresis and budget, the external-deletion watchdog, pause/time-scale gating, versioned save/load with checksums, a public velocity API, `focus_lost` handling, the debug/introspection API, the headless T1–T17 suite, and a demo debug overlay (activation/deactivation rings + HUD). Still open: the optional MultiMesh far band (M5), publishing (M6), and MSVC/CI validation.
 
-**Verified locally (2026-12-05):** both profiles built with MinGW-w64 GCC 16.2.0 + SCons 4.11.1 and passed the full T1–T17 suite with **0 failures** under **Godot 4.7.2-stable** headless, including save/load round-trip, corruption rejection, pool-cap, time-scale, velocity-integration, and focus-loss tests. The hybrid profile linked the Rust 1.99.1 GNU staticlib. The demo scene also boots headlessly with 10,000 moving entities and reports roughly 0.5–1.0 ms per simulation tick. The MSVC path used by CI was not run on this machine. The demo scene also boots headlessly with 10,000 entities and reports roughly 0.5–1.0 ms per simulation tick. The MSVC path used by CI was not run on this machine.
+**Verified locally (2026-12-05):** both profiles built with MinGW-w64 GCC 16.2.0 + SCons 4.11.1 and passed the full T1–T17 suite with **0 failures** under **Godot 4.7.2-stable** headless, including save/load round-trip, corruption rejection, pool-cap, time-scale, velocity-integration, and focus-loss tests. The hybrid profile linked the Rust 1.99.1 GNU staticlib. The demo scene boots headlessly with 10,000 moving entities and reports roughly 0.5–1.0 ms per simulation tick. The MSVC path used by CI was not run on this machine.
 
 ## Repository layout
 
@@ -12,7 +12,7 @@
 | --- | --- |
 | `src/` | C++ GDExtension sources: registration, `HybridSimulationManager`, `SimState` (SoA + cold slab), `hybrid_config.h` profile seam |
 | `rust/` | `hybrid_sim_core` static library (Rust edition 2024); used only by `simulation_profile=hybrid` |
-| `demo/` | Godot demo project: 10k-wanderer driver (`main.tscn`, `performance_tracker.gd`), `Wanderer.tscn`, headless suite in `demo/test/` |
+| `demo/` | Godot demo project: 10k-wanderer driver (`main.tscn`, `performance_tracker.gd`), debug overlay (`debug_overlay.gd`), `Wanderer.tscn`, headless suite in `demo/test/` |
 | `demo/bin/hybrid_sim.gdextension` | Extension manifest; libraries are copied to `demo/bin/<platform>/` |
 | `docs/` | [`docs/api.md`](docs/api.md) and [`docs/architecture.md`](docs/architecture.md) |
 | `plan/` | Canonical design: [`plan/hybrid_simulation_plan_v2.md`](plan/hybrid_simulation_plan_v2.md) |

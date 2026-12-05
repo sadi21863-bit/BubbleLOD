@@ -48,6 +48,7 @@ Implemented and tested:
 - `pool_max_size` hard cap (0 = unlimited) in `acquire_node()`.
 - `simulate_when_paused` plus SceneTree-pause / `Engine.time_scale == 0` gating in `_physics_process()`.
 - T12 expanded to a full save/load/corrupt/version round trip; T14 covers the pool cap; T15 covers time-scale gating across real frames; T16 covers the velocity API and frozen integration; T17 covers `focus_lost` and freeze-all. Suite is now T1–T17, 0 failures.
+- Demo debug overlay: activation/deactivation torus rings around the player plus a HUD with active/frozen/churn/sim_ms. It is demo-only GDScript and does not affect the extension.
 
 One more real bug surfaced during the first test run: Godot's `PackedByteArray::resize()` returns an `Error` code (0 on success), **not** the new size. Both the serializer and the loader compared the return value to the requested length, so saves were full of zero bytes and loads failed with `ERR_OUT_OF_MEMORY`. The code now checks `resize(...) != OK`; the byte-equality test then passed.
 
