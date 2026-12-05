@@ -118,6 +118,7 @@ private:
 	void pull_active_positions();
 	bool resolve_focus(Vector3 &r_focus) const;
 	void run_tick(float p_delta);
+	void freeze_all_active();
 	void clear_world();
 	void sync_active_for_save();
 	int live_node_count() const;
@@ -146,6 +147,7 @@ private:
 	// Focus / tick bookkeeping.
 	Vector3 debug_focus_;
 	bool has_debug_focus_ = false;
+	bool player_focus_was_valid_ = false;
 	double accumulator_ = 0.0;
 	int activations_last_tick_ = 0;
 	int deactivations_last_tick_ = 0;

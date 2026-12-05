@@ -2,9 +2,10 @@ extends SceneTree
 ## Headless test suite for the hybrid_sim extension (HybridSimulationManager).
 ## Run with:
 ##   godot --path demo --headless --script res://test/run_tests.gd
-## Exits 0 on success, 1 on any failure. Covers T1–T16: spawn/activation,
+## Exits 0 on success, 1 on any failure. Covers T1–T17: spawn/activation,
 ## hysteresis, budget, pooling and the hard cap, watchdog, despawn/reuse,
-## save/load/corruption/versioning, time-scale gating, and velocity integration.
+## save/load/corruption/versioning, time-scale gating, velocity integration,
+## and focus-loss freeze-all.
 ## The suite waits one process frame so the SceneTree root is inside the tree,
 ## then drives every transition explicitly via debug_set_focus() +
 ## debug_force_tick() (T15 awaits real frames to exercise the time policy).
@@ -14,6 +15,7 @@ extends SceneTree
 var _fail: int = 0
 var _exhausted: bool = false
 var _captured_node: Node3D = null
+var _focus_lost: bool = false
 
 
 func _check(cond: bool, name: String) -> void:
@@ -30,6 +32,10 @@ func _on_exhausted(_arch: StringName) -> void:
 
 func _on_activated(_index: int, _gen: int, node: Node3D) -> void:
 	_captured_node = node
+
+
+func _on_focus_lost() -> void:
+	_focus_lost = true
 
 
 func _pool_free(mgr: HybridSimulationManager, arch: StringName = &"w") -> int:
@@ -311,6 +317,29 @@ func _run_tests() -> void:
 	_check(is_equal_approx(pv.x, -19988.0), "T16: frozen integration applies velocity * delta")
 	_check(vv.is_equal_approx(Vector3(12, 0, 0)), "T16: velocity is persisted in the state")
 	mgr.despawn(hv)
+
+	# T17: losing the configured player node freezes every active entity and
+	# emits focus_lost exactly once.
+	var player_node := Node3D.new()
+	root.add_child(player_node)
+	player_node.global_position = Vector3(0, 0, 30000)
+	var fm := HybridSimulationManager.new()
+	root.add_child(fm)
+	fm.activate_radius = 150.0
+	fm.deactivate_radius = 180.0
+	fm.spawn_budget_per_frame = 4
+	fm.register_archetype("f", load("res://Wanderer.tscn") as PackedScene, 2)
+	fm.player_path = fm.get_path_to(player_node)
+	var hf := int(fm.spawn("f", Vector3(0, 0, 30000), 0.0))
+	fm.debug_force_tick(1.0 / 30.0)
+	_check(fm.get_state(hf).get("state", "") == "active", "T17: player focus activates entity")
+	_focus_lost = false
+	fm.connect("focus_lost", Callable(self, "_on_focus_lost"))
+	player_node.free()
+	fm.debug_force_tick(1.0 / 30.0)
+	_check(_focus_lost, "T17: focus_lost emitted when the player vanishes")
+	_check(fm.get_state(hf).get("state", "") == "frozen", "T17: focus loss freezes active entities")
+	fm.free()
 
 	# Cleanup: freeing the manager also frees its pooled child nodes; this
 	# proves no dangling node issues on teardown.

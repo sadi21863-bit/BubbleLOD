@@ -98,7 +98,8 @@ Reads and validates a snapshot produced by `save_world()`. The registered archet
 | --- | --- | --- |
 | `entity_activated` | `index: int, generation: int, node: Node3D` | After a node is reparented, positioned, made visible, and marked active. Emitted from inside the tick. |
 | `entity_deactivated` | `index: int, generation: int` | After the node's position/yaw are written back, the node is parked, and the slot is marked frozen. Emitted from inside the tick. |
-| `pool_exhausted` | `archetype: StringName` | Activation could not obtain a node because `pool_allow_grow` is `false` (or instantiation failed). Emitted at most once per archetype per tick. |
+| `pool_exhausted` | `archetype: StringName` | Activation could not obtain a node because `pool_allow_grow` is `false`, `pool_max_size` is reached, or instantiation failed. Emitted at most once per archetype per tick. |
+| `focus_lost` | none | A previously resolvable `player_path` node disappeared. All active entities are frozen (with `entity_deactivated`) before the signal is emitted. Emitted once per loss, not on startup with a bad path. |
 
 `index` and `generation` are the two halves of a handle: `handle == (generation << 32) | index`. Signals are not emitted for `despawn()`, and the watchdog path deliberately does not emit `entity_deactivated`.
 
@@ -160,3 +161,4 @@ func _on_pool_exhausted(archetype: StringName) -> void:
 - **Activation requires a tick.** Spawning inside the activate radius does not create a node immediately; the next tick (or `debug_force_tick()`) performs the transition.
 - **Save/load never restores nodes.** A loaded entity is frozen or unsynced; it takes a pooled node on the next tick if it is inside the bubble.
 - **Pause policy.** `simulate_when_paused = false` (default) skips `_physics_process()` while paused or at `time_scale == 0`; `debug_force_tick()` ignores both.
+- **Focus loss.** If `player_path` resolved on an earlier tick and the node is later freed/removed, the next tick parks every active node, freezes those entities, emits `entity_deactivated` per entity, then emits `focus_lost`. A path that was never valid only skips transitions.

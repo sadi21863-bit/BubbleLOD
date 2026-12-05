@@ -133,6 +133,7 @@ void HybridSimulationManager::_bind_methods() {
 			PropertyInfo(Variant::INT, "generation")));
 	ADD_SIGNAL(MethodInfo("pool_exhausted",
 			PropertyInfo(Variant::STRING_NAME, "archetype")));
+	ADD_SIGNAL(MethodInfo("focus_lost"));
 }
 
 void HybridSimulationManager::_notification(int p_what) {
@@ -420,6 +421,20 @@ void HybridSimulationManager::run_tick(float p_delta) {
 	activations_last_tick_ = 0;
 	deactivations_last_tick_ = 0;
 
+	// A configured player that was resolvable and has now vanished is a focus
+	// loss: freeze everything and emit once. A player that was never valid
+	// (e.g. a bad path at startup) does not spam the signal.
+	bool focus_lost_now = false;
+	if (!player_path_.is_empty()) {
+		Node *player_node = get_node_or_null(player_path_);
+		if (Object::cast_to<Node3D>(player_node) != nullptr) {
+			player_focus_was_valid_ = true;
+		} else if (player_focus_was_valid_) {
+			player_focus_was_valid_ = false;
+			focus_lost_now = true;
+		}
+	}
+
 	// 1. Far-field kinematics. FROZEN slots are the only ones integrated; ACTIVE
 	// and UNSYNCED slots are driven by gameplay (or intentionally untouched).
 #if HYBRID_SIM_ACTIVE_PROFILE == HYBRID_SIM_PROFILE_RUSTCORE
@@ -445,6 +460,15 @@ void HybridSimulationManager::run_tick(float p_delta) {
 		}
 	}
 #endif
+
+	if (focus_lost_now) {
+		freeze_all_active();
+		emit_signal("focus_lost");
+		const std::chrono::steady_clock::time_point tick_end = std::chrono::steady_clock::now();
+		sim_ms_last_tick_ = std::chrono::duration<float, std::milli>(tick_end - tick_start).count();
+		ticking_ = false;
+		return;
+	}
 
 	// 2. Resolve the focus. Without one, transitions are skipped but far-field
 	// kinematics still advance.
@@ -857,6 +881,39 @@ void HybridSimulationManager::sync_active_for_save() {
 		sim_.set_position(index, node->get_global_position());
 		sim_.meta(index).rot_y = static_cast<float>(node->get_global_rotation().y);
 	}
+}
+
+void HybridSimulationManager::freeze_all_active() {
+	deactivate_scratch_.clear();
+	deactivate_scratch_.reserve(active_by_index_.size());
+	for (const auto &entry : active_by_index_) {
+		deactivate_scratch_.push_back(entry.first);
+	}
+
+	for (uint32_t index : deactivate_scratch_) {
+		if (index >= sim_.capacity() || sim_.state(index) != SimState::STATE_ACTIVE) {
+			continue;
+		}
+		Object *object = ObjectDB::get_instance(static_cast<uint64_t>(sim_.meta(index).node_oid));
+		Node3D *node = Object::cast_to<Node3D>(object);
+		if (node == nullptr) {
+			mark_unsynced(index);
+			active_by_index_.erase(index);
+			continue;
+		}
+
+		sim_.set_position(index, node->get_global_position());
+		sim_.meta(index).rot_y = static_cast<float>(node->get_global_rotation().y);
+		disconnect_watchdog(index, node);
+		release_node(index, node);
+		sim_.set_state(index, SimState::STATE_FROZEN);
+		active_by_index_.erase(index);
+		emit_signal("entity_deactivated",
+				static_cast<int64_t>(index),
+				static_cast<int64_t>(sim_.generation_for(index)));
+		++deactivations_last_tick_;
+	}
+	deactivate_scratch_.clear();
 }
 
 void HybridSimulationManager::clear_world() {

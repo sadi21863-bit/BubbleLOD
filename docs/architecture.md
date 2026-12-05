@@ -146,6 +146,8 @@ Active nodes must not be reparented by gameplay: leaving the tree is treated as 
 
 The tick delta is always the exact period, not the frame delta, so simulation time is quantized to the tick rate. `sim_tick_hz` is re-clamped to `>= 1` here as well as in the setter.
 
+`run_tick()` also tracks whether the configured `player_path` was ever resolvable. If it was valid and then disappears, the tick advances far-field kinematics, parks every active node, freezes those slots, emits `entity_deactivated` for each, then emits `focus_lost` and returns without running the activation pass. A path that has never resolved only skips transitions (it does not emit the signal on startup).
+
 ## Build profiles
 
 `src/hybrid_config.h` defines `HYBRID_SIM_PROFILE_CPP` (1) and `HYBRID_SIM_PROFILE_RUSTCORE` (2). `HYBRID_SIM_ACTIVE_PROFILE` defaults to `1` under an `#ifndef` guard, so plain builds and IDE tooling need no extra defines.
@@ -197,6 +199,5 @@ Everything runs on the main thread: `_physics_process`, `run_tick`, instantiatio
 - **No GECS or OWDB adapters.** The manager is the sole owner of entity state.
 - **No prewarm / fast-travel pass.** Activation is limited to the normal per-tick budget.
 - **`pool_max_size` counts parked nodes on demand.** Stale `ObjectID`s for externally freed parked nodes are discarded on acquisition; the cap itself is checked only when a pool is empty and growth is allowed.
-- **No `focus_lost` signal.** A missing focus silently skips transitions.
 - **Reserved fields.** `health` is fixed at 100 and `target` is unused.
 - **Budget naming.** `spawn_budget_per_frame` is enforced per simulation tick; up to 4 ticks per physics frame means up to 4× the budget in one frame.
