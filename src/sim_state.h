@@ -4,7 +4,9 @@
 #include <cstdint>
 #include <vector>
 
+#include <godot_cpp/classes/global_constants.hpp>
 #include <godot_cpp/core/object_id.hpp>
+#include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/string_name.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
@@ -30,6 +32,11 @@ public:
 	static constexpr uint8_t STATE_FREE = 0xFF;
 
 	static constexpr uint64_t GENERATION_MASK = 0x7FFFFFFFull;
+
+	// Versioned world snapshot. SAVE_MAGIC is "HYSM" in little-endian byte
+	// order; SAVE_VERSION is bumped whenever the payload layout changes.
+	static constexpr uint32_t SAVE_MAGIC = 0x4859534D;
+	static constexpr uint32_t SAVE_VERSION = 1;
 
 	struct ColdMeta {
 		uint64_t generation = 1;
@@ -79,6 +86,18 @@ public:
 	int64_t handle_for(uint32_t p_index) const;
 	uint64_t generation_for(uint32_t p_index) const { return cold_[p_index].generation & GENERATION_MASK; }
 	uint64_t spawn_serial_for(uint32_t p_index) const { return cold_[p_index].spawn_serial; }
+
+	// Serialize the whole world (archetypes, cold slab, planes, free list) into
+	// a self-describing versioned blob: magic, version, payload size, FNV-1a
+	// checksum, then the payload. ACTIVE slots can be written as FROZEN so a
+	// save/load/save cycle is byte-identical (nodes are not serialized).
+	PackedByteArray serialize(bool p_active_as_frozen = true) const;
+
+	// Validate and replace this world from a blob produced by serialize().
+	// Returns OK, ERR_FILE_UNRECOGNIZED (magic/version), or ERR_FILE_CORRUPT
+	// (truncated payload, checksum mismatch, inconsistent slot metadata).
+	// This object is left untouched on any error.
+	Error deserialize(const PackedByteArray &p_bytes);
 
 private:
 	void grow();

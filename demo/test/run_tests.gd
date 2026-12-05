@@ -2,11 +2,13 @@ extends SceneTree
 ## Headless test suite for the hybrid_sim extension (HybridSimulationManager).
 ## Run with:
 ##   godot --path demo --headless --script res://test/run_tests.gd
-## Exits 0 on success, 1 on any failure. The suite waits one process frame so
-## the SceneTree root is inside the tree, then drives every transition
-## explicitly via debug_set_focus() + debug_force_tick(); no further frame
-## iteration happens, so asserted distances stay exact (spawned entities have
-## zero velocity).
+## Exits 0 on success, 1 on any failure. Covers T1–T15: spawn/activation,
+## hysteresis, budget, pooling and the hard cap, watchdog, despawn/reuse,
+## save/load/corruption/versioning, and time-scale gating. The suite waits one
+## process frame so the SceneTree root is inside the tree, then drives every
+## transition explicitly via debug_set_focus() + debug_force_tick() (T15 awaits
+## real frames to exercise the time policy); spawned entities have zero
+## velocity, so asserted distances stay exact.
 
 var _fail: int = 0
 var _exhausted: bool = false
@@ -182,18 +184,118 @@ func _run_tests() -> void:
 		"T11: reused slot is a fresh frozen entity",
 	)
 
-	# T12: save/load are documented stubs until the M3 milestone.
-	_check(
-		mgr.save_world("user://hybrid_sim_test.json") == ERR_UNAVAILABLE,
-		"T12: save_world stub returns ERR_UNAVAILABLE",
-	)
-	_check(
-		mgr.load_world("user://hybrid_sim_test.json") == ERR_UNAVAILABLE,
-		"T12: load_world stub returns ERR_UNAVAILABLE",
-	)
+	# T12: versioned save/load round trip. Save with one ACTIVE entity, mutate
+	# the world, load, and assert that handles/positions/states come back. A
+	# second save must be byte-identical because ACTIVE is serialized as FROZEN
+	# (nodes are not part of the snapshot).
+	mgr.debug_set_focus(Vector3(12000, 0, 0))
+	var h12 := int(mgr.spawn("w", Vector3(12000, 0, 0), 0.0))
+	mgr.debug_force_tick(1.0 / 30.0)
+	_check(mgr.get_state(h12).get("state", "") == "active", "T12: entity active before save")
+	var save_total := int(mgr.debug_stats().get("total", -1))
+
+	var save_a := "user://hybrid_sim_test_a.bin"
+	var save_b := "user://hybrid_sim_test_b.bin"
+	var corrupt_path := "user://hybrid_sim_test_corrupt.bin"
+	var version_path := "user://hybrid_sim_test_version.bin"
+	_check(mgr.save_world(save_a) == OK, "T12: save_world returns OK")
+	var bytes_a := FileAccess.get_file_as_bytes(save_a)
+	_check(bytes_a.size() > 24, "T12: save file contains a header and payload")
+
+	# Mutate after the save: despawn a saved handle and spawn a new one.
+	_check(mgr.despawn(hb), "T12: post-save despawn succeeds")
+	var h12b := int(mgr.spawn("w", Vector3(500, 0, 0), 0.0))
+	_check(h12b != 0 and mgr.get_state(h12b).get("state", "") == "frozen", "T12: post-save spawn is frozen")
+
+	_check(mgr.load_world(save_a) == OK, "T12: load_world returns OK")
+	_check(int(mgr.debug_stats().get("total", -1)) == save_total, "T12: load restores the entity count")
+	_check(mgr.get_state(h12).get("state", "") == "frozen", "T12: loaded active entity is frozen")
+	_check(not mgr.get_state(hb).is_empty(), "T12: load restores a post-save-despawned handle")
+	_check(mgr.get_state(h12b).is_empty(), "T12: load drops an entity spawned after the save")
+	_check(_has_handle(mgr.query_radius(Vector3(12000, 0, 0), 1.0), h12), "T12: loaded position is queryable")
+
+	# Save/load/save byte equality.
+	_check(mgr.save_world(save_b) == OK, "T12: second save_world returns OK")
+	var bytes_b := FileAccess.get_file_as_bytes(save_b)
+	_check(bytes_a == bytes_b, "T12: save -> load -> save is byte-identical")
+
+	# A single flipped payload byte must be rejected by the checksum, and the
+	# live world must survive the failed load.
+	var corrupt := bytes_a.duplicate()
+	corrupt[corrupt.size() - 1] = corrupt[corrupt.size() - 1] ^ 0xFF
+	var corrupt_file := FileAccess.open(corrupt_path, FileAccess.WRITE)
+	corrupt_file.store_buffer(corrupt)
+	corrupt_file.close()
+	_check(mgr.load_world(corrupt_path) == ERR_FILE_CORRUPT, "T12: corrupt snapshot is rejected")
+	_check(int(mgr.debug_stats().get("total", -1)) == save_total, "T12: failed load leaves the world intact")
+
+	# A header version bump must be rejected before payload parsing.
+	var bad_version := bytes_a.duplicate()
+	bad_version.encode_u32(4, 99)
+	var version_file := FileAccess.open(version_path, FileAccess.WRITE)
+	version_file.store_buffer(bad_version)
+	version_file.close()
+	_check(mgr.load_world(version_path) == ERR_FILE_UNRECOGNIZED, "T12: unknown version is rejected")
+
+	# The loaded archetype ids must be remapped onto the runtime pools, so a
+	# normal spawn still works after the load.
+	var h12c := int(mgr.spawn("w", Vector3(13000, 0, 0), 0.0))
+	_check(h12c != 0 and mgr.get_state(h12c).get("state", "") == "frozen", "T12: spawn works after load")
+
+	for path in [save_a, save_b, corrupt_path, version_path]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
 
 	# T13: spawning an unregistered archetype is rejected with a zero handle.
 	_check(int(mgr.spawn("does_not_exist", Vector3.ZERO, 0.0)) == 0, "T13: invalid spawn returns 0")
+
+	# T14: pool_max_size is a hard cap when a pool is empty and growth is
+	# allowed. One node can be created; the second activation fails and emits
+	# pool_exhausted instead of instantiating without bound.
+	_exhausted = false
+	var cap_mgr := HybridSimulationManager.new()
+	root.add_child(cap_mgr)
+	cap_mgr.activate_radius = 150.0
+	cap_mgr.deactivate_radius = 180.0
+	cap_mgr.spawn_budget_per_frame = 8
+	cap_mgr.pool_allow_grow = true
+	cap_mgr.pool_max_size = 1
+	cap_mgr.register_archetype("cap", load("res://Wanderer.tscn") as PackedScene, 0)
+	cap_mgr.connect("pool_exhausted", Callable(self, "_on_exhausted"))
+	var c1 := int(cap_mgr.spawn("cap", Vector3.ZERO, 0.0))
+	var c2 := int(cap_mgr.spawn("cap", Vector3.ZERO, 0.0))
+	cap_mgr.debug_set_focus(Vector3.ZERO)
+	cap_mgr.debug_force_tick(1.0 / 30.0)
+	_check(_exhausted, "T14: pool_max_size emits pool_exhausted")
+	var s1 := String(cap_mgr.get_state(c1).get("state", ""))
+	var s2 := String(cap_mgr.get_state(c2).get("state", ""))
+	_check(
+		(s1 == "active" and s2 == "frozen") or (s2 == "active" and s1 == "frozen"),
+		"T14: cap allows exactly one active node",
+	)
+	cap_mgr.free()
+
+	# T15: time policy. With Engine.time_scale == 0 and the default
+	# simulate_when_paused=false, the regular physics path must not tick; after
+	# restoring the scale, the same entity activates without intervention.
+	var pause_mgr := HybridSimulationManager.new()
+	root.add_child(pause_mgr)
+	pause_mgr.activate_radius = 150.0
+	pause_mgr.deactivate_radius = 180.0
+	pause_mgr.sim_tick_hz = 240.0
+	pause_mgr.spawn_budget_per_frame = 4
+	pause_mgr.register_archetype("p", load("res://Wanderer.tscn") as PackedScene, 4)
+	var hp := int(pause_mgr.spawn("p", Vector3.ZERO, 0.0))
+	pause_mgr.debug_set_focus(Vector3.ZERO)
+	Engine.time_scale = 0.0
+	for _i in range(8):
+		await process_frame
+	_check(pause_mgr.get_state(hp).get("state", "") == "frozen", "T15: time_scale 0 gates the tick")
+	Engine.time_scale = 1.0
+	for _i in range(8):
+		await process_frame
+	_check(pause_mgr.get_state(hp).get("state", "") == "active", "T15: tick resumes at time_scale 1")
+	pause_mgr.free()
 
 	# Cleanup: freeing the manager also frees its pooled child nodes; this
 	# proves no dangling node issues on teardown.

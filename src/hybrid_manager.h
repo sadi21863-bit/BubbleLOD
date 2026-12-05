@@ -58,6 +58,18 @@ public:
 	void set_pool_allow_grow(bool p_allow) { pool_allow_grow_ = p_allow; }
 	bool get_pool_allow_grow() const { return pool_allow_grow_; }
 
+	// Hard cap on live pooled nodes across all archetypes. 0 disables the cap
+	// (the pre-M3 behavior); pool_allow_grow must also be true to allocate
+	// beyond the prewarmed pools.
+	void set_pool_max_size(int p_max);
+	int get_pool_max_size() const { return pool_max_size_; }
+
+	// When false (default), the simulation tick is skipped while the SceneTree
+	// is paused or Engine.time_scale is zero. Set true for cutscenes/menus that
+	// want frozen entities to keep moving.
+	void set_simulate_when_paused(bool p_enabled) { simulate_when_paused_ = p_enabled; }
+	bool get_simulate_when_paused() const { return simulate_when_paused_; }
+
 	// Public API (names/semantics are relied on by demo/test/run_tests.gd).
 	void register_archetype(const StringName &p_name, const Ref<PackedScene> &p_scene, int p_pool_size);
 	int64_t spawn(const StringName &p_archetype, const Vector3 &p_position, double p_rotation_y);
@@ -82,6 +94,7 @@ protected:
 private:
 	struct ArchetypeRuntime {
 		uint32_t id = 0;
+		StringName name;
 		Ref<PackedScene> scene;
 		std::vector<ObjectID> pool;
 	};
@@ -104,6 +117,9 @@ private:
 	void pull_active_positions();
 	bool resolve_focus(Vector3 &r_focus) const;
 	void run_tick(float p_delta);
+	void clear_world();
+	void sync_active_for_save();
+	int live_node_count() const;
 
 	// Watchdog callback. Bound to both slot index and generation so a stale
 	// connection cannot corrupt a recycled slot.
@@ -116,6 +132,8 @@ private:
 	int spawn_budget_per_frame_ = 24;
 	NodePath player_path_;
 	bool pool_allow_grow_ = true;
+	int pool_max_size_ = 0;
+	bool simulate_when_paused_ = false;
 
 	// Simulation data.
 	SimState sim_;

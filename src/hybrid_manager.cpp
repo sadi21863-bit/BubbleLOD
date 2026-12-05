@@ -4,8 +4,12 @@
 
 #include <algorithm>
 #include <chrono>
+#include <utility>
 
 #include <godot_cpp/classes/global_constants.hpp>
+#include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/file_access.hpp>
+#include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/error_macros.hpp>
 #include <godot_cpp/core/memory.hpp>
@@ -13,6 +17,7 @@
 #include <godot_cpp/core/print_string.hpp>
 #include <godot_cpp/variant/basis.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
+#include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
 namespace godot {
@@ -38,6 +43,10 @@ double distance_squared(const Vector3 &p_a, const Vector3 &p_b) {
 	const double dz = static_cast<double>(p_a.z) - static_cast<double>(p_b.z);
 	return dx * dx + dy * dy + dz * dz;
 }
+
+// Sanity limit for load_world(); a 4M-slot world is ~250 MB of planes and
+// slabs, so anything larger is almost certainly a corrupt length field.
+constexpr uint64_t MAX_SAVE_BYTES = 512ull * 1024ull * 1024ull;
 
 } // namespace
 
@@ -72,6 +81,10 @@ void HybridSimulationManager::set_spawn_budget_per_frame(int p_budget) {
 	spawn_budget_per_frame_ = (p_budget < 0) ? 0 : p_budget;
 }
 
+void HybridSimulationManager::set_pool_max_size(int p_max) {
+	pool_max_size_ = (p_max < 0) ? 0 : p_max;
+}
+
 void HybridSimulationManager::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_activate_radius", "radius"), &HybridSimulationManager::set_activate_radius);
 	ClassDB::bind_method(D_METHOD("get_activate_radius"), &HybridSimulationManager::get_activate_radius);
@@ -85,6 +98,10 @@ void HybridSimulationManager::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_player_path"), &HybridSimulationManager::get_player_path);
 	ClassDB::bind_method(D_METHOD("set_pool_allow_grow", "allow"), &HybridSimulationManager::set_pool_allow_grow);
 	ClassDB::bind_method(D_METHOD("get_pool_allow_grow"), &HybridSimulationManager::get_pool_allow_grow);
+	ClassDB::bind_method(D_METHOD("set_pool_max_size", "max_size"), &HybridSimulationManager::set_pool_max_size);
+	ClassDB::bind_method(D_METHOD("get_pool_max_size"), &HybridSimulationManager::get_pool_max_size);
+	ClassDB::bind_method(D_METHOD("set_simulate_when_paused", "enabled"), &HybridSimulationManager::set_simulate_when_paused);
+	ClassDB::bind_method(D_METHOD("get_simulate_when_paused"), &HybridSimulationManager::get_simulate_when_paused);
 
 	ClassDB::bind_method(D_METHOD("register_archetype", "name", "scene", "pool_size"), &HybridSimulationManager::register_archetype);
 	ClassDB::bind_method(D_METHOD("spawn", "archetype", "position", "rotation_y"), &HybridSimulationManager::spawn);
@@ -103,6 +120,8 @@ void HybridSimulationManager::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "spawn_budget_per_frame", PROPERTY_HINT_RANGE, "0,4096,1,or_greater"), "set_spawn_budget_per_frame", "get_spawn_budget_per_frame");
 	ADD_PROPERTY(PropertyInfo(Variant::NODE_PATH, "player_path"), "set_player_path", "get_player_path");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "pool_allow_grow"), "set_pool_allow_grow", "get_pool_allow_grow");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "pool_max_size", PROPERTY_HINT_RANGE, "0,1000000,1,or_greater"), "set_pool_max_size", "get_pool_max_size");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "simulate_when_paused"), "set_simulate_when_paused", "get_simulate_when_paused");
 
 	ADD_SIGNAL(MethodInfo("entity_activated",
 			PropertyInfo(Variant::INT, "index"),
@@ -178,6 +197,7 @@ void HybridSimulationManager::register_archetype(const StringName &p_name, const
 	const int id = sim_.register_archetype_id(p_name);
 	ArchetypeRuntime &archetype = archetypes_[static_cast<uint32_t>(id)];
 	archetype.id = static_cast<uint32_t>(id);
+	archetype.name = p_name;
 	archetype.scene = p_scene;
 
 	ensure_pool_root();
@@ -221,12 +241,25 @@ Node3D *HybridSimulationManager::acquire_node(uint32_t p_archetype_id, bool &r_e
 		return nullptr;
 	}
 
+	if (pool_max_size_ > 0 && live_node_count() >= pool_max_size_) {
+		r_exhausted = true;
+		return nullptr;
+	}
+
 	Node3D *node = instantiate_archetype(archetype);
 	if (node == nullptr) {
 		r_exhausted = true;
 		return nullptr;
 	}
 	return node;
+}
+
+int HybridSimulationManager::live_node_count() const {
+	int total = static_cast<int>(active_by_index_.size());
+	for (const auto &entry : archetypes_) {
+		total += static_cast<int>(entry.second.pool.size());
+	}
+	return total;
 }
 
 void HybridSimulationManager::park_node(Node3D *p_node) {
@@ -544,6 +577,20 @@ void HybridSimulationManager::_physics_process(double p_delta) {
 		return;
 	}
 
+	// Time policy: frozen entities stop with the rest of the game unless the
+	// user explicitly opts into background simulation. debug_force_tick()
+	// bypasses this and always runs.
+	if (!simulate_when_paused_) {
+		const SceneTree *tree = get_tree();
+		if (tree != nullptr && tree->is_paused()) {
+			return;
+		}
+		Engine *engine = Engine::get_singleton();
+		if (engine != nullptr && engine->get_time_scale() == 0.0) {
+			return;
+		}
+	}
+
 	// Pull only: active nodes are authoritative for their position while they
 	// exist. The manager never writes to active node transforms per frame.
 	pull_active_positions();
@@ -689,15 +736,134 @@ void HybridSimulationManager::debug_force_tick(double p_delta) {
 }
 
 Error HybridSimulationManager::save_world(const String &p_path) {
-	(void)p_path;
-	print_line("hybrid_sim: save/load not implemented yet (planned M3)");
-	return ERR_UNAVAILABLE;
+	if (p_path.is_empty()) {
+		return ERR_INVALID_PARAMETER;
+	}
+
+	// Active node transforms are authoritative; write them back before the
+	// snapshot so a save taken mid-bubble preserves the visible positions.
+	sync_active_for_save();
+	const PackedByteArray blob = sim_.serialize(true);
+	if (blob.is_empty()) {
+		return ERR_OUT_OF_MEMORY;
+	}
+
+	Ref<FileAccess> file = FileAccess::open(p_path, FileAccess::WRITE);
+	if (file.is_null()) {
+		const Error open_error = FileAccess::get_open_error();
+		return open_error == OK ? ERR_FILE_CANT_OPEN : open_error;
+	}
+	file->store_buffer(reinterpret_cast<const uint8_t *>(blob.ptr()), static_cast<uint64_t>(blob.size()));
+	const Error write_error = file->get_error();
+	file->close();
+	return write_error == OK ? OK : ERR_FILE_CANT_WRITE;
 }
 
 Error HybridSimulationManager::load_world(const String &p_path) {
-	(void)p_path;
-	print_line("hybrid_sim: save/load not implemented yet (planned M3)");
-	return ERR_UNAVAILABLE;
+	if (p_path.is_empty()) {
+		return ERR_INVALID_PARAMETER;
+	}
+
+	Ref<FileAccess> file = FileAccess::open(p_path, FileAccess::READ);
+	if (file.is_null()) {
+		const Error open_error = FileAccess::get_open_error();
+		return open_error == OK ? ERR_FILE_CANT_OPEN : open_error;
+	}
+
+	const uint64_t length = file->get_length();
+	if (length == 0 || length > MAX_SAVE_BYTES) {
+		file->close();
+		return ERR_FILE_CORRUPT;
+	}
+
+	PackedByteArray bytes;
+	if (bytes.resize(static_cast<int64_t>(length)) != OK) {
+		file->close();
+		return ERR_OUT_OF_MEMORY;
+	}
+	const uint64_t read = file->get_buffer(bytes.ptrw(), length);
+	const Error read_error = file->get_error();
+	file->close();
+	if (read != length || read_error != OK) {
+		return ERR_FILE_CANT_READ;
+	}
+
+	// Parse into a scratch world first: a corrupt file must not destroy the
+	// currently running simulation.
+	SimState loaded;
+	const Error parse_error = loaded.deserialize(bytes);
+	if (parse_error != OK) {
+		ERR_PRINT("hybrid_sim: load_world() rejected the snapshot.");
+		return parse_error;
+	}
+
+	// The runtime archetype set must match exactly: every registered scene is
+	// needed to instantiate entities later, and unknown names have no scene.
+	if (loaded.archetype_count() != archetypes_.size()) {
+		ERR_PRINT("hybrid_sim: load_world() archetype set does not match the registered archetypes.");
+		return ERR_INVALID_DATA;
+	}
+	for (const auto &entry : archetypes_) {
+		if (loaded.find_archetype_id(entry.second.name) < 0) {
+			ERR_PRINT("hybrid_sim: load_world() is missing registered archetype '" + String(entry.second.name) + "'.");
+			return ERR_INVALID_DATA;
+		}
+	}
+
+	// Commit. Existing active nodes are parked back into their pools using the
+	// old slot metadata, then the loaded snapshot replaces SimState. Loaded
+	// ACTIVE slots were converted to FROZEN by deserialize(), so no node can
+	// outlive a slot it does not own.
+	clear_world();
+	sim_ = std::move(loaded);
+
+	std::unordered_map<uint32_t, ArchetypeRuntime> remapped;
+	remapped.reserve(archetypes_.size());
+	for (auto &entry : archetypes_) {
+		ArchetypeRuntime runtime = std::move(entry.second);
+		const int new_id = sim_.find_archetype_id(runtime.name);
+		if (new_id < 0) {
+			// Pre-validated above; fail closed if the invariant ever breaks.
+			ERR_PRINT("hybrid_sim: load_world() lost an archetype while remapping.");
+			continue;
+		}
+		runtime.id = static_cast<uint32_t>(new_id);
+		remapped[runtime.id] = std::move(runtime);
+	}
+	archetypes_ = std::move(remapped);
+	return OK;
+}
+
+void HybridSimulationManager::sync_active_for_save() {
+	for (const auto &entry : active_by_index_) {
+		const uint32_t index = entry.first;
+		Object *object = ObjectDB::get_instance(static_cast<uint64_t>(sim_.meta(index).node_oid));
+		Node3D *node = Object::cast_to<Node3D>(object);
+		if (node == nullptr) {
+			continue;
+		}
+		sim_.set_position(index, node->get_global_position());
+		sim_.meta(index).rot_y = static_cast<float>(node->get_global_rotation().y);
+	}
+}
+
+void HybridSimulationManager::clear_world() {
+	for (const auto &entry : active_by_index_) {
+		const uint32_t index = entry.first;
+		Object *object = ObjectDB::get_instance(static_cast<uint64_t>(sim_.meta(index).node_oid));
+		Node3D *node = Object::cast_to<Node3D>(object);
+		if (node != nullptr) {
+			disconnect_watchdog(index, node);
+			release_node(index, node);
+		}
+	}
+	active_by_index_.clear();
+	watchdog_by_index_.clear();
+	sim_.reset();
+	accumulator_ = 0.0;
+	activations_last_tick_ = 0;
+	deactivations_last_tick_ = 0;
+	sim_ms_last_tick_ = 0.0f;
 }
 
 void HybridSimulationManager::_on_node_tree_exiting(int64_t p_index, int64_t p_generation) {

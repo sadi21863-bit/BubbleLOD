@@ -139,9 +139,10 @@ Active nodes must not be reparented by gameplay: leaving the tree is treated as 
 `_physics_process(delta)`:
 
 1. Return immediately if `shutting_down_`.
-2. `pull_active_positions()` — active node transforms are authoritative.
-3. `accumulator_ += delta`; while `accumulator_ >= 1 / sim_tick_hz` and fewer than **4** steps have run, subtract one period and call `run_tick(period)`.
-4. If `accumulator_ > 4 * period`, reset it to 0 to avoid a spiral of death after a stall.
+2. Return if `simulate_when_paused` is `false` and the SceneTree is paused or `Engine.time_scale == 0`.
+3. `pull_active_positions()` — active node transforms are authoritative.
+4. `accumulator_ += delta`; while `accumulator_ >= 1 / sim_tick_hz` and fewer than **4** steps have run, subtract one period and call `run_tick(period)`.
+5. If `accumulator_ > 4 * period`, reset it to 0 to avoid a spiral of death after a stall.
 
 The tick delta is always the exact period, not the frame delta, so simulation time is quantized to the tick rate. `sim_tick_hz` is re-clamped to `>= 1` here as well as in the setter.
 
@@ -164,7 +165,25 @@ extern "C" void sim_tick(float *pos, const float *vel, const uint8_t *state,
 extern "C" uint32_t sim_core_version(); // returns 1
 ```
 
-`pos` and `vel` are `count * 3` interleaved floats; `state` is `count` bytes where `0` means integrate and `1`/`2` mean skip. `sim_core_version()` is declared and exported for the CI link contract but is not called by the C++ layer today.
+`pos` and `vel` are `count * 3` interleaved floats; `state` is `count` bytes where `0` means integrate and `1`/`2` mean skip. `sim_core_version()` is called from `_ready()` under the hybrid profile; a value other than `1` logs an error.
+
+## Persistence
+
+`save_world()` / `load_world()` use a single little-endian blob produced by `SimState::serialize()`:
+
+```text
+u32 magic "HYSM" | u32 version | u64 payload_size | u64 FNV-1a payload checksum
+u32 capacity | u32 alive_count | u64 next_spawn_serial
+u32 archetype_count | (u32 utf8_len, bytes)*
+u32 slot_count (= capacity)
+  per slot: u64 generation | u64 spawn_serial | u32 archetype_id | u32 target
+            u16 health | u8 state | f32 rot_y | 3x f32 position | 3x f32 velocity
+u32 free_count | u32 free_index*
+```
+
+The payload is validated in full before anything is committed. Checks run on magic/version, payload size, checksum, slot count, generation range, state codes, archetype ids, `alive_count`, and the free-list set. A corrupt snapshot returns `ERR_FILE_CORRUPT` and leaves the running world untouched; an unknown magic/version returns `ERR_FILE_UNRECOGNIZED`.
+
+ACTIVE slots are serialized as FROZEN after active node transforms are read back, so nodes are never part of a save and `save -> load -> save` is byte-identical. On load, existing active nodes are parked into their old archetype pools, the loaded `SimState` is moved in, and runtime archetype ids are remapped by name. All loaded entities therefore start in the frozen/unsynced tiers and re-activate through the normal bubble logic.
 
 ## Threading
 
@@ -172,13 +191,11 @@ Everything runs on the main thread: `_physics_process`, `run_tick`, instantiatio
 
 ## Known limitations
 
-- **Save/load are stubs.** `save_world()` and `load_world()` print a notice and return `ERR_UNAVAILABLE`.
 - **No velocity API.** `spawn()` always writes `Vector3.ZERO`; `SimState::set_velocity()` exists internally but is not bound to GDScript. Frozen entities do not move.
 - **No MultiMesh band.** Only the active and frozen tiers exist; there is no distant-visual tier.
 - **No GECS or OWDB adapters.** The manager is the sole owner of entity state.
 - **No prewarm / fast-travel pass.** Activation is limited to the normal per-tick budget.
-- **No hard pool cap.** `pool_allow_grow = true` instantiates without bound.
-- **No pause/time-scale gating.** The tick keeps running when the tree is paused or `Engine.time_scale` is 0.
+- **`pool_max_size` counts parked nodes on demand.** Stale `ObjectID`s for externally freed parked nodes are discarded on acquisition; the cap itself is checked only when a pool is empty and growth is allowed.
 - **No `focus_lost` signal.** A missing focus silently skips transitions.
 - **Reserved fields.** `health` is fixed at 100 and `target` is unused.
 - **Budget naming.** `spawn_budget_per_frame` is enforced per simulation tick; up to 4 ticks per physics frame means up to 4× the budget in one frame.

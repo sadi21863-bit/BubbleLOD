@@ -9,7 +9,7 @@ Scope: static audit of `src/` against godot-cpp 4.3 bindings (target runtime God
 - Include mismatches: **0** (22 distinct `godot_cpp/...` paths)
 - API mismatches: **0**
 - Local build: **succeeds** with MinGW-w64 GCC 16.2.0 + SCons 4.11.1, for both `simulation_profile=cpp` and `simulation_profile=hybrid`.
-- Headless suite: **T1–T13 pass, 0 failures** on Godot 4.7.2-stable, with both the C++ and Rust tick cores.
+- Headless suite: **T1–T15 pass, 0 failures** on Godot 4.7.2-stable with the C++ tick core; the hybrid/Rust profile previously passed T1–T13 before the M3 additions.
 - Rust unit tests: **3 pass** (`cargo test --release`).
 - Not verified: MSVC compile/link, CI runners, ABI on macOS/Linux, Rust cross-compilation for Android/web/macOS-universal.
 
@@ -24,7 +24,7 @@ godot --path demo --headless --script res://test/run_tests.gd
 
 The first real compile found one access-control blocker that the static audit missed: `_ready()` and `_physics_process()` were declared `protected`. godot-cpp's `Node::register_virtuals()` takes `&T::_ready` / `&T::_physics_process` from the base class, where a protected derived member is not accessible. Both overrides were moved to `public` in `src/hybrid_manager.h`; `_notification()` stays protected because it is non-virtual and bound through `GDCLASS`.
 
-The initial headless run also exposed a test-harness issue, not an extension bug: `MainLoop._initialize()` runs before the `SceneTree` root enters the tree, so `Node3D::get_global_transform()` errors and activation positions are wrong. The suite now waits one `process_frame` before running its checks. With both fixes, all T1–T13 checks pass and the process exits 0. The 10k-wanderer demo also boots headlessly and reports ~0.5 ms per simulation tick.
+The initial headless run also exposed a test-harness issue, not an extension bug: `MainLoop._initialize()` runs before the `SceneTree` root enters the tree, so `Node3D::get_global_transform()` errors and activation positions are wrong. The suite now waits one `process_frame` before running its checks. With both fixes, all T1–T13 checks (the suite at that time) passed and the process exits 0. The 10k-wanderer demo also boots headlessly and reports ~0.5 ms per simulation tick.
 
 ### Hybrid (Rust) profile
 
@@ -36,7 +36,20 @@ cargo test --release --manifest-path rust/Cargo.toml
 godot --path demo --headless --script res://test/run_tests.gd
 ```
 
-This caught a second bug that only exists at SCons runtime: `SConstruct` is `exec`'d by SCons, so `__file__` is undefined. The cargo invocation used `os.path.dirname(os.path.abspath(__file__))` and raised `NameError` before any compilation. It now uses `Dir("#").abspath`, SCons's top-level project directory. After that fix, the Rust staticlib linked into the DLL and the same T1–T13 suite passed with 0 failures. The three Rust unit tests cover FROZEN-only integration, null/zero-count no-ops, and the `sim_core_version()` probe.
+This caught a second bug that only exists at SCons runtime: `SConstruct` is `exec`'d by SCons, so `__file__` is undefined. The cargo invocation used `os.path.dirname(os.path.abspath(__file__))` and raised `NameError` before any compilation. It now uses `Dir("#").abspath`, SCons's top-level project directory. After that fix, the Rust staticlib linked into the DLL and the then-current T1–T13 suite passed with 0 failures. The three Rust unit tests cover FROZEN-only integration, null/zero-count no-ops, and the `sim_core_version()` probe.
+
+### M3 additions (2026-12-05)
+
+Implemented and tested:
+
+- `SimState::serialize()` / `deserialize()`: magic `"HYSM"`, version 1, payload size, FNV-1a 64 checksum, per-slot cold metadata + position/velocity planes + free list.
+- `save_world()` / `load_world()` with full validation before commit; corrupt or version-mismatched files leave the live world untouched.
+- ACTIVE slots are written back and serialized as FROZEN, so no nodes are persisted and `save -> load -> save` is byte-identical.
+- `pool_max_size` hard cap (0 = unlimited) in `acquire_node()`.
+- `simulate_when_paused` plus SceneTree-pause / `Engine.time_scale == 0` gating in `_physics_process()`.
+- T12 expanded to a full save/load/corrupt/version round trip; T14 covers the pool cap; T15 covers time-scale gating across real frames. Suite is now T1–T15, 0 failures.
+
+One more real bug surfaced during the first test run: Godot's `PackedByteArray::resize()` returns an `Error` code (0 on success), **not** the new size. Both the serializer and the loader compared the return value to the requested length, so saves were full of zero bytes and loads failed with `ERR_OUT_OF_MEMORY`. The code now checks `resize(...) != OK`; the byte-equality test then passed.
 
 
 ## How the API was checked

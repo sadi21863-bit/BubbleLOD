@@ -19,6 +19,8 @@ All work happens on the main thread, normally inside `_physics_process` (or expl
 | `spawn_budget_per_frame` | `int` | `24` | Maximum activations per simulation tick. Values below `0` clamp to `0`. Despite the name, the budget is applied per tick; `_physics_process` may run up to 4 ticks in one frame. |
 | `player_path` | `NodePath` | empty | Path resolved with `get_node_or_null()` relative to the manager. Must resolve to a `Node3D`; the focus is its `global_position`. |
 | `pool_allow_grow` | `bool` | `true` | When `false`, an empty archetype pool makes activation fail and emits `pool_exhausted` instead of instantiating a new node. |
+| `pool_max_size` | `int` | `0` | Hard cap on live pooled nodes across all archetypes. `0` disables the cap. The cap is checked only when a pool is empty and `pool_allow_grow` is `true`; prewarmed pools may already exceed it. |
+| `simulate_when_paused` | `bool` | `false` | When `false`, `_physics_process()` skips simulation while the SceneTree is paused or `Engine.time_scale == 0`. `debug_force_tick()` always runs. |
 
 Hysteresis is the pair `activate_radius` / `deactivate_radius`: an entity already active stays active anywhere inside `deactivate_radius`, so strafing the 150–180 m ring produces no churn.
 
@@ -80,11 +82,11 @@ Runs one full simulation tick immediately with the given `delta`, bypassing the 
 
 ### `save_world(path: String) -> Error`
 
-Not implemented. Prints a notice and returns `ERR_UNAVAILABLE`.
+Writes a versioned binary snapshot of the whole world: archetypes, slot metadata, position/velocity planes, and the free list. Active-node transforms are written back first, but nodes themselves are not serialized: ACTIVE slots become FROZEN in the file, so a successful `load_world()` always resumes with zero active nodes. Returns `OK`, `ERR_INVALID_PARAMETER` for an empty path, or a `FileAccess` error (`ERR_FILE_CANT_OPEN`, `ERR_FILE_CANT_WRITE`) on failure.
 
 ### `load_world(path: String) -> Error`
 
-Not implemented. Prints a notice and returns `ERR_UNAVAILABLE`.
+Reads and validates a snapshot produced by `save_world()`. The registered archetype set must match the snapshot exactly (same names; order and internal ids are remapped). Returns `OK`, `ERR_FILE_CANT_OPEN`/`ERR_FILE_CANT_READ` for I/O failures, `ERR_FILE_UNRECOGNIZED` for a bad magic or unsupported version, `ERR_FILE_CORRUPT` for a bad checksum/size or inconsistent slot metadata, and `ERR_INVALID_DATA` for an archetype mismatch. On any error the running world is left untouched. Existing active nodes are parked into their pools before the loaded state is committed.
 
 ## Signals
 
@@ -152,3 +154,5 @@ func _on_pool_exhausted(archetype: StringName) -> void:
 - **Active nodes are authoritative.** Each physics frame `_physics_process()` pulls `global_position` from every active node into the SoA position plane. The manager never writes active transforms per frame; gameplay scripts may move the node freely.
 - **Deactivation write-back** captures `global_position` and global yaw only. Other node properties are not sampled.
 - **Activation requires a tick.** Spawning inside the activate radius does not create a node immediately; the next tick (or `debug_force_tick()`) performs the transition.
+- **Save/load never restores nodes.** A loaded entity is frozen or unsynced; it takes a pooled node on the next tick if it is inside the bubble.
+- **Pause policy.** `simulate_when_paused = false` (default) skips `_physics_process()` while paused or at `time_scale == 0`; `debug_force_tick()` ignores both.

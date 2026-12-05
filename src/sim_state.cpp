@@ -1,6 +1,120 @@
 #include "sim_state.h"
 
+#include <algorithm>
+#include <cstring>
+#include <utility>
+
+#include <godot_cpp/variant/string.hpp>
+
 namespace godot {
+
+namespace {
+
+constexpr uint64_t FNV_OFFSET_BASIS = 1469598103934665603ULL;
+constexpr uint64_t FNV_PRIME = 1099511628211ULL;
+
+uint64_t fnv1a(const uint8_t *p_data, size_t p_len) {
+	uint64_t hash = FNV_OFFSET_BASIS;
+	for (size_t i = 0; i < p_len; ++i) {
+		hash ^= static_cast<uint64_t>(p_data[i]);
+		hash *= FNV_PRIME;
+	}
+	return hash;
+}
+
+void append_u16(std::vector<uint8_t> &r_out, uint16_t p_value) {
+	r_out.push_back(static_cast<uint8_t>(p_value & 0xFFu));
+	r_out.push_back(static_cast<uint8_t>((p_value >> 8) & 0xFFu));
+}
+
+void append_u32(std::vector<uint8_t> &r_out, uint32_t p_value) {
+	for (int i = 0; i < 4; ++i) {
+		r_out.push_back(static_cast<uint8_t>((p_value >> (8 * i)) & 0xFFu));
+	}
+}
+
+void append_u64(std::vector<uint8_t> &r_out, uint64_t p_value) {
+	for (int i = 0; i < 8; ++i) {
+		r_out.push_back(static_cast<uint8_t>((p_value >> (8 * i)) & 0xFFu));
+	}
+}
+
+void append_f32(std::vector<uint8_t> &r_out, float p_value) {
+	uint32_t bits = 0;
+	std::memcpy(&bits, &p_value, sizeof(bits));
+	append_u32(r_out, bits);
+}
+
+// Bounds-checked little-endian reader. Every accessor sets ok=false instead of
+// reading past the buffer; callers check ok before using any value.
+class Cursor {
+public:
+	Cursor(const uint8_t *p_data, size_t p_size) :
+			data(p_data), size(p_size) {}
+
+	uint8_t u8() {
+		const uint8_t *p = bytes(1);
+		return p ? p[0] : 0;
+	}
+
+	uint16_t u16() {
+		const uint8_t *p = bytes(2);
+		if (p == nullptr) {
+			return 0;
+		}
+		return static_cast<uint16_t>(p[0]) |
+				(static_cast<uint16_t>(p[1]) << 8);
+	}
+
+	uint32_t u32() {
+		const uint8_t *p = bytes(4);
+		if (p == nullptr) {
+			return 0;
+		}
+		return static_cast<uint32_t>(p[0]) |
+				(static_cast<uint32_t>(p[1]) << 8) |
+				(static_cast<uint32_t>(p[2]) << 16) |
+				(static_cast<uint32_t>(p[3]) << 24);
+	}
+
+	uint64_t u64() {
+		const uint8_t *p = bytes(8);
+		if (p == nullptr) {
+			return 0;
+		}
+		uint64_t value = 0;
+		for (int i = 0; i < 8; ++i) {
+			value |= static_cast<uint64_t>(p[i]) << (8 * i);
+		}
+		return value;
+	}
+
+	float f32() {
+		const uint32_t bits = u32();
+		float value = 0.0f;
+		std::memcpy(&value, &bits, sizeof(value));
+		return value;
+	}
+
+	const uint8_t *bytes(size_t p_len) {
+		if (!ok || p_len > size - pos) {
+			ok = false;
+			return nullptr;
+		}
+		const uint8_t *p = data + pos;
+		pos += p_len;
+		return p;
+	}
+
+	size_t remaining() const { return size - pos; }
+
+	const uint8_t *data = nullptr;
+	size_t size = 0;
+	size_t pos = 0;
+	bool ok = true;
+};
+
+} // namespace
 
 void SimState::reset() {
 	capacity_ = 0;
@@ -172,6 +286,222 @@ void SimState::set_state(uint32_t p_index, uint8_t p_state) {
 int64_t SimState::handle_for(uint32_t p_index) const {
 	const uint64_t generation = cold_[p_index].generation & GENERATION_MASK;
 	return static_cast<int64_t>((generation << 32) | static_cast<uint64_t>(p_index));
+}
+
+PackedByteArray SimState::serialize(bool p_active_as_frozen) const {
+	std::vector<uint8_t> payload;
+	payload.reserve(64 + archetypes_.size() * 16 + static_cast<size_t>(capacity_) * 55 +
+			free_indices_.size() * 4);
+
+	append_u32(payload, capacity_);
+	append_u32(payload, alive_count_);
+	append_u64(payload, next_spawn_serial_);
+
+	append_u32(payload, static_cast<uint32_t>(archetypes_.size()));
+	for (const StringName &name : archetypes_) {
+		const CharString utf8 = String(name).utf8();
+		const uint32_t length = static_cast<uint32_t>(utf8.length());
+		append_u32(payload, length);
+		if (length > 0) {
+			const uint8_t *bytes = reinterpret_cast<const uint8_t *>(utf8.get_data());
+			payload.insert(payload.end(), bytes, bytes + length);
+		}
+	}
+
+	append_u32(payload, capacity_);
+	for (uint32_t i = 0; i < capacity_; ++i) {
+		const ColdMeta &m = cold_[i];
+		const uint8_t state = (p_active_as_frozen && m.state == STATE_ACTIVE) ? STATE_FROZEN : m.state;
+
+		append_u64(payload, m.generation & GENERATION_MASK);
+		append_u64(payload, m.spawn_serial);
+		append_u32(payload, m.archetype_id);
+		append_u32(payload, m.target);
+		append_u16(payload, m.health);
+		payload.push_back(state);
+		append_f32(payload, m.rot_y);
+
+		const size_t base = static_cast<size_t>(i) * 3u;
+		append_f32(payload, pos3_[base + 0]);
+		append_f32(payload, pos3_[base + 1]);
+		append_f32(payload, pos3_[base + 2]);
+		append_f32(payload, vel3_[base + 0]);
+		append_f32(payload, vel3_[base + 1]);
+		append_f32(payload, vel3_[base + 2]);
+	}
+
+	append_u32(payload, static_cast<uint32_t>(free_indices_.size()));
+	for (uint32_t index : free_indices_) {
+		append_u32(payload, index);
+	}
+
+	std::vector<uint8_t> blob;
+	blob.reserve(24 + payload.size());
+	append_u32(blob, SAVE_MAGIC);
+	append_u32(blob, SAVE_VERSION);
+	append_u64(blob, static_cast<uint64_t>(payload.size()));
+	append_u64(blob, fnv1a(payload.data(), payload.size()));
+	blob.insert(blob.end(), payload.begin(), payload.end());
+
+	PackedByteArray result;
+	const int64_t size = static_cast<int64_t>(blob.size());
+	if (size <= 0 || result.resize(size) != OK) {
+		return PackedByteArray();
+	}
+	std::memcpy(result.ptrw(), blob.data(), blob.size());
+	return result;
+}
+
+Error SimState::deserialize(const PackedByteArray &p_bytes) {
+	constexpr size_t HEADER_SIZE = 24;
+	constexpr uint32_t MAX_CAPACITY = 4000000;
+	constexpr uint32_t MAX_ARCHETYPES = 4096;
+	constexpr uint32_t MAX_NAME_BYTES = 1 << 20;
+
+	if (p_bytes.size() < static_cast<int64_t>(HEADER_SIZE)) {
+		return ERR_FILE_CORRUPT;
+	}
+
+	Cursor cursor(reinterpret_cast<const uint8_t *>(p_bytes.ptr()), static_cast<size_t>(p_bytes.size()));
+	const uint32_t magic = cursor.u32();
+	const uint32_t version = cursor.u32();
+	const uint64_t payload_size = cursor.u64();
+	const uint64_t checksum = cursor.u64();
+	if (!cursor.ok) {
+		return ERR_FILE_CORRUPT;
+	}
+	if (magic != SAVE_MAGIC || version != SAVE_VERSION) {
+		return ERR_FILE_UNRECOGNIZED;
+	}
+	if (payload_size != static_cast<uint64_t>(cursor.remaining())) {
+		return ERR_FILE_CORRUPT;
+	}
+	if (fnv1a(cursor.data + cursor.pos, static_cast<size_t>(payload_size)) != checksum) {
+		return ERR_FILE_CORRUPT;
+	}
+
+	const uint32_t capacity = cursor.u32();
+	const uint32_t alive_count = cursor.u32();
+	const uint64_t next_spawn_serial = cursor.u64();
+	if (!cursor.ok || capacity > MAX_CAPACITY || next_spawn_serial == 0) {
+		return ERR_FILE_CORRUPT;
+	}
+
+	const uint32_t archetype_count = cursor.u32();
+	if (!cursor.ok || archetype_count > MAX_ARCHETYPES) {
+		return ERR_FILE_CORRUPT;
+	}
+
+	std::vector<StringName> archetypes;
+	archetypes.reserve(archetype_count);
+	for (uint32_t i = 0; i < archetype_count; ++i) {
+		const uint32_t length = cursor.u32();
+		if (!cursor.ok || length > MAX_NAME_BYTES) {
+			return ERR_FILE_CORRUPT;
+		}
+		const uint8_t *bytes = cursor.bytes(length);
+		if (!cursor.ok) {
+			return ERR_FILE_CORRUPT;
+		}
+		const StringName name = (length == 0) ? StringName() : StringName(String::utf8(reinterpret_cast<const char *>(bytes), length));
+		for (const StringName &existing : archetypes) {
+			if (existing == name) {
+				return ERR_FILE_CORRUPT;
+			}
+		}
+		archetypes.push_back(name);
+	}
+
+	const uint32_t slot_count = cursor.u32();
+	if (!cursor.ok || slot_count != capacity) {
+		return ERR_FILE_CORRUPT;
+	}
+
+	std::vector<ColdMeta> cold;
+	cold.resize(capacity);
+	std::vector<float> positions(static_cast<size_t>(capacity) * 3u, 0.0f);
+	std::vector<float> velocities(static_cast<size_t>(capacity) * 3u, 0.0f);
+	std::vector<uint8_t> states(capacity, STATE_FREE);
+	std::vector<uint8_t> is_free(capacity, 0);
+	uint32_t live_count = 0;
+
+	for (uint32_t i = 0; i < capacity; ++i) {
+		ColdMeta meta;
+		meta.generation = cursor.u64();
+		meta.spawn_serial = cursor.u64();
+		meta.archetype_id = cursor.u32();
+		meta.target = cursor.u32();
+		meta.health = cursor.u16();
+		meta.state = cursor.u8();
+		meta.rot_y = cursor.f32();
+		const size_t base = static_cast<size_t>(i) * 3u;
+		positions[base + 0] = cursor.f32();
+		positions[base + 1] = cursor.f32();
+		positions[base + 2] = cursor.f32();
+		velocities[base + 0] = cursor.f32();
+		velocities[base + 1] = cursor.f32();
+		velocities[base + 2] = cursor.f32();
+		if (!cursor.ok) {
+			return ERR_FILE_CORRUPT;
+		}
+
+		if (meta.generation == 0 || meta.generation > GENERATION_MASK) {
+			return ERR_FILE_CORRUPT;
+		}
+		// ACTIVE is never written by a compliant save, but converting it to
+		// FROZEN makes a legacy/hand-edited blob loadable without nodes.
+		if (meta.state == STATE_ACTIVE) {
+			meta.state = STATE_FROZEN;
+		}
+		if (meta.state != STATE_FROZEN && meta.state != STATE_UNSYNCED && meta.state != STATE_FREE) {
+			return ERR_FILE_CORRUPT;
+		}
+		if (meta.state == STATE_FREE) {
+			is_free[i] = 1;
+		} else {
+			++live_count;
+			if (meta.archetype_id >= archetype_count) {
+				return ERR_FILE_CORRUPT;
+			}
+		}
+		meta.node_oid = ObjectID();
+		cold[i] = meta;
+		states[i] = meta.state;
+	}
+
+	if (live_count != alive_count) {
+		return ERR_FILE_CORRUPT;
+	}
+
+	const uint32_t free_count = cursor.u32();
+	if (!cursor.ok || free_count > capacity) {
+		return ERR_FILE_CORRUPT;
+	}
+	std::vector<uint32_t> free_indices;
+	free_indices.reserve(free_count);
+	std::vector<uint8_t> seen(capacity, 0);
+	for (uint32_t i = 0; i < free_count; ++i) {
+		const uint32_t index = cursor.u32();
+		if (!cursor.ok || index >= capacity || !is_free[index] || seen[index]) {
+			return ERR_FILE_CORRUPT;
+		}
+		seen[index] = 1;
+		free_indices.push_back(index);
+	}
+	if (!cursor.ok || cursor.remaining() != 0 || free_count != capacity - live_count) {
+		return ERR_FILE_CORRUPT;
+	}
+
+	capacity_ = capacity;
+	alive_count_ = alive_count;
+	next_spawn_serial_ = next_spawn_serial;
+	pos3_ = std::move(positions);
+	vel3_ = std::move(velocities);
+	state_codes_ = std::move(states);
+	cold_ = std::move(cold);
+	free_indices_ = std::move(free_indices);
+	archetypes_ = std::move(archetypes);
+	return OK;
 }
 
 } // namespace godot
