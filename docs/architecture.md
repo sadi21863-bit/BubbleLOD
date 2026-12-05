@@ -157,6 +157,8 @@ The tick delta is always the exact period, not the frame delta, so simulation ti
 
 For `hybrid`, `SConstruct` runs `cargo build --release --manifest-path=rust/Cargo.toml`, appends `rust/target/release` to `LIBPATH`, links `hybrid_sim_core` plus per-OS Rust runtime libraries (Windows: `advapi32 bcrypt kernel32 ntdll userenv ws2_32`; Linux: `pthread dl`; macOS: none), and defines `HYBRID_SIM_ACTIVE_PROFILE=2`.
 
+Profile flags are applied to a clone of the godot-cpp environment, not to the godot-cpp environment itself. The define therefore changes only the extension's own sources; switching `simulation_profile` recompiles `src/*.cpp` and relinks, rather than rebuilding all of godot-cpp.
+
 The FFI contract is flat and allocation-free:
 
 ```cpp

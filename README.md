@@ -4,7 +4,7 @@
 
 **Status: M0–M2 implemented, M3 in progress.** Implemented: the `HybridSimulationManager` class, the SoA entity store, the C++ fixed-rate tick, per-archetype pooling with an optional hard cap, activation/deactivation with hysteresis and budget, the external-deletion watchdog, pause/time-scale gating, versioned save/load with checksums, the debug/introspection API, and the headless T1–T15 suite. The optional Rust tick seam is implemented and wired into the SCons build as a static library. Still pending for M3: the debug visualizer, a public velocity API, and `focus_lost` handling.
 
-**Verified locally (2026-12-05):** the `cpp` profile built with MinGW-w64 GCC 16.2.0 + SCons 4.11.1 and passed the full T1–T15 suite with **0 failures** under **Godot 4.7.2-stable** headless, including save/load round-trip, corruption rejection, pool-cap, and time-scale tests. The hybrid profile was previously built and passed T1–T13 with the Rust 1.99.1 GNU staticlib; the M3 additions are profile-independent, but the hybrid rebuild was not rerun locally. The demo scene also boots headlessly with 10,000 entities and reports roughly 0.5–1.0 ms per simulation tick. The MSVC path used by CI was not run on this machine.
+**Verified locally (2026-12-05):** both profiles built with MinGW-w64 GCC 16.2.0 + SCons 4.11.1 and passed the full T1–T15 suite with **0 failures** under **Godot 4.7.2-stable** headless, including save/load round-trip, corruption rejection, pool-cap, and time-scale tests. The hybrid profile linked the Rust 1.99.1 GNU staticlib. The demo scene also boots headlessly with 10,000 entities and reports roughly 0.5–1.0 ms per simulation tick. The MSVC path used by CI was not run on this machine. The demo scene also boots headlessly with 10,000 entities and reports roughly 0.5–1.0 ms per simulation tick. The MSVC path used by CI was not run on this machine.
 
 ## Repository layout
 
@@ -58,6 +58,8 @@ The hybrid profile was verified locally on Windows x86_64 with the GNU Rust tool
 ```shell
 cargo test --release --manifest-path rust/Cargo.toml
 ```
+
+Profile flags are applied to a clone of the godot-cpp environment, so switching `simulation_profile` recompiles only `src/*.cpp` and relinks; godot-cpp is not rebuilt.
 
 The resulting library is written to `demo/bin/<platform>/`, which is where `demo/bin/hybrid_sim.gdextension` looks for it. Example on Windows x86_64:
 

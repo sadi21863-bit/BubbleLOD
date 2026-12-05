@@ -55,14 +55,20 @@ Run the following command to download godot-cpp:
     sys.exit(1)
 
 env = SConscript("godot-cpp/SConstruct", {"api_version": 4.3, "env": env, "customs": customs})
-env["simulation_profile"] = simulation_profile
+
+# Build the extension with a clone. Applying profile-specific defines or link
+# libraries to the shared godot-cpp environment changes its object signatures
+# and forces a full godot-cpp rebuild on every profile switch; the clone keeps
+# godot-cpp's environment (and cache) stable.
+app_env = env.Clone()
+app_env.Append(CPPPATH=["src/"])
 
 # Simulation profiles.
 # "cpp" (default, profile value 1 as defined in the header): the C++ extension only.
 # "hybrid" (profile value 2): additionally builds the Rust core static library
 # from rust/Cargo.toml and links it into the extension together with the Rust
 # runtime libraries required per platform.
-if env["simulation_profile"] == "hybrid":
+if simulation_profile == "hybrid":
     cargo = shutil.which("cargo")
     if cargo is None:
         print_error("simulation_profile=hybrid requires the Rust toolchain, but 'cargo' was not found on PATH.")
@@ -78,8 +84,8 @@ if env["simulation_profile"] == "hybrid":
         print_error("cargo build failed with exit code {}.".format(cargo_exit))
         sys.exit(cargo_exit)
 
-    env.Append(LIBPATH=["rust/target/release"])
-    env.Append(LIBS=["hybrid_sim_core"])
+    app_env.Append(LIBPATH=["rust/target/release"])
+    app_env.Append(LIBS=["hybrid_sim_core"])
 
     # Runtime libraries required by the Rust standard library on each platform.
     rust_runtime_libs = {
@@ -87,35 +93,34 @@ if env["simulation_profile"] == "hybrid":
         "linux": ["pthread", "dl"],
         "macos": [],
     }
-    env.Append(LIBS=rust_runtime_libs.get(env["platform"], []))
+    app_env.Append(LIBS=rust_runtime_libs.get(app_env["platform"], []))
 
     # HYBRID_SIM_ACTIVE_PROFILE: 1 = cpp (default), 2 = hybrid (Rust core linked in).
-    env.Append(CPPDEFINES=["HYBRID_SIM_ACTIVE_PROFILE=2"])
+    app_env.Append(CPPDEFINES=["HYBRID_SIM_ACTIVE_PROFILE=2"])
 
-env.Append(CPPPATH=["src/"])
 sources = Glob("src/*.cpp")
 
-if env["target"] in ["editor", "template_debug"]:
+if app_env["target"] in ["editor", "template_debug"]:
     doc_sources = Glob("doc_classes/*.xml")
     if doc_sources:
         try:
-            doc_data = env.GodotCPPDocData("src/gen/doc_data.gen.cpp", source=doc_sources)
+            doc_data = app_env.GodotCPPDocData("src/gen/doc_data.gen.cpp", source=doc_sources)
             sources.append(doc_data)
         except AttributeError:
             print("Not including class reference as we're targeting a pre-4.3 baseline.")
 
 # .dev doesn't inhibit compatibility, so we don't need to key it.
 # .universal just means "compatible with all relevant arches" so we don't need to key it.
-suffix = env['suffix'].replace(".dev", "").replace(".universal", "")
+suffix = app_env['suffix'].replace(".dev", "").replace(".universal", "")
 
-lib_filename = "{}{}{}{}".format(env.subst('$SHLIBPREFIX'), libname, suffix, env.subst('$SHLIBSUFFIX'))
+lib_filename = "{}{}{}{}".format(app_env.subst('$SHLIBPREFIX'), libname, suffix, app_env.subst('$SHLIBSUFFIX'))
 
-library = env.SharedLibrary(
-    "bin/{}/{}".format(env['platform'], lib_filename),
+library = app_env.SharedLibrary(
+    "bin/{}/{}".format(app_env['platform'], lib_filename),
     source=sources,
 )
 
-copy = env.Install("{}/bin/{}/".format(projectdir, env["platform"]), library)
+copy = app_env.Install("{}/bin/{}/".format(projectdir, app_env["platform"]), library)
 
 default_args = [library, copy]
 Default(*default_args)
