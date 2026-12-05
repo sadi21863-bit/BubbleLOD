@@ -193,7 +193,6 @@ Everything runs on the main thread: `_physics_process`, `run_tick`, instantiatio
 
 ## Known limitations
 
-- **No velocity API.** `spawn()` always writes `Vector3.ZERO`; `SimState::set_velocity()` exists internally but is not bound to GDScript. Frozen entities do not move.
 - **No MultiMesh band.** Only the active and frozen tiers exist; there is no distant-visual tier.
 - **No GECS or OWDB adapters.** The manager is the sole owner of entity state.
 - **No prewarm / fast-travel pass.** Activation is limited to the normal per-tick budget.

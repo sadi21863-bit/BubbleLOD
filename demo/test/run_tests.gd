@@ -2,13 +2,14 @@ extends SceneTree
 ## Headless test suite for the hybrid_sim extension (HybridSimulationManager).
 ## Run with:
 ##   godot --path demo --headless --script res://test/run_tests.gd
-## Exits 0 on success, 1 on any failure. Covers T1–T15: spawn/activation,
+## Exits 0 on success, 1 on any failure. Covers T1–T16: spawn/activation,
 ## hysteresis, budget, pooling and the hard cap, watchdog, despawn/reuse,
-## save/load/corruption/versioning, and time-scale gating. The suite waits one
-## process frame so the SceneTree root is inside the tree, then drives every
-## transition explicitly via debug_set_focus() + debug_force_tick() (T15 awaits
-## real frames to exercise the time policy); spawned entities have zero
-## velocity, so asserted distances stay exact.
+## save/load/corruption/versioning, time-scale gating, and velocity integration.
+## The suite waits one process frame so the SceneTree root is inside the tree,
+## then drives every transition explicitly via debug_set_focus() +
+## debug_force_tick() (T15 awaits real frames to exercise the time policy).
+## Spawned entities start with zero velocity unless a test sets one, so asserted
+## distances stay exact.
 
 var _fail: int = 0
 var _exhausted: bool = false
@@ -296,6 +297,20 @@ func _run_tests() -> void:
 		await process_frame
 	_check(pause_mgr.get_state(hp).get("state", "") == "active", "T15: tick resumes at time_scale 1")
 	pause_mgr.free()
+
+	# T16: velocity API. A frozen entity integrates velocity * delta; an
+	# invalid handle is rejected. The focus is far away so activation cannot
+	# interfere with the position assertion.
+	var hv := int(mgr.spawn("w", Vector3(-20000, 0, 0), 0.0))
+	_check(mgr.set_entity_velocity(hv, Vector3(12, 0, 0)), "T16: set_entity_velocity accepts a live handle")
+	_check(not mgr.set_entity_velocity(0, Vector3.ZERO), "T16: invalid handle rejected")
+	mgr.debug_set_focus(Vector3(20000, 0, 0))
+	mgr.debug_force_tick(1.0)
+	var pv: Vector3 = mgr.get_state(hv).get("position", Vector3.ZERO)
+	var vv: Vector3 = mgr.get_state(hv).get("velocity", Vector3.ZERO)
+	_check(is_equal_approx(pv.x, -19988.0), "T16: frozen integration applies velocity * delta")
+	_check(vv.is_equal_approx(Vector3(12, 0, 0)), "T16: velocity is persisted in the state")
+	mgr.despawn(hv)
 
 	# Cleanup: freeing the manager also frees its pooled child nodes; this
 	# proves no dangling node issues on teardown.

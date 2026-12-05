@@ -17,13 +17,16 @@ var _frame: int = 0
 
 func _ready() -> void:
 	_manager.register_archetype("wanderer", load("res://Wanderer.tscn") as PackedScene, 256)
-	# Spawned wanderers carry zero velocity under the current scaffold contract,
-	# so they stay exactly where spawned; the focus orbit still exercises
-	# activation/deactivation churn as it sweeps the field. A set_entity_velocity
-	# API is planned later - once available, give spawned entities non-zero
-	# velocity here for real movement coverage.
+	# Wanderers get a small random velocity. Frozen entities integrate it in the
+	# fixed tick; active entities are driven by their pooled nodes. The focus
+	# orbit sweeps the field so the bubble churns activations/deactivations.
 	for _i in range(total_entities):
-		_manager.spawn("wanderer", Vector3(randf_range(-1000.0, 1000.0), 0.0, randf_range(-1000.0, 1000.0)), randf() * TAU)
+		var handle := int(_manager.spawn(
+			"wanderer",
+			Vector3(randf_range(-1000.0, 1000.0), 0.0, randf_range(-1000.0, 1000.0)),
+			randf() * TAU
+		))
+		_manager.set_entity_velocity(handle, Vector3(randf_range(-8.0, 8.0), 0.0, randf_range(-8.0, 8.0)))
 
 
 func _physics_process(_delta: float) -> void:

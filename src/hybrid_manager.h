@@ -75,6 +75,7 @@ public:
 	int64_t spawn(const StringName &p_archetype, const Vector3 &p_position, double p_rotation_y);
 	bool despawn(int64_t p_handle);
 	Dictionary get_state(int64_t p_handle) const;
+	bool set_entity_velocity(int64_t p_handle, const Vector3 &p_velocity);
 	Array query_radius(const Vector3 &p_center, double p_radius) const;
 	Dictionary debug_stats() const;
 	void debug_set_focus(const Vector3 &p_position);

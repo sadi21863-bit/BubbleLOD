@@ -107,6 +107,7 @@ void HybridSimulationManager::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("spawn", "archetype", "position", "rotation_y"), &HybridSimulationManager::spawn);
 	ClassDB::bind_method(D_METHOD("despawn", "handle"), &HybridSimulationManager::despawn);
 	ClassDB::bind_method(D_METHOD("get_state", "handle"), &HybridSimulationManager::get_state);
+	ClassDB::bind_method(D_METHOD("set_entity_velocity", "handle", "velocity"), &HybridSimulationManager::set_entity_velocity);
 	ClassDB::bind_method(D_METHOD("query_radius", "center", "radius"), &HybridSimulationManager::query_radius);
 	ClassDB::bind_method(D_METHOD("debug_stats"), &HybridSimulationManager::debug_stats);
 	ClassDB::bind_method(D_METHOD("debug_set_focus", "position"), &HybridSimulationManager::debug_set_focus);
@@ -665,6 +666,17 @@ Dictionary HybridSimulationManager::get_state(int64_t p_handle) const {
 	result["generation"] = static_cast<int64_t>(sim_.generation_for(i));
 	result["handle"] = p_handle;
 	return result;
+}
+
+bool HybridSimulationManager::set_entity_velocity(int64_t p_handle, const Vector3 &p_velocity) {
+	const int index = sim_.validate_handle(p_handle);
+	if (index < 0) {
+		return false;
+	}
+	// While a node is ACTIVE its transform is authoritative and this velocity
+	// is not integrated; it takes effect when the entity freezes again.
+	sim_.set_velocity(static_cast<uint32_t>(index), p_velocity);
+	return true;
 }
 
 Array HybridSimulationManager::query_radius(const Vector3 &p_center, double p_radius) const {

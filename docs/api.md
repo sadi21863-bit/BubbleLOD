@@ -45,13 +45,17 @@ Returns a snapshot, or an empty `Dictionary` for an invalid/stale handle. Keys:
 | Key | Type | Value |
 | --- | --- | --- |
 | `position` | `Vector3` | Last known simulation position (written back from the node on deactivation). |
-| `velocity` | `Vector3` | Current velocity plane value; always `Vector3.ZERO` until a velocity API exists. |
+| `velocity` | `Vector3` | Current velocity plane value (zero until `set_entity_velocity()` is called). |
 | `health` | `int` | Always `100` in the current scaffold. |
 | `archetype` | `StringName` | Registered archetype name. |
 | `state` | `String` | `"frozen"`, `"active"`, or `"unsynced"`. |
 | `index` | `int` | Slot index (lower 32 bits of the handle). |
 | `generation` | `int` | Slot generation, 31-bit masked. |
 | `handle` | `int` | The handle argument, echoed back. |
+
+### `set_entity_velocity(handle: int, velocity: Vector3) -> bool`
+
+Sets the velocity plane for a live entity. Frozen entities integrate it on every simulation tick (`position += velocity * tick_delta`). While an entity is `active`, its node transform is authoritative, so the velocity is stored but not integrated until the entity freezes again. Returns `false` for a stale or unknown handle.
 
 ### `query_radius(center: Vector3, radius: float) -> Array`
 
@@ -150,7 +154,7 @@ func _on_pool_exhausted(archetype: StringName) -> void:
 
 ## Behavior notes
 
-- **No velocity yet.** `spawn()` hard-codes `Vector3.ZERO` velocity and no setter is exposed, so frozen entities do not move. The demo therefore exercises activation churn by orbiting the focus through a static field.
+- **Frozen motion.** `set_entity_velocity()` writes the velocity plane; the fixed tick integrates it for frozen/unsynced entities. Active nodes remain authoritative and may move freely; their velocity is only used again after deactivation.
 - **Active nodes are authoritative.** Each physics frame `_physics_process()` pulls `global_position` from every active node into the SoA position plane. The manager never writes active transforms per frame; gameplay scripts may move the node freely.
 - **Deactivation write-back** captures `global_position` and global yaw only. Other node properties are not sampled.
 - **Activation requires a tick.** Spawning inside the activate radius does not create a node immediately; the next tick (or `debug_force_tick()`) performs the transition.
