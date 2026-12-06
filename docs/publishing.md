@@ -37,4 +37,6 @@ Bump the version in `rust/Cargo.toml` only when the Rust ABI changes; `sim_core_
 
 ## CI status
 
-`ci.yml` builds `cpp` for Linux, Windows, macOS-universal, Android-arm64, and Web, plus native `cpp`/`hybrid` legs for Linux and Windows, then runs headless T1–T18 on Ubuntu and Windows. `make_build.yml` is the manual all-platform packaging workflow. MSVC and the full matrix have not been executed on the local Windows machine used for development; treat the first CI run as the remaining verification gate.
+`ci.yml` builds `cpp` for Linux, Windows, macOS-universal, Android-arm64, and Web, plus native `cpp`/`hybrid` legs for Linux and Windows, then runs headless T1–T18 on Ubuntu and Windows. `make_build.yml` is the manual all-platform packaging workflow.
+
+The full matrix passed on GitHub Actions on 2026-12-06 (run 47636506038): seven build legs and both smoke tests green. Windows CI uses MinGW, not MSVC; the MSVC build path is still unverified. Linux smoke writes `.godot/extension_list.cfg` before running because headless `--script` does not scan GDExtension manifests there.

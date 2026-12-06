@@ -51,6 +51,27 @@ Implemented and tested:
 - Demo debug overlay: activation/deactivation torus rings around the player plus a HUD with active/frozen/churn/sim_ms. It is demo-only GDScript and does not affect the extension.
 - Optional M5 far band: `far_visual_radius` (default 450 m) streams frozen entities between the activate and far radii into one `MultiMeshInstance3D` per archetype. The first `MeshInstance3D` in the archetype scene supplies the mesh/material/scale; band entities remain node-less and are excluded from active/unsynced counts.
 
+### CI (2026-12-06)
+
+The full GitHub Actions matrix is green (run `47636506038`): seven build legs
+(Linux/Windows/macOS/Android/Web `cpp`, Linux/Windows `hybrid`) and both
+Ubuntu/Windows smoke tests pass T1–T18.
+
+Two CI-only issues were found and fixed:
+
+- **Windows hybrid toolchain:** Windows CI links with MinGW, while rustup's
+  default host is MSVC. The MSVC staticlib failed with `__imp_WaitOnAddress`
+  and `__chkstk`; CI now installs `stable-x86_64-pc-windows-gnu`, and the
+  link list includes MinGW's `synchronization` import library for
+  `WaitOnAddress`/`WakeByAddress*`.
+- **Linux extension discovery:** headless `--script` does not scan
+  `.gdextension` manifests on Linux, and the headless editor aborts on the
+  runner. The smoke job writes `demo/.godot/extension_list.cfg` before the
+  test, which loads the library deterministically.
+
+MSVC remains the only unverified local build path; the CI Windows compiler is
+MinGW.
+
 One more real bug surfaced during the first test run: Godot's `PackedByteArray::resize()` returns an `Error` code (0 on success), **not** the new size. Both the serializer and the loader compared the return value to the requested length, so saves were full of zero bytes and loads failed with `ERR_OUT_OF_MEMORY`. The code now checks `resize(...) != OK`; the byte-equality test then passed.
 
 After the `SConstruct` profile-isolation change, both profiles were rebuilt and re-ran the full T1–T18 suite with 0 failures. Switching profiles now shows `godot-cpp ... is up to date` and recompiles only the three `src/*.cpp` files.

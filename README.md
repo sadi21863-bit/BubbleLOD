@@ -1,10 +1,14 @@
 # BubbleLOD — simulation LOD for Godot 4.7
 
+[![CI](https://github.com/sadi21863-bit/BubbleLOD/actions/workflows/ci.yml/badge.svg)](https://github.com/sadi21863-bit/BubbleLOD/actions/workflows/ci.yml)
+
 `BubbleLOD` is a Godot 4.7 GDExtension that keeps large entity populations cheap by splitting them into simulation tiers. Entities near the focus point are backed by pooled `Node3D`s; everything else exists only in flat numeric arrays advanced at a low fixed rate. A hysteresis proximity bubble moves entities between the two as the focus moves.
 
-**Status: M0–M4 implemented; optional M5 far-visual band implemented.** Implemented: the `BubbleLODManager` class, the SoA entity store, the C++ fixed-rate tick, per-archetype pooling with an optional hard cap, activation/deactivation with hysteresis and budget, the external-deletion watchdog, pause/time-scale gating, versioned save/load with checksums, a public velocity API, `focus_lost` handling, a per-archetype `MultiMeshInstance3D` far-visual band, the debug/introspection API, the headless T1–T18 suite, and a demo debug overlay. Still open: publishing (M6) and MSVC/CI validation.
+**Status: M0–M4 implemented; optional M5 far-visual band implemented.** Implemented: the `BubbleLODManager` class, the SoA entity store, the C++ fixed-rate tick, per-archetype pooling with an optional hard cap, activation/deactivation with hysteresis and budget, the external-deletion watchdog, pause/time-scale gating, versioned save/load with checksums, a public velocity API, `focus_lost` handling, a per-archetype `MultiMeshInstance3D` far-visual band, the debug/introspection API, the headless T1–T18 suite, and a demo debug overlay. Still open: publishing (M6) and MSVC validation.
 
-**Verified locally (2026-12-05):** both profiles built with MinGW-w64 GCC 16.2.0 + SCons 4.11.1 and passed the full T1–T18 suite with **0 failures** under **Godot 4.7.2-stable** headless, including save/load round-trip, corruption rejection, pool-cap, time-scale, velocity-integration, focus-loss, and far-band tests. The hybrid profile linked the Rust 1.99.1 GNU staticlib. The demo scene boots headlessly with 10,000 moving entities and reports roughly 0.5–1.5 ms per simulation tick (warm; the first far-visual tick includes MultiMesh setup). The MSVC path used by CI was not run on this machine.
+**Verified locally (2026-12-05):** both profiles built with MinGW-w64 GCC 16.2.0 + SCons 4.11.1 and passed the full T1–T18 suite with **0 failures** under **Godot 4.7.2-stable** headless, including save/load round-trip, corruption rejection, pool-cap, time-scale, velocity-integration, focus-loss, and far-band tests. The hybrid profile linked the Rust 1.99.1 GNU staticlib. The demo scene boots headlessly with 10,000 moving entities and reports roughly 0.5–1.5 ms per simulation tick (warm; the first far-visual tick includes MultiMesh setup).
+
+**CI (2026-12-06):** the GitHub Actions matrix is green — all seven build legs (Linux/Windows/macOS/Android/Web `cpp`, plus Linux/Windows `hybrid`) and both Ubuntu/Windows smoke tests pass. Windows CI uses MinGW, so the MSVC path remains locally unverified.
 
 ## Repository layout
 
