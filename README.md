@@ -93,10 +93,11 @@ Use `-Platform all` to include every built platform in one zip. The script only 
 
 ## Running the headless tests
 
-On Linux, import the project once first so the `.gdextension` manifest is discovered and `.godot/extension_list.cfg` is written:
+On Linux, headless `--script` does not scan for `.gdextension` manifests. Create the extension list that an editor import would normally write:
 
 ```shell
-godot --path demo --headless --editor --quit
+mkdir -p demo/.godot
+printf 'res://bin/bubble_lod.gdextension\n' > demo/.godot/extension_list.cfg
 ```
 
 Then run the suite:

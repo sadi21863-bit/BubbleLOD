@@ -192,13 +192,15 @@ jobs:
           find demo/bin -type f
 
       # Headless `--script` does not scan for GDExtension manifests on Linux;
-      # one editor pass writes .godot/extension_list.cfg and loads the library.
-      # Windows does not need this, but doing it only on Linux keeps the job fast.
-      - name: Initialize project (Linux)
+      # write the extension list that a project import would normally create.
+      # (The headless editor itself aborts on some runners, so avoid relying on
+      # `--editor --quit` in this smoke job.)
+      - name: Register extension (Linux)
         if: ${{ runner.os == 'Linux' }}
         shell: bash
         run: |
-          timeout 120 ./godot/Godot_v4.7.2-stable_linux.x86_64 --path demo --headless --editor --quit
+          mkdir -p demo/.godot
+          printf 'res://bin/bubble_lod.gdextension\n' > demo/.godot/extension_list.cfg
 
       - name: Run headless test suite (Linux)
         if: ${{ runner.os == 'Linux' }}

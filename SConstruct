@@ -89,7 +89,7 @@ if simulation_profile == "hybrid":
 
     # Runtime libraries required by the Rust standard library on each platform.
     rust_runtime_libs = {
-        "windows": ["advapi32", "bcrypt", "kernel32", "ntdll", "userenv", "ws2_32"],
+        "windows": ["advapi32", "bcrypt", "kernel32", "ntdll", "synchronization", "userenv", "ws2_32"],
         "linux": ["pthread", "dl"],
         "macos": [],
     }

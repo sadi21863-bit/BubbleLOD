@@ -163,7 +163,7 @@ The tick delta is always the exact period, not the frame delta, so simulation ti
 | `cpp` (default) | `simulation_profile=cpp` | Inline loop over `capacity`, skipping non-`FROZEN` slots |
 | `hybrid` | `simulation_profile=hybrid` | Calls `sim_tick(...)` from `rust/src/lib.rs` |
 
-For `hybrid`, `SConstruct` runs `cargo build --release --manifest-path=rust/Cargo.toml`, appends `rust/target/release` to `LIBPATH`, links `bubble_lod_core` plus per-OS Rust runtime libraries (Windows: `advapi32 bcrypt kernel32 ntdll userenv ws2_32`; Linux: `pthread dl`; macOS: none), and defines `BUBBLE_LOD_ACTIVE_PROFILE=2`.
+For `hybrid`, `SConstruct` runs `cargo build --release --manifest-path=rust/Cargo.toml`, appends `rust/target/release` to `LIBPATH`, links `bubble_lod_core` plus per-OS Rust runtime libraries (Windows: `advapi32 bcrypt kernel32 ntdll synchronization userenv ws2_32`; Linux: `pthread dl`; macOS: none), and defines `BUBBLE_LOD_ACTIVE_PROFILE=2`.
 
 Profile flags are applied to a clone of the godot-cpp environment, not to the godot-cpp environment itself. The define therefore changes only the extension's own sources; switching `simulation_profile` recompiles `src/*.cpp` and relinks, rather than rebuilding all of godot-cpp.
 
