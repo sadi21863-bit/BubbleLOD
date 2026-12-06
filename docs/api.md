@@ -1,9 +1,9 @@
-# API reference — `HybridSimulationManager`
+# API reference — `BubbleLODManager`
 
-GDScript-facing reference generated from `src/hybrid_manager.h` / `src/hybrid_manager.cpp`. The class extends `Node` and is registered at scene initialization level as `HybridSimulationManager`.
+GDScript-facing reference generated from `src/bubble_lod_manager.h` / `src/bubble_lod_manager.cpp`. The class extends `Node` and is registered at scene initialization level as `BubbleLODManager`.
 
 ```gdscript
-var sim := HybridSimulationManager.new()
+var sim := BubbleLODManager.new()
 add_child(sim)
 ```
 
@@ -122,7 +122,7 @@ handle = (generation << 32) | index
 ```gdscript
 extends Node3D
 
-@onready var sim: HybridSimulationManager = $SimManager
+@onready var sim: BubbleLODManager = $SimManager
 
 func _ready() -> void:
     sim.activate_radius = 150.0
@@ -152,7 +152,7 @@ func _on_entity_deactivated(index: int, generation: int) -> void:
 
 
 func _on_pool_exhausted(archetype: StringName) -> void:
-    push_warning("hybrid_sim: pool exhausted for %s" % archetype)
+    push_warning("bubble_lod: pool exhausted for %s" % archetype)
 ```
 
 ## Behavior notes

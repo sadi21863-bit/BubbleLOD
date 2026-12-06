@@ -1,5 +1,5 @@
-#ifndef HYBRID_SIM_STATE_H
-#define HYBRID_SIM_STATE_H
+#ifndef BUBBLE_LOD_STATE_H
+#define BUBBLE_LOD_STATE_H
 
 #include <cstdint>
 #include <vector>
@@ -115,4 +115,4 @@ private:
 
 } // namespace godot
 
-#endif // HYBRID_SIM_STATE_H
+#endif // BUBBLE_LOD_STATE_H

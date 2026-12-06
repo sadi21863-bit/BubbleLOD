@@ -1,8 +1,8 @@
-# hybrid_sim — simulation LOD for Godot 4.7
+# BubbleLOD — simulation LOD for Godot 4.7
 
-`hybrid_sim` is a Godot 4.7 GDExtension that keeps large entity populations cheap by splitting them into simulation tiers. Entities near the focus point are backed by pooled `Node3D`s; everything else exists only in flat numeric arrays advanced at a low fixed rate. A hysteresis proximity bubble moves entities between the two as the focus moves.
+`BubbleLOD` is a Godot 4.7 GDExtension that keeps large entity populations cheap by splitting them into simulation tiers. Entities near the focus point are backed by pooled `Node3D`s; everything else exists only in flat numeric arrays advanced at a low fixed rate. A hysteresis proximity bubble moves entities between the two as the focus moves.
 
-**Status: M0–M4 implemented; optional M5 far-visual band implemented.** Implemented: the `HybridSimulationManager` class, the SoA entity store, the C++ fixed-rate tick, per-archetype pooling with an optional hard cap, activation/deactivation with hysteresis and budget, the external-deletion watchdog, pause/time-scale gating, versioned save/load with checksums, a public velocity API, `focus_lost` handling, a per-archetype `MultiMeshInstance3D` far-visual band, the debug/introspection API, the headless T1–T18 suite, and a demo debug overlay. Still open: publishing (M6) and MSVC/CI validation.
+**Status: M0–M4 implemented; optional M5 far-visual band implemented.** Implemented: the `BubbleLODManager` class, the SoA entity store, the C++ fixed-rate tick, per-archetype pooling with an optional hard cap, activation/deactivation with hysteresis and budget, the external-deletion watchdog, pause/time-scale gating, versioned save/load with checksums, a public velocity API, `focus_lost` handling, a per-archetype `MultiMeshInstance3D` far-visual band, the debug/introspection API, the headless T1–T18 suite, and a demo debug overlay. Still open: publishing (M6) and MSVC/CI validation.
 
 **Verified locally (2026-12-05):** both profiles built with MinGW-w64 GCC 16.2.0 + SCons 4.11.1 and passed the full T1–T18 suite with **0 failures** under **Godot 4.7.2-stable** headless, including save/load round-trip, corruption rejection, pool-cap, time-scale, velocity-integration, focus-loss, and far-band tests. The hybrid profile linked the Rust 1.99.1 GNU staticlib. The demo scene boots headlessly with 10,000 moving entities and reports roughly 0.5–1.5 ms per simulation tick (warm; the first far-visual tick includes MultiMesh setup). The MSVC path used by CI was not run on this machine.
 
@@ -10,14 +10,14 @@
 
 | Path | Contents |
 | --- | --- |
-| `src/` | C++ GDExtension sources: registration, `HybridSimulationManager`, `SimState` (SoA + cold slab), `hybrid_config.h` profile seam |
-| `doc_classes/` | `HybridSimulationManager.xml` class reference, compiled into the extension for the editor help |
+| `src/` | C++ GDExtension sources: registration, `BubbleLODManager`, `SimState` (SoA + cold slab), `bubble_lod_config.h` profile seam |
+| `doc_classes/` | `BubbleLODManager.xml` class reference, compiled into the extension for the editor help |
 | `scripts/` | `build_and_test.ps1` (build + headless suite) and `package_addon.ps1` (Asset Library zip) |
-| `rust/` | `hybrid_sim_core` static library (Rust edition 2024); used only by `simulation_profile=hybrid` |
+| `rust/` | `bubble_lod_core` static library (Rust edition 2024); used only by `simulation_profile=hybrid` |
 | `demo/` | Godot demo project: 10k-wanderer driver (`main.tscn`, `performance_tracker.gd`), debug overlay (`debug_overlay.gd`), `Wanderer.tscn`, headless suite in `demo/test/` |
-| `demo/bin/hybrid_sim.gdextension` | Extension manifest; libraries are copied to `demo/bin/<platform>/` |
+| `demo/bin/bubble_lod.gdextension` | Extension manifest; libraries are copied to `demo/bin/<platform>/` |
 | `docs/` | [`docs/api.md`](docs/api.md) and [`docs/architecture.md`](docs/architecture.md) |
-| `plan/` | Canonical design: [`plan/hybrid_simulation_plan_v2.md`](plan/hybrid_simulation_plan_v2.md) |
+| `plan/` | Canonical design: [`plan/bubble_lod_plan_v2.md`](plan/bubble_lod_plan_v2.md) |
 | `godot-cpp/` | Official Godot C++ bindings, as a git submodule |
 | `SConstruct`, `CMakeLists.txt` | SCons build (primary, both profiles) and CMake alternative (C++ profile only) |
 | `.github/workflows/` | `ci.yml` (build matrix + smoke tests), `make_build.yml` (manual all-platform packaging) |
@@ -63,10 +63,10 @@ cargo test --release --manifest-path rust/Cargo.toml
 
 Profile flags are applied to a clone of the godot-cpp environment, so switching `simulation_profile` recompiles only `src/*.cpp` and relinks; godot-cpp is not rebuilt.
 
-The resulting library is written to `demo/bin/<platform>/`, which is where `demo/bin/hybrid_sim.gdextension` looks for it. Example on Windows x86_64:
+The resulting library is written to `demo/bin/<platform>/`, which is where `demo/bin/bubble_lod.gdextension` looks for it. Example on Windows x86_64:
 
 ```text
-demo/bin/windows/hybrid_sim.windows.template_debug.x86_64.dll
+demo/bin/windows/bubble_lod.windows.template_debug.x86_64.dll
 ```
 
 **Precision warning:** the official Godot editor binary is a **single-precision debug** build, so the loader resolves keys such as `windows.x86_64.single.debug`. Use `precision=single target=template_debug` when you want to open the demo in the editor; a `precision=double` or `template_release` library will not be loaded by the stock editor.
@@ -79,14 +79,14 @@ After building one or more platforms, create an Asset Library-style zip:
 .\scripts\package_addon.ps1 -Platform windows
 ```
 
-The result is `dist/hybrid_sim-addon-windows.zip` with:
+The result is `dist/bubble_lod-addon-windows.zip` with:
 
 ```text
-addons/hybrid_sim/hybrid_sim.gdextension
-addons/hybrid_sim/<platform>/...
-addons/hybrid_sim/LICENSE.md
-addons/hybrid_sim/README.md
-addons/hybrid_sim/docs/...
+addons/bubble_lod/bubble_lod.gdextension
+addons/bubble_lod/<platform>/...
+addons/bubble_lod/LICENSE.md
+addons/bubble_lod/README.md
+addons/bubble_lod/docs/...
 ```
 
 Use `-Platform all` to include every built platform in one zip. The script only packages directories that exist under `demo/bin/` and warns about missing platforms.
@@ -108,4 +108,4 @@ The suite prints `[PASS]`/`[FAIL]` per check and exits non-zero on any failure, 
 - [`docs/api.md`](docs/api.md) — GDScript-facing reference: properties, methods, signals, handles, state dictionaries.
 - [`docs/architecture.md`](docs/architecture.md) — tier model, data layout, lifecycle, pooling, watchdog, tick loop, build profiles, far-visual band, persistence.
 - [`docs/publishing.md`](docs/publishing.md) — release checklist, addon packaging, CI status.
-- [`plan/hybrid_simulation_plan_v2.md`](plan/hybrid_simulation_plan_v2.md) — canonical design and milestone plan.
+- [`plan/bubble_lod_plan_v2.md`](plan/bubble_lod_plan_v2.md) — canonical design and milestone plan.

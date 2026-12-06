@@ -1,4 +1,4 @@
-# Static verification — hybrid_sim
+# Static verification — BubbleLOD
 
 Date: 2026-10-29
 Scope: static audit of `src/` against godot-cpp 4.3 bindings (target runtime Godot 4.7.2), followed by a real local build and headless run.
@@ -22,7 +22,7 @@ python -m SCons platform=windows arch=x86_64 target=template_debug precision=sin
 godot --path demo --headless --script res://test/run_tests.gd
 ```
 
-The first real compile found one access-control blocker that the static audit missed: `_ready()` and `_physics_process()` were declared `protected`. godot-cpp's `Node::register_virtuals()` takes `&T::_ready` / `&T::_physics_process` from the base class, where a protected derived member is not accessible. Both overrides were moved to `public` in `src/hybrid_manager.h`; `_notification()` stays protected because it is non-virtual and bound through `GDCLASS`.
+The first real compile found one access-control blocker that the static audit missed: `_ready()` and `_physics_process()` were declared `protected`. godot-cpp's `Node::register_virtuals()` takes `&T::_ready` / `&T::_physics_process` from the base class, where a protected derived member is not accessible. Both overrides were moved to `public` in `src/bubble_lod_manager.h`; `_notification()` stays protected because it is non-virtual and bound through `GDCLASS`.
 
 The initial headless run also exposed a test-harness issue, not an extension bug: `MainLoop._initialize()` runs before the `SceneTree` root enters the tree, so `Node3D::get_global_transform()` errors and activation positions are wrong. The suite now waits one `process_frame` before running its checks. With both fixes, all T1–T13 checks (the suite at that time) passed and the process exits 0. The 10k-wanderer demo also boots headlessly and reports ~0.5 ms per simulation tick.
 
@@ -55,7 +55,7 @@ One more real bug surfaced during the first test run: Godot's `PackedByteArray::
 
 After the `SConstruct` profile-isolation change, both profiles were rebuilt and re-ran the full T1–T18 suite with 0 failures. Switching profiles now shows `godot-cpp ... is up to date` and recompiles only the three `src/*.cpp` files.
 
-`SConstruct` now clones the godot-cpp environment before applying `HYBRID_SIM_ACTIVE_PROFILE` and the Rust link flags. Previously the define was appended to the shared environment, so alternating `simulation_profile` values invalidated every godot-cpp object signature and triggered a full ~935-file rebuild. The clone confines profile changes to `src/*.cpp` and the final link.
+`SConstruct` now clones the godot-cpp environment before applying `BUBBLE_LOD_ACTIVE_PROFILE` and the Rust link flags. Previously the define was appended to the shared environment, so alternating `simulation_profile` values invalidated every godot-cpp object signature and triggered a full ~935-file rebuild. The clone confines profile changes to `src/*.cpp` and the final link.
 
 
 ## How the API was checked
@@ -70,7 +70,7 @@ python -c "import sys; sys.path.insert(0, 'godot-cpp'); from binding_generator i
 
 Two details confirmed explicitly:
 
-- `Wrapped::_notification(int)` is non-virtual, so `HybridSimulationManager::_notification` correctly omits `override`.
+- `Wrapped::_notification(int)` is non-virtual, so `BubbleLODManager::_notification` correctly omits `override`.
 - `Error` is a valid bound return type (`VARIANT_ENUM_CAST(Error)` is pulled in by the binder).
 
 ## Findings and disposition

@@ -1,5 +1,5 @@
-#ifndef HYBRID_SIM_MANAGER_H
-#define HYBRID_SIM_MANAGER_H
+#ifndef BUBBLE_LOD_MANAGER_H
+#define BUBBLE_LOD_MANAGER_H
 
 #include <cstdint>
 #include <unordered_map>
@@ -26,7 +26,7 @@
 
 namespace godot {
 
-// HybridSimulationManager
+// BubbleLODManager
 //
 // Simulation-LOD bubble manager:
 //   - Every spawned entity always has a slot in SimState (flat SoA planes).
@@ -37,12 +37,12 @@ namespace godot {
 //
 // The manager never pre-assigns nodes on spawn(). Nodes are only taken from the
 // per-archetype pool during a tick, which keeps 10k+ spawns cheap.
-class HybridSimulationManager : public Node {
-	GDCLASS(HybridSimulationManager, Node)
+class BubbleLODManager : public Node {
+	GDCLASS(BubbleLODManager, Node)
 
 public:
-	HybridSimulationManager();
-	~HybridSimulationManager() override;
+	BubbleLODManager();
+	~BubbleLODManager() override;
 
 	// Exported properties.
 	void set_activate_radius(double p_radius);
@@ -190,4 +190,4 @@ private:
 
 } // namespace godot
 
-#endif // HYBRID_SIM_MANAGER_H
+#endif // BUBBLE_LOD_MANAGER_H

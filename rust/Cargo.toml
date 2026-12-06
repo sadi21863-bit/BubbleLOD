@@ -1,5 +1,5 @@
 [package]
-name = "hybrid_sim_core"
+name = "bubble_lod_core"
 version = "0.1.0"
 edition = "2024"
 # NOTE: requires Rust 1.85+ (first stable with edition 2024).

@@ -1,6 +1,6 @@
-#include "hybrid_manager.h"
+#include "bubble_lod_manager.h"
 
-#include "hybrid_config.h"
+#include "bubble_lod_config.h"
 
 #include <algorithm>
 #include <chrono>
@@ -50,9 +50,9 @@ constexpr uint64_t MAX_SAVE_BYTES = 512ull * 1024ull * 1024ull;
 
 } // namespace
 
-HybridSimulationManager::HybridSimulationManager() = default;
+BubbleLODManager::BubbleLODManager() = default;
 
-HybridSimulationManager::~HybridSimulationManager() {
+BubbleLODManager::~BubbleLODManager() {
 	// Node's NOTIFICATION_PREDELETE deletes children (active nodes and PoolRoot)
 	// before this destructor runs, so there is nothing left to free here. Just
 	// make sure no Callable can call back into a partially destroyed manager.
@@ -62,67 +62,67 @@ HybridSimulationManager::~HybridSimulationManager() {
 	archetypes_.clear();
 }
 
-void HybridSimulationManager::set_activate_radius(double p_radius) {
+void BubbleLODManager::set_activate_radius(double p_radius) {
 	activate_radius_ = (p_radius < 0.0) ? 0.0 : p_radius;
 	if (deactivate_radius_ < activate_radius_) {
 		deactivate_radius_ = activate_radius_;
 	}
 }
 
-void HybridSimulationManager::set_deactivate_radius(double p_radius) {
+void BubbleLODManager::set_deactivate_radius(double p_radius) {
 	deactivate_radius_ = (p_radius < activate_radius_) ? activate_radius_ : p_radius;
 }
 
-void HybridSimulationManager::set_sim_tick_hz(double p_hz) {
+void BubbleLODManager::set_sim_tick_hz(double p_hz) {
 	sim_tick_hz_ = (p_hz < 1.0) ? 1.0 : p_hz;
 }
 
-void HybridSimulationManager::set_spawn_budget_per_frame(int p_budget) {
+void BubbleLODManager::set_spawn_budget_per_frame(int p_budget) {
 	spawn_budget_per_frame_ = (p_budget < 0) ? 0 : p_budget;
 }
 
-void HybridSimulationManager::set_pool_max_size(int p_max) {
+void BubbleLODManager::set_pool_max_size(int p_max) {
 	pool_max_size_ = (p_max < 0) ? 0 : p_max;
 }
 
-void HybridSimulationManager::set_far_visual_radius(double p_radius) {
+void BubbleLODManager::set_far_visual_radius(double p_radius) {
 	far_visual_radius_ = (p_radius < 0.0) ? 0.0 : p_radius;
 	if (far_visual_radius_ <= activate_radius_) {
 		hide_far_visuals();
 	}
 }
 
-void HybridSimulationManager::_bind_methods() {
-	ClassDB::bind_method(D_METHOD("set_activate_radius", "radius"), &HybridSimulationManager::set_activate_radius);
-	ClassDB::bind_method(D_METHOD("get_activate_radius"), &HybridSimulationManager::get_activate_radius);
-	ClassDB::bind_method(D_METHOD("set_deactivate_radius", "radius"), &HybridSimulationManager::set_deactivate_radius);
-	ClassDB::bind_method(D_METHOD("get_deactivate_radius"), &HybridSimulationManager::get_deactivate_radius);
-	ClassDB::bind_method(D_METHOD("set_sim_tick_hz", "hz"), &HybridSimulationManager::set_sim_tick_hz);
-	ClassDB::bind_method(D_METHOD("get_sim_tick_hz"), &HybridSimulationManager::get_sim_tick_hz);
-	ClassDB::bind_method(D_METHOD("set_spawn_budget_per_frame", "budget"), &HybridSimulationManager::set_spawn_budget_per_frame);
-	ClassDB::bind_method(D_METHOD("get_spawn_budget_per_frame"), &HybridSimulationManager::get_spawn_budget_per_frame);
-	ClassDB::bind_method(D_METHOD("set_player_path", "path"), &HybridSimulationManager::set_player_path);
-	ClassDB::bind_method(D_METHOD("get_player_path"), &HybridSimulationManager::get_player_path);
-	ClassDB::bind_method(D_METHOD("set_pool_allow_grow", "allow"), &HybridSimulationManager::set_pool_allow_grow);
-	ClassDB::bind_method(D_METHOD("get_pool_allow_grow"), &HybridSimulationManager::get_pool_allow_grow);
-	ClassDB::bind_method(D_METHOD("set_pool_max_size", "max_size"), &HybridSimulationManager::set_pool_max_size);
-	ClassDB::bind_method(D_METHOD("get_pool_max_size"), &HybridSimulationManager::get_pool_max_size);
-	ClassDB::bind_method(D_METHOD("set_simulate_when_paused", "enabled"), &HybridSimulationManager::set_simulate_when_paused);
-	ClassDB::bind_method(D_METHOD("get_simulate_when_paused"), &HybridSimulationManager::get_simulate_when_paused);
-	ClassDB::bind_method(D_METHOD("set_far_visual_radius", "radius"), &HybridSimulationManager::set_far_visual_radius);
-	ClassDB::bind_method(D_METHOD("get_far_visual_radius"), &HybridSimulationManager::get_far_visual_radius);
+void BubbleLODManager::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("set_activate_radius", "radius"), &BubbleLODManager::set_activate_radius);
+	ClassDB::bind_method(D_METHOD("get_activate_radius"), &BubbleLODManager::get_activate_radius);
+	ClassDB::bind_method(D_METHOD("set_deactivate_radius", "radius"), &BubbleLODManager::set_deactivate_radius);
+	ClassDB::bind_method(D_METHOD("get_deactivate_radius"), &BubbleLODManager::get_deactivate_radius);
+	ClassDB::bind_method(D_METHOD("set_sim_tick_hz", "hz"), &BubbleLODManager::set_sim_tick_hz);
+	ClassDB::bind_method(D_METHOD("get_sim_tick_hz"), &BubbleLODManager::get_sim_tick_hz);
+	ClassDB::bind_method(D_METHOD("set_spawn_budget_per_frame", "budget"), &BubbleLODManager::set_spawn_budget_per_frame);
+	ClassDB::bind_method(D_METHOD("get_spawn_budget_per_frame"), &BubbleLODManager::get_spawn_budget_per_frame);
+	ClassDB::bind_method(D_METHOD("set_player_path", "path"), &BubbleLODManager::set_player_path);
+	ClassDB::bind_method(D_METHOD("get_player_path"), &BubbleLODManager::get_player_path);
+	ClassDB::bind_method(D_METHOD("set_pool_allow_grow", "allow"), &BubbleLODManager::set_pool_allow_grow);
+	ClassDB::bind_method(D_METHOD("get_pool_allow_grow"), &BubbleLODManager::get_pool_allow_grow);
+	ClassDB::bind_method(D_METHOD("set_pool_max_size", "max_size"), &BubbleLODManager::set_pool_max_size);
+	ClassDB::bind_method(D_METHOD("get_pool_max_size"), &BubbleLODManager::get_pool_max_size);
+	ClassDB::bind_method(D_METHOD("set_simulate_when_paused", "enabled"), &BubbleLODManager::set_simulate_when_paused);
+	ClassDB::bind_method(D_METHOD("get_simulate_when_paused"), &BubbleLODManager::get_simulate_when_paused);
+	ClassDB::bind_method(D_METHOD("set_far_visual_radius", "radius"), &BubbleLODManager::set_far_visual_radius);
+	ClassDB::bind_method(D_METHOD("get_far_visual_radius"), &BubbleLODManager::get_far_visual_radius);
 
-	ClassDB::bind_method(D_METHOD("register_archetype", "name", "scene", "pool_size"), &HybridSimulationManager::register_archetype);
-	ClassDB::bind_method(D_METHOD("spawn", "archetype", "position", "rotation_y"), &HybridSimulationManager::spawn);
-	ClassDB::bind_method(D_METHOD("despawn", "handle"), &HybridSimulationManager::despawn);
-	ClassDB::bind_method(D_METHOD("get_state", "handle"), &HybridSimulationManager::get_state);
-	ClassDB::bind_method(D_METHOD("set_entity_velocity", "handle", "velocity"), &HybridSimulationManager::set_entity_velocity);
-	ClassDB::bind_method(D_METHOD("query_radius", "center", "radius"), &HybridSimulationManager::query_radius);
-	ClassDB::bind_method(D_METHOD("debug_stats"), &HybridSimulationManager::debug_stats);
-	ClassDB::bind_method(D_METHOD("debug_set_focus", "position"), &HybridSimulationManager::debug_set_focus);
-	ClassDB::bind_method(D_METHOD("debug_force_tick", "delta"), &HybridSimulationManager::debug_force_tick);
-	ClassDB::bind_method(D_METHOD("save_world", "path"), &HybridSimulationManager::save_world);
-	ClassDB::bind_method(D_METHOD("load_world", "path"), &HybridSimulationManager::load_world);
+	ClassDB::bind_method(D_METHOD("register_archetype", "name", "scene", "pool_size"), &BubbleLODManager::register_archetype);
+	ClassDB::bind_method(D_METHOD("spawn", "archetype", "position", "rotation_y"), &BubbleLODManager::spawn);
+	ClassDB::bind_method(D_METHOD("despawn", "handle"), &BubbleLODManager::despawn);
+	ClassDB::bind_method(D_METHOD("get_state", "handle"), &BubbleLODManager::get_state);
+	ClassDB::bind_method(D_METHOD("set_entity_velocity", "handle", "velocity"), &BubbleLODManager::set_entity_velocity);
+	ClassDB::bind_method(D_METHOD("query_radius", "center", "radius"), &BubbleLODManager::query_radius);
+	ClassDB::bind_method(D_METHOD("debug_stats"), &BubbleLODManager::debug_stats);
+	ClassDB::bind_method(D_METHOD("debug_set_focus", "position"), &BubbleLODManager::debug_set_focus);
+	ClassDB::bind_method(D_METHOD("debug_force_tick", "delta"), &BubbleLODManager::debug_force_tick);
+	ClassDB::bind_method(D_METHOD("save_world", "path"), &BubbleLODManager::save_world);
+	ClassDB::bind_method(D_METHOD("load_world", "path"), &BubbleLODManager::load_world);
 
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "activate_radius", PROPERTY_HINT_RANGE, "0,2000,1,or_greater"), "set_activate_radius", "get_activate_radius");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "deactivate_radius", PROPERTY_HINT_RANGE, "0,2000,1,or_greater"), "set_deactivate_radius", "get_deactivate_radius");
@@ -146,7 +146,7 @@ void HybridSimulationManager::_bind_methods() {
 	ADD_SIGNAL(MethodInfo("focus_lost"));
 }
 
-void HybridSimulationManager::_notification(int p_what) {
+void BubbleLODManager::_notification(int p_what) {
 	if (p_what == NOTIFICATION_PREDELETE) {
 		// Children are removed/deleted right after this notification. Ignore
 		// watchdog callbacks during that teardown.
@@ -154,20 +154,20 @@ void HybridSimulationManager::_notification(int p_what) {
 	}
 }
 
-void HybridSimulationManager::_ready() {
+void BubbleLODManager::_ready() {
 	set_physics_process(true);
 	ensure_pool_root();
 
-#if HYBRID_SIM_ACTIVE_PROFILE == HYBRID_SIM_PROFILE_RUSTCORE
+#if BUBBLE_LOD_ACTIVE_PROFILE == BUBBLE_LOD_PROFILE_RUSTCORE
 	// The static library is linked at build time; this also proves the expected
 	// ABI generation is the one actually present at runtime.
 	if (sim_core_version() != 1) {
-		ERR_PRINT("hybrid_sim: unexpected Rust core version (expected 1).");
+		ERR_PRINT("bubble_lod: unexpected Rust core version (expected 1).");
 	}
 #endif
 }
 
-Node *HybridSimulationManager::ensure_pool_root() {
+Node *BubbleLODManager::ensure_pool_root() {
 	if (pool_root_ == nullptr) {
 		pool_root_ = memnew(Node);
 		pool_root_->set_name("PoolRoot");
@@ -176,33 +176,33 @@ Node *HybridSimulationManager::ensure_pool_root() {
 	return pool_root_;
 }
 
-Node3D *HybridSimulationManager::instantiate_archetype(const ArchetypeRuntime &p_archetype) {
+Node3D *BubbleLODManager::instantiate_archetype(const ArchetypeRuntime &p_archetype) {
 	if (p_archetype.scene.is_null()) {
 		return nullptr;
 	}
 
 	Node *instance = p_archetype.scene->instantiate();
 	if (instance == nullptr) {
-		ERR_PRINT("hybrid_sim: PackedScene::instantiate() returned null for an archetype.");
+		ERR_PRINT("bubble_lod: PackedScene::instantiate() returned null for an archetype.");
 		return nullptr;
 	}
 
 	Node3D *node = Object::cast_to<Node3D>(instance);
 	if (node == nullptr) {
-		ERR_PRINT("hybrid_sim: archetype scene root must be a Node3D; instance discarded.");
+		ERR_PRINT("bubble_lod: archetype scene root must be a Node3D; instance discarded.");
 		memdelete(instance);
 		return nullptr;
 	}
 	return node;
 }
 
-void HybridSimulationManager::register_archetype(const StringName &p_name, const Ref<PackedScene> &p_scene, int p_pool_size) {
+void BubbleLODManager::register_archetype(const StringName &p_name, const Ref<PackedScene> &p_scene, int p_pool_size) {
 	if (p_name.is_empty()) {
-		ERR_PRINT("hybrid_sim: register_archetype() called with an empty name.");
+		ERR_PRINT("bubble_lod: register_archetype() called with an empty name.");
 		return;
 	}
 	if (p_scene.is_null()) {
-		ERR_PRINT("hybrid_sim: register_archetype() called with a null PackedScene.");
+		ERR_PRINT("bubble_lod: register_archetype() called with a null PackedScene.");
 		return;
 	}
 
@@ -249,7 +249,7 @@ void HybridSimulationManager::register_archetype(const StringName &p_name, const
 	}
 }
 
-Node3D *HybridSimulationManager::acquire_node(uint32_t p_archetype_id, bool &r_exhausted) {
+Node3D *BubbleLODManager::acquire_node(uint32_t p_archetype_id, bool &r_exhausted) {
 	r_exhausted = false;
 
 	auto it = archetypes_.find(p_archetype_id);
@@ -290,7 +290,7 @@ Node3D *HybridSimulationManager::acquire_node(uint32_t p_archetype_id, bool &r_e
 	return node;
 }
 
-int HybridSimulationManager::live_node_count() const {
+int BubbleLODManager::live_node_count() const {
 	int total = static_cast<int>(active_by_index_.size());
 	for (const auto &entry : archetypes_) {
 		total += static_cast<int>(entry.second.pool.size());
@@ -298,7 +298,7 @@ int HybridSimulationManager::live_node_count() const {
 	return total;
 }
 
-MeshInstance3D *HybridSimulationManager::find_mesh_instance(Node *p_node) const {
+MeshInstance3D *BubbleLODManager::find_mesh_instance(Node *p_node) const {
 	if (p_node == nullptr) {
 		return nullptr;
 	}
@@ -314,7 +314,7 @@ MeshInstance3D *HybridSimulationManager::find_mesh_instance(Node *p_node) const 
 	return nullptr;
 }
 
-void HybridSimulationManager::extract_far_visual(ArchetypeRuntime &r_archetype, Node *p_node) {
+void BubbleLODManager::extract_far_visual(ArchetypeRuntime &r_archetype, Node *p_node) {
 	MeshInstance3D *mesh_instance = find_mesh_instance(p_node);
 	if (mesh_instance == nullptr) {
 		return;
@@ -328,7 +328,7 @@ void HybridSimulationManager::extract_far_visual(ArchetypeRuntime &r_archetype, 
 	r_archetype.far_scale = mesh_instance->get_scale();
 }
 
-void HybridSimulationManager::ensure_far_instance(ArchetypeRuntime &r_archetype) {
+void BubbleLODManager::ensure_far_instance(ArchetypeRuntime &r_archetype) {
 	if (r_archetype.far_instance != nullptr || r_archetype.far_mesh.is_null()) {
 		return;
 	}
@@ -349,7 +349,7 @@ void HybridSimulationManager::ensure_far_instance(ArchetypeRuntime &r_archetype)
 	add_child(r_archetype.far_instance);
 }
 
-void HybridSimulationManager::hide_far_visuals() {
+void BubbleLODManager::hide_far_visuals() {
 	for (auto &entry : archetypes_) {
 		ArchetypeRuntime &archetype = entry.second;
 		archetype.far_indices.clear();
@@ -359,7 +359,7 @@ void HybridSimulationManager::hide_far_visuals() {
 	}
 }
 
-void HybridSimulationManager::update_far_visuals(const Vector3 &p_focus) {
+void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 	if (far_visual_radius_ <= 0.0 || far_visual_radius_ <= activate_radius_) {
 		hide_far_visuals();
 		return;
@@ -417,7 +417,7 @@ void HybridSimulationManager::update_far_visuals(const Vector3 &p_focus) {
 	}
 }
 
-void HybridSimulationManager::park_node(Node3D *p_node) {
+void BubbleLODManager::park_node(Node3D *p_node) {
 	if (p_node == nullptr) {
 		return;
 	}
@@ -437,7 +437,7 @@ void HybridSimulationManager::park_node(Node3D *p_node) {
 	p_node->set_process_mode(PROCESS_MODE_DISABLED);
 }
 
-void HybridSimulationManager::release_node(uint32_t p_index, Node3D *p_node) {
+void BubbleLODManager::release_node(uint32_t p_index, Node3D *p_node) {
 	if (p_node == nullptr) {
 		return;
 	}
@@ -453,17 +453,17 @@ void HybridSimulationManager::release_node(uint32_t p_index, Node3D *p_node) {
 	}
 }
 
-void HybridSimulationManager::connect_watchdog(uint32_t p_index, Node3D *p_node) {
+void BubbleLODManager::connect_watchdog(uint32_t p_index, Node3D *p_node) {
 	if (p_node == nullptr) {
 		return;
 	}
-	Callable callable = callable_mp(this, &HybridSimulationManager::_on_node_tree_exiting)
+	Callable callable = callable_mp(this, &BubbleLODManager::_on_node_tree_exiting)
 			.bind(static_cast<int64_t>(p_index), static_cast<int64_t>(sim_.generation_for(p_index)));
 	p_node->connect("tree_exiting", callable, Object::CONNECT_ONE_SHOT);
 	watchdog_by_index_[p_index] = callable;
 }
 
-void HybridSimulationManager::disconnect_watchdog(uint32_t p_index, Node3D *p_node) {
+void BubbleLODManager::disconnect_watchdog(uint32_t p_index, Node3D *p_node) {
 	auto it = watchdog_by_index_.find(p_index);
 	if (it == watchdog_by_index_.end()) {
 		return;
@@ -474,12 +474,12 @@ void HybridSimulationManager::disconnect_watchdog(uint32_t p_index, Node3D *p_no
 	watchdog_by_index_.erase(it);
 }
 
-void HybridSimulationManager::mark_unsynced(uint32_t p_index) {
+void BubbleLODManager::mark_unsynced(uint32_t p_index) {
 	sim_.meta(p_index).node_oid = ObjectID();
 	sim_.set_state(p_index, SimState::STATE_UNSYNCED);
 }
 
-void HybridSimulationManager::activate_index(uint32_t p_index, Node3D *p_node) {
+void BubbleLODManager::activate_index(uint32_t p_index, Node3D *p_node) {
 	if (p_node == nullptr) {
 		return;
 	}
@@ -521,7 +521,7 @@ void HybridSimulationManager::activate_index(uint32_t p_index, Node3D *p_node) {
 	++activations_last_tick_;
 }
 
-void HybridSimulationManager::pull_active_positions() {
+void BubbleLODManager::pull_active_positions() {
 	for (auto it = active_by_index_.begin(); it != active_by_index_.end();) {
 		const uint32_t index = it->first;
 		if (index >= sim_.capacity() || sim_.state(index) != SimState::STATE_ACTIVE) {
@@ -546,7 +546,7 @@ void HybridSimulationManager::pull_active_positions() {
 	}
 }
 
-bool HybridSimulationManager::resolve_focus(Vector3 &r_focus) const {
+bool BubbleLODManager::resolve_focus(Vector3 &r_focus) const {
 	if (!player_path_.is_empty()) {
 		Node *node = get_node_or_null(player_path_);
 		Node3D *node3d = Object::cast_to<Node3D>(node);
@@ -562,7 +562,7 @@ bool HybridSimulationManager::resolve_focus(Vector3 &r_focus) const {
 	return false;
 }
 
-void HybridSimulationManager::run_tick(float p_delta) {
+void BubbleLODManager::run_tick(float p_delta) {
 	if (ticking_) {
 		// Signals are synchronous: a handler calling debug_force_tick() must
 		// not re-enter this function while the scratch vectors are in use.
@@ -590,8 +590,8 @@ void HybridSimulationManager::run_tick(float p_delta) {
 
 	// 1. Far-field kinematics. FROZEN slots are the only ones integrated; ACTIVE
 	// and UNSYNCED slots are driven by gameplay (or intentionally untouched).
-#if HYBRID_SIM_ACTIVE_PROFILE == HYBRID_SIM_PROFILE_RUSTCORE
-	HYBRID_SIM_CALL_RUST(
+#if BUBBLE_LOD_ACTIVE_PROFILE == BUBBLE_LOD_PROFILE_RUSTCORE
+	BUBBLE_LOD_CALL_RUST(
 			sim_.position_data(),
 			sim_.velocity_data(),
 			sim_.state_data(),
@@ -754,7 +754,7 @@ void HybridSimulationManager::run_tick(float p_delta) {
 	ticking_ = false;
 }
 
-void HybridSimulationManager::_physics_process(double p_delta) {
+void BubbleLODManager::_physics_process(double p_delta) {
 	if (shutting_down_) {
 		return;
 	}
@@ -794,16 +794,16 @@ void HybridSimulationManager::_physics_process(double p_delta) {
 	}
 }
 
-int64_t HybridSimulationManager::spawn(const StringName &p_archetype, const Vector3 &p_position, double p_rotation_y) {
+int64_t BubbleLODManager::spawn(const StringName &p_archetype, const Vector3 &p_position, double p_rotation_y) {
 	const int archetype_id = sim_.find_archetype_id(p_archetype);
 	if (archetype_id < 0) {
-		ERR_PRINT("hybrid_sim: spawn() called with an unregistered archetype.");
+		ERR_PRINT("bubble_lod: spawn() called with an unregistered archetype.");
 		return 0;
 	}
 	return sim_.spawn(static_cast<uint32_t>(archetype_id), p_position, Vector3(), static_cast<float>(p_rotation_y));
 }
 
-bool HybridSimulationManager::despawn(int64_t p_handle) {
+bool BubbleLODManager::despawn(int64_t p_handle) {
 	const int index = sim_.validate_handle(p_handle);
 	if (index < 0) {
 		return false;
@@ -828,7 +828,7 @@ bool HybridSimulationManager::despawn(int64_t p_handle) {
 	return sim_.despawn_by_index(i);
 }
 
-Dictionary HybridSimulationManager::get_state(int64_t p_handle) const {
+Dictionary BubbleLODManager::get_state(int64_t p_handle) const {
 	Dictionary result;
 	const int index = sim_.validate_handle(p_handle);
 	if (index < 0) {
@@ -849,7 +849,7 @@ Dictionary HybridSimulationManager::get_state(int64_t p_handle) const {
 	return result;
 }
 
-bool HybridSimulationManager::set_entity_velocity(int64_t p_handle, const Vector3 &p_velocity) {
+bool BubbleLODManager::set_entity_velocity(int64_t p_handle, const Vector3 &p_velocity) {
 	const int index = sim_.validate_handle(p_handle);
 	if (index < 0) {
 		return false;
@@ -860,7 +860,7 @@ bool HybridSimulationManager::set_entity_velocity(int64_t p_handle, const Vector
 	return true;
 }
 
-Array HybridSimulationManager::query_radius(const Vector3 &p_center, double p_radius) const {
+Array BubbleLODManager::query_radius(const Vector3 &p_center, double p_radius) const {
 	Array result;
 	if (p_radius < 0.0) {
 		return result;
@@ -879,7 +879,7 @@ Array HybridSimulationManager::query_radius(const Vector3 &p_center, double p_ra
 	return result;
 }
 
-Dictionary HybridSimulationManager::debug_stats() const {
+Dictionary BubbleLODManager::debug_stats() const {
 	Dictionary result;
 
 	int active = 0;
@@ -924,16 +924,16 @@ Dictionary HybridSimulationManager::debug_stats() const {
 	return result;
 }
 
-void HybridSimulationManager::debug_set_focus(const Vector3 &p_position) {
+void BubbleLODManager::debug_set_focus(const Vector3 &p_position) {
 	debug_focus_ = p_position;
 	has_debug_focus_ = true;
 }
 
-void HybridSimulationManager::debug_force_tick(double p_delta) {
+void BubbleLODManager::debug_force_tick(double p_delta) {
 	run_tick(static_cast<float>(p_delta));
 }
 
-Error HybridSimulationManager::save_world(const String &p_path) {
+Error BubbleLODManager::save_world(const String &p_path) {
 	if (p_path.is_empty()) {
 		return ERR_INVALID_PARAMETER;
 	}
@@ -957,7 +957,7 @@ Error HybridSimulationManager::save_world(const String &p_path) {
 	return write_error == OK ? OK : ERR_FILE_CANT_WRITE;
 }
 
-Error HybridSimulationManager::load_world(const String &p_path) {
+Error BubbleLODManager::load_world(const String &p_path) {
 	if (p_path.is_empty()) {
 		return ERR_INVALID_PARAMETER;
 	}
@@ -991,19 +991,19 @@ Error HybridSimulationManager::load_world(const String &p_path) {
 	SimState loaded;
 	const Error parse_error = loaded.deserialize(bytes);
 	if (parse_error != OK) {
-		ERR_PRINT("hybrid_sim: load_world() rejected the snapshot.");
+		ERR_PRINT("bubble_lod: load_world() rejected the snapshot.");
 		return parse_error;
 	}
 
 	// The runtime archetype set must match exactly: every registered scene is
 	// needed to instantiate entities later, and unknown names have no scene.
 	if (loaded.archetype_count() != archetypes_.size()) {
-		ERR_PRINT("hybrid_sim: load_world() archetype set does not match the registered archetypes.");
+		ERR_PRINT("bubble_lod: load_world() archetype set does not match the registered archetypes.");
 		return ERR_INVALID_DATA;
 	}
 	for (const auto &entry : archetypes_) {
 		if (loaded.find_archetype_id(entry.second.name) < 0) {
-			ERR_PRINT("hybrid_sim: load_world() is missing registered archetype '" + String(entry.second.name) + "'.");
+			ERR_PRINT("bubble_lod: load_world() is missing registered archetype '" + String(entry.second.name) + "'.");
 			return ERR_INVALID_DATA;
 		}
 	}
@@ -1022,7 +1022,7 @@ Error HybridSimulationManager::load_world(const String &p_path) {
 		const int new_id = sim_.find_archetype_id(runtime.name);
 		if (new_id < 0) {
 			// Pre-validated above; fail closed if the invariant ever breaks.
-			ERR_PRINT("hybrid_sim: load_world() lost an archetype while remapping.");
+			ERR_PRINT("bubble_lod: load_world() lost an archetype while remapping.");
 			continue;
 		}
 		runtime.id = static_cast<uint32_t>(new_id);
@@ -1032,7 +1032,7 @@ Error HybridSimulationManager::load_world(const String &p_path) {
 	return OK;
 }
 
-void HybridSimulationManager::sync_active_for_save() {
+void BubbleLODManager::sync_active_for_save() {
 	for (const auto &entry : active_by_index_) {
 		const uint32_t index = entry.first;
 		Object *object = ObjectDB::get_instance(static_cast<uint64_t>(sim_.meta(index).node_oid));
@@ -1045,7 +1045,7 @@ void HybridSimulationManager::sync_active_for_save() {
 	}
 }
 
-void HybridSimulationManager::freeze_all_active() {
+void BubbleLODManager::freeze_all_active() {
 	deactivate_scratch_.clear();
 	deactivate_scratch_.reserve(active_by_index_.size());
 	for (const auto &entry : active_by_index_) {
@@ -1078,7 +1078,7 @@ void HybridSimulationManager::freeze_all_active() {
 	deactivate_scratch_.clear();
 }
 
-void HybridSimulationManager::clear_world() {
+void BubbleLODManager::clear_world() {
 	hide_far_visuals();
 	for (const auto &entry : active_by_index_) {
 		const uint32_t index = entry.first;
@@ -1098,7 +1098,7 @@ void HybridSimulationManager::clear_world() {
 	sim_ms_last_tick_ = 0.0f;
 }
 
-void HybridSimulationManager::_on_node_tree_exiting(int64_t p_index, int64_t p_generation) {
+void BubbleLODManager::_on_node_tree_exiting(int64_t p_index, int64_t p_generation) {
 	if (shutting_down_ || despawn_in_progress_) {
 		return;
 	}

@@ -1,5 +1,5 @@
 extends Node3D
-## Demo driver for the hybrid_sim extension.
+## Demo driver for the bubble_lod extension.
 ## Spawns a large crowd of wanderers, orbits the focus node so the manager
 ## churns activations/deactivations as it sweeps, and periodically prints
 ## simulation stats (frames are counted from physics ticks).
@@ -9,7 +9,7 @@ extends Node3D
 @export var focus_orbit_seconds: float = 45.0
 @export var print_enabled: bool = true
 
-@onready var _manager: HybridSimulationManager = $SimManager
+@onready var _manager: BubbleLODManager = $SimManager
 @onready var _player: Node3D = $Player
 
 var _frame: int = 0

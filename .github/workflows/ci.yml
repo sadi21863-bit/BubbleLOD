@@ -120,7 +120,7 @@ jobs:
         if: ${{ matrix.simulation_profile == 'cpp' }}
         uses: actions/upload-artifact@v7
         with:
-          name: hybrid_sim-${{ matrix.target.platform }}-${{ matrix.target.type }}-cpp
+          name: bubble_lod-${{ matrix.target.platform }}-${{ matrix.target.type }}-cpp
           path: |
             ${{ github.workspace }}/demo/bin/${{ matrix.target.platform }}/**
           if-no-files-found: error
@@ -135,7 +135,7 @@ jobs:
   # `linux.x86_64.single.debug`. The two smoke-test matrix rows below therefore
   # have to stay in sync with `type: template_debug` + `precision: single` in the
   # build matrix; otherwise the extension silently fails to load and every test
-  # fails with "Identifier HybridSimulationManager not declared".
+  # fails with "Identifier BubbleLODManager not declared".
   smoke-test:
     needs: build
     # `continue-on-error` does not change a job's result for `needs`: a failed
@@ -174,7 +174,7 @@ jobs:
       - name: Download the cpp-profile build artifact
         uses: actions/download-artifact@v7
         with:
-          name: hybrid_sim-${{ matrix.godot.platform }}-${{ matrix.godot.target-type }}-cpp
+          name: bubble_lod-${{ matrix.godot.platform }}-${{ matrix.godot.target-type }}-cpp
           path: demo/bin/${{ matrix.godot.platform }}
 
       - name: Show the downloaded build output

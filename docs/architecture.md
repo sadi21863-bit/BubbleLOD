@@ -1,6 +1,6 @@
 # Architecture — as implemented
 
-This document describes `src/hybrid_manager.cpp`, `src/sim_state.cpp`, and `src/hybrid_config.h` as they exist in the repository. The design intent lives in [`plan/hybrid_simulation_plan_v2.md`](../plan/hybrid_simulation_plan_v2.md); where the two differ, this document follows the code.
+This document describes `src/bubble_lod_manager.cpp`, `src/sim_state.cpp`, and `src/bubble_lod_config.h` as they exist in the repository. The design intent lives in [`plan/bubble_lod_plan_v2.md`](../plan/bubble_lod_plan_v2.md); where the two differ, this document follows the code.
 
 ## Tier model
 
@@ -113,7 +113,7 @@ Parked nodes are:
 
 ### World-space active transforms
 
-`HybridSimulationManager` extends `Node`, not `Node3D`, so a `Node3D` child would inherit an identity transform and could additionally sit under a transformed ancestor. Active nodes are therefore set `top_level`, making their transforms world-space regardless of where the manager lives in the scene tree. Yaw is applied as a delta on the node's current basis, so the node's pitch/roll and scale survive activation.
+`BubbleLODManager` extends `Node`, not `Node3D`, so a `Node3D` child would inherit an identity transform and could additionally sit under a transformed ancestor. Active nodes are therefore set `top_level`, making their transforms world-space regardless of where the manager lives in the scene tree. Yaw is applied as a delta on the node's current basis, so the node's pitch/roll and scale survive activation.
 
 ## Watchdog
 
@@ -156,14 +156,14 @@ The tick delta is always the exact period, not the frame delta, so simulation ti
 
 ## Build profiles
 
-`src/hybrid_config.h` defines `HYBRID_SIM_PROFILE_CPP` (1) and `HYBRID_SIM_PROFILE_RUSTCORE` (2). `HYBRID_SIM_ACTIVE_PROFILE` defaults to `1` under an `#ifndef` guard, so plain builds and IDE tooling need no extra defines.
+`src/bubble_lod_config.h` defines `BUBBLE_LOD_PROFILE_CPP` (1) and `BUBBLE_LOD_PROFILE_RUSTCORE` (2). `BUBBLE_LOD_ACTIVE_PROFILE` defaults to `1` under an `#ifndef` guard, so plain builds and IDE tooling need no extra defines.
 
 | Profile | SCons flag | Tick implementation |
 | --- | --- | --- |
 | `cpp` (default) | `simulation_profile=cpp` | Inline loop over `capacity`, skipping non-`FROZEN` slots |
 | `hybrid` | `simulation_profile=hybrid` | Calls `sim_tick(...)` from `rust/src/lib.rs` |
 
-For `hybrid`, `SConstruct` runs `cargo build --release --manifest-path=rust/Cargo.toml`, appends `rust/target/release` to `LIBPATH`, links `hybrid_sim_core` plus per-OS Rust runtime libraries (Windows: `advapi32 bcrypt kernel32 ntdll userenv ws2_32`; Linux: `pthread dl`; macOS: none), and defines `HYBRID_SIM_ACTIVE_PROFILE=2`.
+For `hybrid`, `SConstruct` runs `cargo build --release --manifest-path=rust/Cargo.toml`, appends `rust/target/release` to `LIBPATH`, links `bubble_lod_core` plus per-OS Rust runtime libraries (Windows: `advapi32 bcrypt kernel32 ntdll userenv ws2_32`; Linux: `pthread dl`; macOS: none), and defines `BUBBLE_LOD_ACTIVE_PROFILE=2`.
 
 Profile flags are applied to a clone of the godot-cpp environment, not to the godot-cpp environment itself. The define therefore changes only the extension's own sources; switching `simulation_profile` recompiles `src/*.cpp` and relinks, rather than rebuilding all of godot-cpp.
 

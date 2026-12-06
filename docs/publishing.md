@@ -1,8 +1,8 @@
-# Publishing `hybrid_sim`
+# Publishing BubbleLOD
 
 ## Version and compatibility
 
-- Engine compatibility floor: **4.6** (`demo/bin/hybrid_sim.gdextension`).
+- Engine compatibility floor: **4.6** (`demo/bin/bubble_lod.gdextension`).
 - godot-cpp branch: **4.3** API description, built against Godot **4.7.2-stable** locally.
 - License: MIT (see `LICENSE.md`).
 
@@ -29,9 +29,9 @@ Bump the version in `rust/Cargo.toml` only when the Rust ABI changes; `sim_core_
    .\scripts\package_addon.ps1 -Platform all
    ```
 
-   Inspect `dist/hybrid_sim-addon.zip`: it must contain `addons/hybrid_sim/hybrid_sim.gdextension`, the per-platform directories, `LICENSE.md`, `README.md`, and `docs/`.
+   Inspect `dist/bubble_lod-addon.zip`: it must contain `addons/bubble_lod/bubble_lod.gdextension`, the per-platform directories, `LICENSE.md`, `README.md`, and `docs/`.
 
-5. **Smoke-test the zip in a fresh project.** Copy `addons/hybrid_sim` into a new Godot project, open it, and confirm `HybridSimulationManager` appears in the Create Node dialog and in the editor help.
+5. **Smoke-test the zip in a fresh project.** Copy `addons/bubble_lod` into a new Godot project, open it, and confirm `BubbleLODManager` appears in the Create Node dialog and in the editor help.
 
 6. **Tag and publish.** Push the tag, attach the zip to a GitHub Release, and submit the same zip to the Godot Asset Library (MIT, compatibility 4.6–4.7, icon/screenshots). Keep the `cpp` profile as the default; mention the optional `simulation_profile=hybrid` build in the description.
 

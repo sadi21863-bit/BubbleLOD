@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "hybrid_sim_core"
+name = "bubble_lod_core"
 version = "0.1.0"

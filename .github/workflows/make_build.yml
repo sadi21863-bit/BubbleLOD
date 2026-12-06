@@ -86,11 +86,11 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: hybrid_sim-${{ matrix.target.platform }}-${{ matrix.target.arch }}-${{ matrix.float-precision }}-${{ matrix.target-type }}
+          name: bubble_lod-${{ matrix.target.platform }}-${{ matrix.target.arch }}-${{ matrix.float-precision }}-${{ matrix.target-type }}
           path: |
             ${{ github.workspace }}/demo/bin/**
 
-      # Merges all the build artifacts together into a single hybrid_sim artifact.
+      # Merges all the build artifacts together into a single bubble_lod artifact.
       # If you comment out this step, all the builds will be uploaded individually.
   merge:
     runs-on: ubuntu-22.04
@@ -99,6 +99,6 @@ jobs:
       - name: Merge Artifacts
         uses: actions/upload-artifact/merge@v7
         with:
-          name: hybrid_sim
-          pattern: hybrid_sim-*
+          name: bubble_lod
+          pattern: bubble_lod-*
           delete-merged: true

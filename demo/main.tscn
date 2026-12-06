@@ -6,7 +6,7 @@
 [node name="Root" type="Node3D"]
 script = ExtResource("1_pt")
 
-[node name="SimManager" type="HybridSimulationManager" parent="."]
+[node name="SimManager" type="BubbleLODManager" parent="."]
 player_path = NodePath("../Player")
 
 [node name="Player" type="Node3D" parent="."]

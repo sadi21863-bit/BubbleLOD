@@ -1,0 +1,86 @@
+[configuration]
+
+entry_symbol = "bubble_lod_init"
+compatibility_minimum = "4.6"
+reloadable = false
+
+[libraries]
+; Relative paths ensure that our GDExtension can be placed anywhere in the project directory.
+; File names must match godot-cpp's SCons suffix:
+;   .<platform>.<target>[.dev][.double].<arch>[.simulator][.nothreads]
+; i.e. ".double" goes *before* the architecture, and ".nothreads" is only added
+; when the build uses threads=no (the default is threads=yes).
+macos.single.debug = "./macos/libbubble_lod.macos.template_debug.dylib"
+macos.double.debug = "./macos/libbubble_lod.macos.template_debug.double.dylib"
+macos.single.release = "./macos/libbubble_lod.macos.template_release.dylib"
+macos.double.release = "./macos/libbubble_lod.macos.template_release.double.dylib"
+
+ios.arm64.single.debug = "./ios/libbubble_lod.ios.template_debug.arm64.dylib"
+ios.arm64.double.debug = "./ios/libbubble_lod.ios.template_debug.double.arm64.dylib"
+ios.arm64.single.release = "./ios/libbubble_lod.ios.template_release.arm64.dylib"
+ios.arm64.double.release = "./ios/libbubble_lod.ios.template_release.double.arm64.dylib"
+
+windows.x86_32.single.debug = "./windows/bubble_lod.windows.template_debug.x86_32.dll"
+windows.x86_32.double.debug = "./windows/bubble_lod.windows.template_debug.double.x86_32.dll"
+windows.x86_32.single.release = "./windows/bubble_lod.windows.template_release.x86_32.dll"
+windows.x86_32.double.release = "./windows/bubble_lod.windows.template_release.double.x86_32.dll"
+
+windows.x86_64.single.debug = "./windows/bubble_lod.windows.template_debug.x86_64.dll"
+windows.arm64.single.debug = "./windows/bubble_lod.windows.template_debug.arm64.dll"
+windows.arm64.double.debug = "./windows/bubble_lod.windows.template_debug.double.arm64.dll"
+windows.arm64.single.release = "./windows/bubble_lod.windows.template_release.arm64.dll"
+windows.arm64.double.release = "./windows/bubble_lod.windows.template_release.double.arm64.dll"
+windows.x86_64.double.debug = "./windows/bubble_lod.windows.template_debug.double.x86_64.dll"
+windows.x86_64.single.release = "./windows/bubble_lod.windows.template_release.x86_64.dll"
+windows.x86_64.double.release = "./windows/bubble_lod.windows.template_release.double.x86_64.dll"
+
+linux.x86_64.single.debug = "./linux/libbubble_lod.linux.template_debug.x86_64.so"
+linux.x86_64.double.debug = "./linux/libbubble_lod.linux.template_debug.double.x86_64.so"
+linux.x86_64.single.release = "./linux/libbubble_lod.linux.template_release.x86_64.so"
+linux.x86_64.double.release = "./linux/libbubble_lod.linux.template_release.double.x86_64.so"
+
+linux.x86_32.single.debug = "./linux/libbubble_lod.linux.template_debug.x86_32.so"
+linux.x86_32.double.debug = "./linux/libbubble_lod.linux.template_debug.double.x86_32.so"
+linux.x86_32.single.release = "./linux/libbubble_lod.linux.template_release.x86_32.so"
+linux.x86_32.double.release = "./linux/libbubble_lod.linux.template_release.double.x86_32.so"
+
+linux.arm32.single.debug = "./linux/libbubble_lod.linux.template_debug.arm32.so"
+linux.arm32.double.debug = "./linux/libbubble_lod.linux.template_debug.double.arm32.so"
+linux.arm32.single.release = "./linux/libbubble_lod.linux.template_release.arm32.so"
+linux.arm32.double.release = "./linux/libbubble_lod.linux.template_release.double.arm32.so"
+
+linux.arm64.single.debug = "./linux/libbubble_lod.linux.template_debug.arm64.so"
+linux.arm64.double.debug = "./linux/libbubble_lod.linux.template_debug.double.arm64.so"
+linux.arm64.single.release = "./linux/libbubble_lod.linux.template_release.arm64.so"
+linux.arm64.double.release = "./linux/libbubble_lod.linux.template_release.double.arm64.so"
+
+linux.rv64.single.debug = "./linux/libbubble_lod.linux.template_debug.rv64.so"
+linux.rv64.double.debug = "./linux/libbubble_lod.linux.template_debug.double.rv64.so"
+linux.rv64.single.release = "./linux/libbubble_lod.linux.template_release.rv64.so"
+linux.rv64.double.release = "./linux/libbubble_lod.linux.template_release.double.rv64.so"
+
+android.x86_64.single.debug = "./android/libbubble_lod.android.template_debug.x86_64.so"
+android.x86_64.double.debug = "./android/libbubble_lod.android.template_debug.double.x86_64.so"
+android.x86_64.single.release = "./android/libbubble_lod.android.template_release.x86_64.so"
+android.x86_64.double.release = "./android/libbubble_lod.android.template_release.double.x86_64.so"
+
+android.arm64.single.debug = "./android/libbubble_lod.android.template_debug.arm64.so"
+android.arm64.double.debug = "./android/libbubble_lod.android.template_debug.double.arm64.so"
+android.arm64.single.release = "./android/libbubble_lod.android.template_release.arm64.so"
+android.arm64.double.release = "./android/libbubble_lod.android.template_release.double.arm64.so"
+
+android.x86_32.single.debug = "./android/libbubble_lod.android.template_debug.x86_32.so"
+android.x86_32.double.debug = "./android/libbubble_lod.android.template_debug.double.x86_32.so"
+android.x86_32.single.release = "./android/libbubble_lod.android.template_release.x86_32.so"
+android.x86_32.double.release = "./android/libbubble_lod.android.template_release.double.x86_32.so"
+
+android.arm32.single.debug = "./android/libbubble_lod.android.template_debug.arm32.so"
+android.arm32.double.debug = "./android/libbubble_lod.android.template_debug.double.arm32.so"
+android.arm32.single.release = "./android/libbubble_lod.android.template_release.arm32.so"
+android.arm32.double.release = "./android/libbubble_lod.android.template_release.double.arm32.so"
+
+; Web: built with the default threads=yes, so the file name has no ".nothreads".
+web.wasm32.single.debug = "./web/libbubble_lod.web.template_debug.wasm32.wasm"
+web.wasm32.double.debug = "./web/libbubble_lod.web.template_debug.double.wasm32.wasm"
+web.wasm32.single.release = "./web/libbubble_lod.web.template_release.wasm32.wasm"
+web.wasm32.double.release = "./web/libbubble_lod.web.template_release.double.wasm32.wasm"

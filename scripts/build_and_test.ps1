@@ -1,7 +1,7 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-    Build the hybrid_sim GDExtension and run the headless acceptance suite.
+    Build the bubble_lod GDExtension and run the headless acceptance suite.
 
 .DESCRIPTION
     Windows-only convenience wrapper around the two commands documented in the
@@ -13,7 +13,7 @@
     The official Godot editor is a single-precision build with debug features,
     so `precision=single` + `target=template_debug` is the combination that the
     editor actually loads (`windows.x86_64.single.debug` in
-    demo/bin/hybrid_sim.gdextension). Use -Configuration release only when you
+    demo/bin/bubble_lod.gdextension). Use -Configuration release only when you
     intend to test an exported template build.
 
 .PARAMETER Configuration

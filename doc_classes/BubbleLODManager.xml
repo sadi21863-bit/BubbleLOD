@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<class name="HybridSimulationManager" inherits="Node" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+<class name="BubbleLODManager" inherits="Node" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
 	<brief_description>
 		Simulation-LOD manager that keeps nearby entities as pooled Node3Ds and distant entities as flat numeric state.
 	</brief_description>
 	<description>
-		HybridSimulationManager owns a flat entity store (positions, velocities, cold metadata) and a proximity bubble. Entities within [member activate_radius] of the focus are backed by pooled archetype nodes; entities beyond [member deactivate_radius] are frozen numeric slots advanced at [member sim_tick_hz]. The band between the two radii is hysteresis and does not churn. An optional MultiMesh far-visual band renders frozen entities between [member activate_radius] and [member far_visual_radius] without creating nodes.
+		BubbleLODManager owns a flat entity store (positions, velocities, cold metadata) and a proximity bubble. Entities within [member activate_radius] of the focus are backed by pooled archetype nodes; entities beyond [member deactivate_radius] are frozen numeric slots advanced at [member sim_tick_hz]. The band between the two radii is hysteresis and does not churn. An optional MultiMesh far-visual band renders frozen entities between [member activate_radius] and [member far_visual_radius] without creating nodes.
 
 		Handles are packed positive integers: generation in the upper 32 bits, slot index in the lower 32 bits. Stale handles are rejected by [method despawn], [method get_state], and [method set_entity_velocity].
 

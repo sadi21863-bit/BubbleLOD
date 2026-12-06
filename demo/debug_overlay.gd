@@ -1,5 +1,5 @@
 extends Node3D
-## Debug visualizer for the hybrid_sim demo.
+## Debug visualizer for the bubble_lod demo.
 ##
 ## Draws the activation and deactivation radii as rings around the player and
 ## a small HUD with the current tier counts. Purely a demo aid: the manager and
@@ -12,7 +12,7 @@ extends Node3D
 @export var ring_segments: int = 128
 @export var hud_update_seconds: float = 0.25
 
-var _manager: HybridSimulationManager = null
+var _manager: BubbleLODManager = null
 var _player: Node3D = null
 var _activate_ring: MeshInstance3D = null
 var _deactivate_ring: MeshInstance3D = null
@@ -21,7 +21,7 @@ var _elapsed: float = 0.0
 
 
 func _ready() -> void:
-	_manager = get_node_or_null(manager_path) as HybridSimulationManager
+	_manager = get_node_or_null(manager_path) as BubbleLODManager
 	_player = get_node_or_null(player_path) as Node3D
 	_activate_ring = _make_ring(activate_color)
 	_deactivate_ring = _make_ring(deactivate_color)

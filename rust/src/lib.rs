@@ -1,4 +1,4 @@
-//! `hybrid_sim_core` — pure compute core for the Godot hybrid simulation.
+//! `bubble_lod_core` — pure compute core for BubbleLOD.
 //!
 //! Statically linked into the C++ GDExtension when the build is configured
 //! with `simulation_profile=hybrid`. Standard library only: no Godot crates,

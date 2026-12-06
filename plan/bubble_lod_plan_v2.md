@@ -1,4 +1,4 @@
-# Godot Hybrid Simulation Extension — Master Plan v2
+# BubbleLOD — Master Plan v2
 
 > **Status:** Verified & buildable spec (replaces all five v1 drafts)
 > **Date:** 2026-10-25
@@ -27,7 +27,7 @@ A Godot 4 GDExtension (C++ `godot-cpp`, optional statically-linked Rust compute 
 | Fork-modify 3 frameworks, one of which was unverifiable | **Verified foundations only**; GECS/OWDB become *optional adapters*, never owners | One canonical owner of entity state; OWDB carries an official "unexpected node deletion" warning |
 | Per-frame rayon parallel kinematic loop | **Fixed-timestep single-threaded sim by default** | 100k entities ≈ 0.1–0.4 ms single-threaded; parallel fan-out is pure overhead |
 | AoS `SimEntity` with `alignas(32)` + `void* godot_node_ptr` | **SoA hot planes + cold slab + stable handles**; `alignas(32)` removed | v1's SIMD/prefetch claim only becomes true under SoA; raw pointer in hot struct = dangling-pointer bug class |
-| Manager detached from Godot class system | `HybridSimulationManager : Node` with `GDCLASS` + `_bind_methods` | v1's GDScript calls (`register_entity`, `execution_step`) **cannot work** on an unregistered plain C++ class |
+| Manager detached from Godot class system | `BubbleLODManager : Node` with `GDCLASS` + `_bind_methods` | v1's GDScript calls (`register_entity`, `execution_step`) **cannot work** on an unregistered plain C++ class |
 | Spawn/exit radius identical (150 m) | Hysteresis (activate 150 m / deactivate 180 m) + spawn budget + fast-travel prewarm | Boundary thrash and teleport pop-in are the real-world failure modes |
 | No plan for external node deletion | `tree_exiting` watchdog | Prevents write-back to freed memory |
 | "~6 months saved" estimates | Grounded milestone table (Section 7) | v1 numbers were confabulated; two "saved weeks" claims traced to phantom/unfitting repos |
@@ -35,7 +35,7 @@ A Godot 4 GDExtension (C++ `godot-cpp`, optional statically-linked Rust compute 
 **Confirmed bugs from v1, fixed throughout this spec:**
 - `distance_to_squared()` → **`distance_squared_to()`** (the former does not exist in the Godot/godot-cpp API)
 - Edition-2024 Rust: `#[no_mangle]` → **`#[unsafe(no_mangle)]`** (hard error otherwise, Rust 1.85+/edition 2024)
-- SConstruct `-D ACTIVE_PROFILE=0` vs `hybrid_config.h` unguarded `#define` → **`#ifndef` guard required** (macro redefinition)
+- SConstruct `-D BUBBLE_LOD_ACTIVE_PROFILE=2` vs `bubble_lod_config.h` unguarded `#define` → **`#ifndef` guard required** (macro redefinition)
 - `opool` + `rayon` removed (no allocations in the hot loop; parallelism premature)
 - `cdylib` + import-lib linking replaced by **`staticlib`** (one shipped artifact, no per-OS import-lib/DLL/install_name machinery)
 
@@ -164,7 +164,7 @@ pub extern "C" fn sim_tick(_slice: *mut SimSlice) { /* bounds-checked plane math
 - **Phased reality of v1's "three profiles":** Phase A (MVP) = C++ sim + optional Rust core behind one `extern "C"` seam. Phase B (future) = pure-Rust extension on gdext as a separate branch/repo, thanks to gdext maturity (v0.4+). Phase A does not wait on Phase B.
 
 ### 5.8 Public API (the product surface — absent from v1 entirely)
-`class HybridSimulationManager : public Node` — GDCLASS-registered, instantiated per scene (or autoloaded as singleton).
+`class BubbleLODManager : public Node` — GDCLASS-registered, instantiated per scene (or autoloaded as singleton).
 
 **Exported properties (all settable in Inspector):**
 | Name | Type | Default | Purpose |
@@ -198,12 +198,12 @@ Same seed + same tick count + same input ⇒ same state: f32 plane math in a fix
 
 ### 6.1 Repository layout (on top of the official template)
 ```text
-godot-hybrid-sim/
+bubble-lod/
 ├── godot-cpp/                 # submodule (official template)
 ├── src/                       # C++ extension sources
-│   ├── hybrid_manager.cpp/.h  # Node subclass, GDCLASS, _bind_methods
+│   ├── bubble_lod_manager.cpp/.h  # Node subclass, GDCLASS, _bind_methods
 │   ├── sim_state.cpp/.h       # SoA planes, cold slab, slot-map, transitions
-│   ├── hybrid_config.h        # #ifndef ACTIVE_PROFILE profile seam
+│   ├── bubble_lod_config.h        # #ifndef BUBBLE_LOD_ACTIVE_PROFILE profile seam
 │   └── register_types.cpp     # from template
 ├── rust/                      # optional compute core (Section 5.7)
 │   ├── src/lib.rs
@@ -218,7 +218,7 @@ godot-hybrid-sim/
 
 ### 6.2 SConstruct essentials
 - Reuse template env; add `simulation_profile` EnumVariable (`cpp` | `hybrid`), default `cpp`.
-- When `hybrid`: `cargo build --release` → `env.Append(LIBPATH=[...]), LIBS=["hybrid_sim_core", <per-OS rust runtime list>]`, `env.Append(CPPDEFINES=["ACTIVE_PROFILE=0"])` — while `hybrid_config.h` guards with `#ifndef`.
+- When `hybrid`: `cargo build --release` → `env.Append(LIBPATH=[...]), LIBS=["bubble_lod_core", <per-OS rust runtime list>]`, `env.Append(CPPDEFINES=["BUBBLE_LOD_ACTIVE_PROFILE=2"])` — while `bubble_lod_config.h` guards with `#ifndef`.
 - Copy the produced extension binary into `demo/bin/` per the `.gdextension` file (template handles naming).
 
 ### 6.3 CI (extends the official workflows)

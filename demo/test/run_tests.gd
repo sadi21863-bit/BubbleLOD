@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless test suite for the hybrid_sim extension (HybridSimulationManager).
+## Headless test suite for the bubble_lod extension (BubbleLODManager).
 ## Run with:
 ##   godot --path demo --headless --script res://test/run_tests.gd
 ## Exits 0 on success, 1 on any failure. Covers T1–T18: spawn/activation,
@@ -38,7 +38,7 @@ func _on_focus_lost() -> void:
 	_focus_lost = true
 
 
-func _pool_free(mgr: HybridSimulationManager, arch: StringName = &"w") -> int:
+func _pool_free(mgr: BubbleLODManager, arch: StringName = &"w") -> int:
 	var stats: Dictionary = mgr.debug_stats()
 	var pools: Dictionary = stats.get("pool_free", {})
 	return int(pools.get(arch, 0))
@@ -59,7 +59,7 @@ func _initialize() -> void:
 
 
 func _run_tests() -> void:
-	var mgr := HybridSimulationManager.new()
+	var mgr := BubbleLODManager.new()
 	root.add_child(mgr)
 	mgr.activate_radius = 150.0
 	mgr.deactivate_radius = 180.0
@@ -201,10 +201,10 @@ func _run_tests() -> void:
 	_check(mgr.get_state(h12).get("state", "") == "active", "T12: entity active before save")
 	var save_total := int(mgr.debug_stats().get("total", -1))
 
-	var save_a := "user://hybrid_sim_test_a.bin"
-	var save_b := "user://hybrid_sim_test_b.bin"
-	var corrupt_path := "user://hybrid_sim_test_corrupt.bin"
-	var version_path := "user://hybrid_sim_test_version.bin"
+	var save_a := "user://bubble_lod_test_a.bin"
+	var save_b := "user://bubble_lod_test_b.bin"
+	var corrupt_path := "user://bubble_lod_test_corrupt.bin"
+	var version_path := "user://bubble_lod_test_version.bin"
 	_check(mgr.save_world(save_a) == OK, "T12: save_world returns OK")
 	var bytes_a := FileAccess.get_file_as_bytes(save_a)
 	_check(bytes_a.size() > 24, "T12: save file contains a header and payload")
@@ -260,7 +260,7 @@ func _run_tests() -> void:
 	# allowed. One node can be created; the second activation fails and emits
 	# pool_exhausted instead of instantiating without bound.
 	_exhausted = false
-	var cap_mgr := HybridSimulationManager.new()
+	var cap_mgr := BubbleLODManager.new()
 	root.add_child(cap_mgr)
 	cap_mgr.activate_radius = 150.0
 	cap_mgr.deactivate_radius = 180.0
@@ -285,7 +285,7 @@ func _run_tests() -> void:
 	# T15: time policy. With Engine.time_scale == 0 and the default
 	# simulate_when_paused=false, the regular physics path must not tick; after
 	# restoring the scale, the same entity activates without intervention.
-	var pause_mgr := HybridSimulationManager.new()
+	var pause_mgr := BubbleLODManager.new()
 	root.add_child(pause_mgr)
 	pause_mgr.activate_radius = 150.0
 	pause_mgr.deactivate_radius = 180.0
@@ -323,7 +323,7 @@ func _run_tests() -> void:
 	var player_node := Node3D.new()
 	root.add_child(player_node)
 	player_node.global_position = Vector3(0, 0, 30000)
-	var fm := HybridSimulationManager.new()
+	var fm := BubbleLODManager.new()
 	root.add_child(fm)
 	fm.activate_radius = 150.0
 	fm.deactivate_radius = 180.0
@@ -343,7 +343,7 @@ func _run_tests() -> void:
 
 	# T18: far-visual band. 100 m activates (<= activate_radius), 300 m is in
 	# the far band, 1000 m is hidden. Disabling the radius clears the band.
-	var far_mgr := HybridSimulationManager.new()
+	var far_mgr := BubbleLODManager.new()
 	root.add_child(far_mgr)
 	far_mgr.activate_radius = 150.0
 	far_mgr.deactivate_radius = 180.0

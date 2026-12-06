@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.17)
 if(CMAKE_C_COMPILER)
 endif()
 
-set(LIBNAME "hybrid_sim") # "The name of the library"
+set(LIBNAME "bubble_lod") # "The name of the library"
 set(GODOT_PROJECT_DIR "demo" CACHE STRING "The directory of a Godot project folder")
 
 # NOTE: this CMake build only supports the default `simulation_profile=cpp` build
@@ -47,7 +47,7 @@ get_target_property(GODOTCPP_SUFFIX godot::cpp GODOTCPP_SUFFIX)
 get_target_property(GODOTCPP_PLATFORM godot::cpp GODOTCPP_PLATFORM)
 
 # Now we can specify our own project which will inherit any global cmake properties or variables that have been defined.
-project(hybrid_sim
+project(bubble_lod
     VERSION 1.0
     DESCRIPTION "Simulation-LOD / proximity bubble GDExtension for Godot 4.7."
     LANGUAGES CXX
@@ -59,11 +59,11 @@ target_sources(${LIBNAME}
     PRIVATE
     src/register_types.cpp
     src/register_types.h
-    src/hybrid_config.h
+    src/bubble_lod_config.h
     src/sim_state.cpp
     src/sim_state.h
-    src/hybrid_manager.cpp
-    src/hybrid_manager.h
+    src/bubble_lod_manager.cpp
+    src/bubble_lod_manager.h
 )
 
 # Fetch a list of the xml files to use for documentation and add to our target
@@ -87,7 +87,7 @@ set_target_properties(${LIBNAME}
     RUNTIME_OUTPUT_DIRECTORY "$<1:${PROJECT_SOURCE_DIR}/bin/${GODOTCPP_PLATFORM}>"
 
     # Use the platform default prefix (empty on Windows, "lib" on Unix) so the
-    # output name matches both SCons and the paths in demo/bin/hybrid_sim.gdextension.
+    # output name matches both SCons and the paths in demo/bin/bubble_lod.gdextension.
     # NOTE: macOS universal CMake builds still include ".universal" in
     # GODOTCPP_SUFFIX; use the SCons build (which strips it) for those.
     OUTPUT_NAME "${LIBNAME}${GODOTCPP_SUFFIX}"

@@ -8,7 +8,7 @@ from methods import print_error
 from SCons.Variables import EnumVariable
 
 
-libname = "hybrid_sim"
+libname = "bubble_lod"
 projectdir = "demo"
 
 localEnv = Environment(tools=["default"], PLATFORM="")
@@ -85,7 +85,7 @@ if simulation_profile == "hybrid":
         sys.exit(cargo_exit)
 
     app_env.Append(LIBPATH=["rust/target/release"])
-    app_env.Append(LIBS=["hybrid_sim_core"])
+    app_env.Append(LIBS=["bubble_lod_core"])
 
     # Runtime libraries required by the Rust standard library on each platform.
     rust_runtime_libs = {
@@ -95,8 +95,8 @@ if simulation_profile == "hybrid":
     }
     app_env.Append(LIBS=rust_runtime_libs.get(app_env["platform"], []))
 
-    # HYBRID_SIM_ACTIVE_PROFILE: 1 = cpp (default), 2 = hybrid (Rust core linked in).
-    app_env.Append(CPPDEFINES=["HYBRID_SIM_ACTIVE_PROFILE=2"])
+    # BUBBLE_LOD_ACTIVE_PROFILE: 1 = cpp (default), 2 = hybrid (Rust core linked in).
+    app_env.Append(CPPDEFINES=["BUBBLE_LOD_ACTIVE_PROFILE=2"])
 
 sources = Glob("src/*.cpp")
 
