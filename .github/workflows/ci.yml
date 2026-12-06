@@ -191,22 +191,20 @@ jobs:
         run: |
           find demo/bin -type f
 
-      - name: Diagnose Linux extension
+      # Headless `--script` does not scan for GDExtension manifests on Linux;
+      # one editor pass writes .godot/extension_list.cfg and loads the library.
+      # Windows does not need this, but doing it only on Linux keeps the job fast.
+      - name: Initialize project (Linux)
         if: ${{ runner.os == 'Linux' }}
         shell: bash
         run: |
-          ls -l demo/bin demo/bin/linux
-          file demo/bin/linux/*.so
-          ldd demo/bin/linux/*.so || true
-          echo "--- manifest ---"
-          cat demo/bin/bubble_lod.gdextension
+          timeout 120 ./godot/Godot_v4.7.2-stable_linux.x86_64 --path demo --headless --editor --quit
 
       - name: Run headless test suite (Linux)
         if: ${{ runner.os == 'Linux' }}
         shell: bash
         run: |
-          set -o pipefail
-          ./godot/Godot_v4.7.2-stable_linux.x86_64 --path demo --headless --verbose --script res://test/run_tests.gd 2>&1 | tee linux-test.log
+          ./godot/Godot_v4.7.2-stable_linux.x86_64 --path demo --headless --script res://test/run_tests.gd
 
       - name: Run headless test suite (Windows)
         if: ${{ runner.os == 'Windows' }}
