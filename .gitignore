@@ -23,6 +23,9 @@ compile_commands.json
 # Rust build output
 rust/target/
 
+# Packaged addon zips
+dist/
+
 # Binaries
 *.o
 *.os

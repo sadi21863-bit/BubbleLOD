@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="HybridSimulationManager" inherits="Node" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		Simulation-LOD manager that keeps nearby entities as pooled Node3Ds and distant entities as flat numeric state.
+	</brief_description>
+	<description>
+		HybridSimulationManager owns a flat entity store (positions, velocities, cold metadata) and a proximity bubble. Entities within [member activate_radius] of the focus are backed by pooled archetype nodes; entities beyond [member deactivate_radius] are frozen numeric slots advanced at [member sim_tick_hz]. The band between the two radii is hysteresis and does not churn. An optional MultiMesh far-visual band renders frozen entities between [member activate_radius] and [member far_visual_radius] without creating nodes.
+
+		Handles are packed positive integers: generation in the upper 32 bits, slot index in the lower 32 bits. Stale handles are rejected by [method despawn], [method get_state], and [method set_entity_velocity].
+
+		Spawning never consumes a node. Nodes are acquired only during a tick, nearest-first and limited by [member spawn_budget_per_frame]. Drop a pooled node's scene under [code]PoolRoot[/code] only if you intend external deletion; the watchdog marks the entity unsynced instead of writing back to a freed node.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="register_archetype">
+			<return type="void" />
+			<param index="0" name="name" type="StringName" />
+			<param index="1" name="scene" type="PackedScene" />
+			<param index="2" name="pool_size" type="int" />
+			<description>
+				Registers or re-registers an archetype and pre-instantiates [param pool_size] nodes into its pool. Negative sizes are treated as 0. The scene root must be a Node3D. Re-registering reuses the archetype id, replaces the scene, appends to the existing pool, and rebuilds the far-visual mesh from the new scene.
+			</description>
+		</method>
+		<method name="spawn">
+			<return type="int" />
+			<param index="0" name="archetype" type="StringName" />
+			<param index="1" name="position" type="Vector3" />
+			<param index="2" name="rotation_y" type="float" />
+			<description>
+				Allocates a slot and returns its handle. The entity starts frozen at [param position] with yaw [param rotation_y] and zero velocity. An unregistered archetype logs an error and returns 0.
+			</description>
+		</method>
+		<method name="despawn">
+			<return type="bool" />
+			<param index="0" name="handle" type="int" />
+			<description>
+				Removes a live entity, parks its node if active, and recycles the slot. Returns false for a stale or unknown handle. Does not emit [signal entity_deactivated].
+			</description>
+		</method>
+		<method name="get_state">
+			<return type="Dictionary" />
+			<param index="0" name="handle" type="int" />
+			<description>
+				Returns a snapshot with keys [code]position[/code], [code]velocity[/code], [code]health[/code], [code]archetype[/code], [code]state[/code] ([code]frozen[/code], [code]active[/code], or [code]unsynced[/code]), [code]index[/code], [code]generation[/code], and [code]handle[/code]. Returns an empty dictionary for an invalid handle.
+			</description>
+		</method>
+		<method name="set_entity_velocity">
+			<return type="bool" />
+			<param index="0" name="handle" type="int" />
+			<param index="1" name="velocity" type="Vector3" />
+			<description>
+				Writes the velocity plane for a live entity. Frozen entities integrate it on every simulation tick; active nodes remain authoritative until they freeze again. Returns false for a stale or unknown handle.
+			</description>
+		</method>
+		<method name="query_radius">
+			<return type="Array" />
+			<param index="0" name="center" type="Vector3" />
+			<param index="1" name="radius" type="float" />
+			<description>
+				Returns handles for every live slot within [param radius] of [param center], inclusive. Negative radii return an empty array. Linear scan over capacity.
+			</description>
+		</method>
+		<method name="debug_stats">
+			<return type="Dictionary" />
+			<description>
+				Returns [code]active[/code], [code]frozen[/code], [code]unsynced[/code], [code]far_visual[/code], [code]total[/code], [code]activations_last_tick[/code], [code]deactivations_last_tick[/code], [code]sim_ms_last_tick[/code], and [code]pool_free[/code] (per-archetype parked node counts). Counters reset at the start of each tick.
+			</description>
+		</method>
+		<method name="debug_set_focus">
+			<return type="void" />
+			<param index="0" name="position" type="Vector3" />
+			<description>
+				Sets a manual focus point. A resolvable [member player_path] takes priority; the manual focus is the fallback.
+			</description>
+		</method>
+		<method name="debug_force_tick">
+			<return type="void" />
+			<param index="0" name="delta" type="float" />
+			<description>
+				Runs one simulation tick immediately, bypassing the accumulator, the 4-tick cap, and the pause/time-scale gate. Does not pull active-node transforms first.
+			</description>
+		</method>
+		<method name="save_world">
+			<return type="int" />
+			<param index="0" name="path" type="String" />
+			<description>
+				Writes a versioned binary snapshot (magic, version, payload size, FNV-1a checksum). Active node transforms are written back, but nodes are not serialized: ACTIVE slots become FROZEN. Returns OK, ERR_INVALID_PARAMETER, or a FileAccess error.
+			</description>
+		</method>
+		<method name="load_world">
+			<return type="int" />
+			<param index="0" name="path" type="String" />
+			<description>
+				Validates and loads a snapshot. The registered archetype set must match by name; loaded ids are remapped to the runtime pools. Returns OK, a FileAccess error, ERR_FILE_UNRECOGNIZED, ERR_FILE_CORRUPT, or ERR_INVALID_DATA. The running world is left untouched on error.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="activate_radius" type="float" setter="set_activate_radius" getter="get_activate_radius" default="150.0">
+			Distance at or below which a frozen entity activates. Negative values clamp to 0.
+		</member>
+		<member name="deactivate_radius" type="float" setter="set_deactivate_radius" getter="get_deactivate_radius" default="180.0">
+			Distance beyond which an active entity freezes. Clamped to at least [member activate_radius], forming the hysteresis band.
+		</member>
+		<member name="far_visual_radius" type="float" setter="set_far_visual_radius" getter="get_far_visual_radius" default="450.0">
+			Outer radius of the optional MultiMesh far-visual band. Frozen entities with [member activate_radius] &lt; distance &lt;= this value are streamed into one MultiMeshInstance3D per archetype. 0 or a value at/below [member activate_radius] disables the band.
+		</member>
+		<member name="player_path" type="NodePath" setter="set_player_path" getter="get_player_path" default="NodePath(&quot;&quot;)">
+			Path resolved with [method Node.get_node_or_null] relative to the manager. Must resolve to a Node3D; its global position is the focus.
+		</member>
+		<member name="pool_allow_grow" type="bool" setter="set_pool_allow_grow" getter="get_pool_allow_grow" default="true">
+			When false, an empty archetype pool makes activation fail and emits [signal pool_exhausted] instead of instantiating a new node.
+		</member>
+		<member name="pool_max_size" type="int" setter="set_pool_max_size" getter="get_pool_max_size" default="0">
+			Hard cap on live pooled nodes across all archetypes. 0 disables the cap. Checked only when growing an empty pool; prewarmed pools may already exceed it.
+		</member>
+		<member name="sim_tick_hz" type="float" setter="set_sim_tick_hz" getter="get_sim_tick_hz" default="30.0">
+			Fixed tick rate for frozen kinematics. Values below 1 clamp to 1.
+		</member>
+		<member name="simulate_when_paused" type="bool" setter="set_simulate_when_paused" getter="get_simulate_when_paused" default="false">
+			When false, [method _physics_process] skips simulation while the SceneTree is paused or [member Engine.time_scale] is 0. Debug ticks always run.
+		</member>
+		<member name="spawn_budget_per_frame" type="int" setter="set_spawn_budget_per_frame" getter="get_spawn_budget_per_frame" default="24">
+			Maximum activations per simulation tick. Despite the name, the budget is per tick; one physics frame can run up to 4 ticks. Negative values clamp to 0.
+		</member>
+	</members>
+	<signals>
+		<signal name="entity_activated">
+			<param index="0" name="index" type="int" />
+			<param index="1" name="generation" type="int" />
+			<param index="2" name="node" type="Node3D" />
+			<description>
+				Emitted after a pooled node is reparented, positioned, made visible, and marked active.
+			</description>
+		</signal>
+		<signal name="entity_deactivated">
+			<param index="0" name="index" type="int" />
+			<param index="1" name="generation" type="int" />
+			<description>
+				Emitted after an active node's position/yaw are written back, the node is parked, and the slot is frozen.
+			</description>
+		</signal>
+		<signal name="focus_lost">
+			<description>
+				Emitted once when a previously resolvable [member player_path] node disappears. All active entities have already been frozen and announced via [signal entity_deactivated].
+			</description>
+		</signal>
+		<signal name="pool_exhausted">
+			<param index="0" name="archetype" type="StringName" />
+			<description>
+				Activation could not obtain a node because growth is disabled, [member pool_max_size] is reached, or instantiation failed. At most once per archetype per tick.
+			</description>
+		</signal>
+	</signals>
+	<constants>
+	</constants>
+</class>

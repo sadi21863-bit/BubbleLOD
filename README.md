@@ -11,6 +11,8 @@
 | Path | Contents |
 | --- | --- |
 | `src/` | C++ GDExtension sources: registration, `HybridSimulationManager`, `SimState` (SoA + cold slab), `hybrid_config.h` profile seam |
+| `doc_classes/` | `HybridSimulationManager.xml` class reference, compiled into the extension for the editor help |
+| `scripts/` | `build_and_test.ps1` (build + headless suite) and `package_addon.ps1` (Asset Library zip) |
 | `rust/` | `hybrid_sim_core` static library (Rust edition 2024); used only by `simulation_profile=hybrid` |
 | `demo/` | Godot demo project: 10k-wanderer driver (`main.tscn`, `performance_tracker.gd`), debug overlay (`debug_overlay.gd`), `Wanderer.tscn`, headless suite in `demo/test/` |
 | `demo/bin/hybrid_sim.gdextension` | Extension manifest; libraries are copied to `demo/bin/<platform>/` |
@@ -69,13 +71,33 @@ demo/bin/windows/hybrid_sim.windows.template_debug.x86_64.dll
 
 **Precision warning:** the official Godot editor binary is a **single-precision debug** build, so the loader resolves keys such as `windows.x86_64.single.debug`. Use `precision=single target=template_debug` when you want to open the demo in the editor; a `precision=double` or `template_release` library will not be loaded by the stock editor.
 
+## Packaging the addon
+
+After building one or more platforms, create an Asset Library-style zip:
+
+```powershell
+.\scripts\package_addon.ps1 -Platform windows
+```
+
+The result is `dist/hybrid_sim-addon-windows.zip` with:
+
+```text
+addons/hybrid_sim/hybrid_sim.gdextension
+addons/hybrid_sim/<platform>/...
+addons/hybrid_sim/LICENSE.md
+addons/hybrid_sim/README.md
+addons/hybrid_sim/docs/...
+```
+
+Use `-Platform all` to include every built platform in one zip. The script only packages directories that exist under `demo/bin/` and warns about missing platforms.
+
 ## Running the headless tests
 
 ```shell
 godot --path demo --headless --script res://test/run_tests.gd
 ```
 
-The suite prints `[PASS]`/`[FAIL]` per check and exits non-zero on any failure, so it works as a regression gate. It drives every transition explicitly through `debug_set_focus()` + `debug_force_tick()` and does not rely on frame iteration.
+The suite prints `[PASS]`/`[FAIL]` per check and exits non-zero on any failure, so it works as a regression gate. It drives transitions explicitly through `debug_set_focus()` + `debug_force_tick()`; T15 awaits real frames to exercise the pause/time-scale gate.
 
 ## CI
 
@@ -84,5 +106,6 @@ The suite prints `[PASS]`/`[FAIL]` per check and exits non-zero on any failure, 
 ## Documentation
 
 - [`docs/api.md`](docs/api.md) — GDScript-facing reference: properties, methods, signals, handles, state dictionaries.
-- [`docs/architecture.md`](docs/architecture.md) — tier model, data layout, lifecycle, pooling, watchdog, tick loop, build profiles.
+- [`docs/architecture.md`](docs/architecture.md) — tier model, data layout, lifecycle, pooling, watchdog, tick loop, build profiles, far-visual band, persistence.
+- [`docs/publishing.md`](docs/publishing.md) — release checklist, addon packaging, CI status.
 - [`plan/hybrid_simulation_plan_v2.md`](plan/hybrid_simulation_plan_v2.md) — canonical design and milestone plan.
