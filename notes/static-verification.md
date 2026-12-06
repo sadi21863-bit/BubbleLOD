@@ -74,6 +74,20 @@ Two CI-only issues were found and fixed:
 MSVC remains the only unverified local build path; the CI Windows compiler is
 MinGW.
 
+### Packaging/web/atomic follow-up (2026-12-06)
+
+- `scripts/package_addon.ps1` filters `[libraries]` to the files actually
+  staged, drops import libraries/linker debris, and ships
+  `THIRD_PARTY_NOTICES.md`. The Store requires every listed shared library to
+  be present.
+- Web is built with `threads=no`; the manifest uses `.nothreads` keys to match
+  Godot's default single-threaded web export. CI run `47678945657` passed the
+  full matrix including the new web leg and the Windows hybrid GNU-Rust link.
+- `save_world()` writes a sibling `.tmp` and renames it over the target;
+  T12 now also checks overwriting an existing save.
+- Far-visual instances disable shadows/GI and maintain a per-archetype
+  `custom_aabb` covering the current band.
+
 One more real bug surfaced during the first test run: Godot's `PackedByteArray::resize()` returns an `Error` code (0 on success), **not** the new size. Both the serializer and the loader compared the return value to the requested length, so saves were full of zero bytes and loads failed with `ERR_OUT_OF_MEMORY`. The code now checks `resize(...) != OK`; the byte-equality test then passed.
 
 After the `SConstruct` profile-isolation change, both profiles were rebuilt and re-ran the full T1–T18 suite with 0 failures. Switching profiles now shows `godot-cpp ... is up to date` and recompiles only the three `src/*.cpp` files.

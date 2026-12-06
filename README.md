@@ -8,7 +8,7 @@
 
 **Verified locally (2026-12-05):** both profiles built with MinGW-w64 GCC 16.2.0 + SCons 4.11.1 and passed the full T1–T18 suite with **0 failures** under **Godot 4.7.2-stable** headless, including save/load round-trip, corruption rejection, pool-cap, time-scale, velocity-integration, focus-loss, and far-band tests. The hybrid profile linked the Rust 1.99.1 GNU staticlib. The demo scene boots headlessly with 10,000 moving entities and reports roughly 0.5–1.5 ms per simulation tick (warm; the first far-visual tick includes MultiMesh setup).
 
-**CI (2026-12-06):** the GitHub Actions matrix is green — all seven build legs (Linux/Windows/macOS/Android/Web `cpp`, plus Linux/Windows `hybrid`) and both Ubuntu/Windows smoke tests pass. Windows CI uses MinGW, so the MSVC path remains locally unverified.
+**CI (2026-12-06):** the GitHub Actions matrix is green — all seven build legs (Linux/Windows/macOS/Android/Web `cpp`, plus Linux/Windows `hybrid`) and both Ubuntu/Windows smoke tests pass. The web leg builds `threads=no` for Godot's default single-threaded export. Windows CI uses MinGW, so the MSVC path remains locally unverified.
 
 ## Repository layout
 
