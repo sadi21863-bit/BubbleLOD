@@ -138,7 +138,7 @@ Active nodes must not be reparented by gameplay: leaving the tree is treated as 
 
 `far_visual_radius` (default 450 m, 0 disables) adds an optional T1 tier. For each archetype, `register_archetype()` extracts the first `MeshInstance3D` from the scene (including children), remembers its mesh, first active material, and local scale, and lazily creates one `MultiMeshInstance3D` with `instance_count` equal to the current band population. The instance is `top_level` so transforms are world-space even when the manager is nested.
 
-At the end of each tick, `update_far_visuals(focus)` scans frozen slots and writes `Transform3D(yaw * archetype_scale, position)` for those with `activate_radius < dist <= far_visual_radius`. The MultiMesh is one draw call per archetype; band entities remain node-less and have no gameplay logic. Active and unsynced slots are excluded, and a zero/disabled radius hides every far instance.
+At the end of each tick, `update_far_visuals(focus)` scans frozen slots and writes `Transform3D(yaw * archetype_scale, position)` for those with `activate_radius < dist <= far_visual_radius`. The MultiMesh is one draw call per archetype; band entities remain node-less and have no gameplay logic. Active and unsynced slots are excluded, and a zero/disabled radius hides every far instance. Far instances disable shadows and GI and receive a per-tick `custom_aabb` covering the band, avoiding runtime AABB recalculation and shadow/GI passes.
 
 ## Tick loop
 
@@ -194,6 +194,8 @@ u32 free_count | u32 free_index*
 The payload is validated in full before anything is committed. Checks run on magic/version, payload size, checksum, slot count, generation range, state codes, archetype ids, `alive_count`, and the free-list set. A corrupt snapshot returns `ERR_FILE_CORRUPT` and leaves the running world untouched; an unknown magic/version returns `ERR_FILE_UNRECOGNIZED`.
 
 ACTIVE slots are serialized as FROZEN after active node transforms are read back, so nodes are never part of a save and `save -> load -> save` is byte-identical. On load, existing active nodes are parked into their old archetype pools, the loaded `SimState` is moved in, and runtime archetype ids are remapped by name. All loaded entities therefore start in the frozen/unsynced tiers and re-activate through the normal bubble logic.
+
+`save_world()` writes a sibling `<path>.tmp`, flushes and closes it, then renames it over the target. A crash or full disk leaves the previous save intact; `DirAccess::rename_absolute` provides atomic replacement on the same filesystem (not guaranteed durability across power loss).
 
 ## Threading
 

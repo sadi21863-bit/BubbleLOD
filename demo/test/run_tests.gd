@@ -225,6 +225,7 @@ func _run_tests() -> void:
 	_check(mgr.save_world(save_b) == OK, "T12: second save_world returns OK")
 	var bytes_b := FileAccess.get_file_as_bytes(save_b)
 	_check(bytes_a == bytes_b, "T12: save -> load -> save is byte-identical")
+	_check(mgr.save_world(save_a) == OK, "T12: overwrite save returns OK")
 
 	# A single flipped payload byte must be rejected by the checksum, and the
 	# live world must survive the failed load.

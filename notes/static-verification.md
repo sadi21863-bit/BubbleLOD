@@ -47,7 +47,9 @@ Implemented and tested:
 - ACTIVE slots are written back and serialized as FROZEN, so no nodes are persisted and `save -> load -> save` is byte-identical.
 - `pool_max_size` hard cap (0 = unlimited) in `acquire_node()`.
 - `simulate_when_paused` plus SceneTree-pause / `Engine.time_scale == 0` gating in `_physics_process()`.
-- T12 expanded to a full save/load/corrupt/version round trip; T14 covers the pool cap; T15 covers time-scale gating across real frames; T16 covers the velocity API and frozen integration; T17 covers `focus_lost` and freeze-all; T18 covers the far-visual band count and disable switch. Suite is now T1–T18, 0 failures.
+- T12 expanded to a full save/load/corrupt/version round trip, including overwriting an existing save; T14 covers the pool cap; T15 covers time-scale gating across real frames; T16 covers the velocity API and frozen integration; T17 covers `focus_lost` and freeze-all; T18 covers the far-visual band count and disable switch. Suite is now T1–T18, 0 failures.
+- `save_world()` now writes a sibling `.tmp`, flushes/closes, and renames over the target; T12 also checks overwrite.
+- The far band disables shadows/GI and maintains a `custom_aabb` per archetype.
 - Demo debug overlay: activation/deactivation torus rings around the player plus a HUD with active/frozen/churn/sim_ms. It is demo-only GDScript and does not affect the extension.
 - Optional M5 far band: `far_visual_radius` (default 450 m) streams frozen entities between the activate and far radii into one `MultiMeshInstance3D` per archetype. The first `MeshInstance3D` in the archetype scene supplies the mesh/material/scale; band entities remain node-less and are excluded from active/unsynced counts.
 

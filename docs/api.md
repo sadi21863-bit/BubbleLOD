@@ -88,7 +88,7 @@ Runs one full simulation tick immediately with the given `delta`, bypassing the 
 
 ### `save_world(path: String) -> Error`
 
-Writes a versioned binary snapshot of the whole world: archetypes, slot metadata, position/velocity planes, and the free list. Active-node transforms are written back first, but nodes themselves are not serialized: ACTIVE slots become FROZEN in the file, so a successful `load_world()` always resumes with zero active nodes. Returns `OK`, `ERR_INVALID_PARAMETER` for an empty path, or a `FileAccess` error (`ERR_FILE_CANT_OPEN`, `ERR_FILE_CANT_WRITE`) on failure.
+Writes a versioned binary snapshot of the whole world: archetypes, slot metadata, position/velocity planes, and the free list. The snapshot is written to a sibling `.tmp` file, flushed, closed, and renamed over the target, so a crash or full disk leaves the previous save intact. Active-node transforms are written back first, but nodes themselves are not serialized: ACTIVE slots become FROZEN in the file, so a successful `load_world()` always resumes with zero active nodes. Returns `OK`, `ERR_INVALID_PARAMETER` for an empty path, or a `FileAccess`/rename error (`ERR_FILE_CANT_OPEN`, `ERR_FILE_CANT_WRITE`) on failure.
 
 ### `load_world(path: String) -> Error`
 

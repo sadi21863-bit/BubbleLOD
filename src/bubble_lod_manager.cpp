@@ -9,12 +9,16 @@
 #include <godot_cpp/classes/global_constants.hpp>
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/file_access.hpp>
+#include <godot_cpp/classes/dir_access.hpp>
+#include <godot_cpp/classes/geometry_instance3d.hpp>
+#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/error_macros.hpp>
 #include <godot_cpp/core/memory.hpp>
 #include <godot_cpp/core/object.hpp>
 #include <godot_cpp/core/print_string.hpp>
+#include <godot_cpp/variant/aabb.hpp>
 #include <godot_cpp/variant/basis.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
@@ -342,6 +346,10 @@ void BubbleLODManager::ensure_far_instance(ArchetypeRuntime &r_archetype) {
 	r_archetype.far_instance->set_name(String("FarVisual_") + String(r_archetype.name));
 	r_archetype.far_instance->set_as_top_level(true);
 	r_archetype.far_instance->set_multimesh(r_archetype.far_multimesh);
+	// The band is a moving background population: shadows and GI would double
+	// the draw cost for no visual benefit at 150-450 m.
+	r_archetype.far_instance->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
+	r_archetype.far_instance->set_gi_mode(GeometryInstance3D::GI_MODE_DISABLED);
 	if (r_archetype.far_material.is_valid()) {
 		r_archetype.far_instance->set_material_override(r_archetype.far_material);
 	}
@@ -407,12 +415,17 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 		}
 		archetype.far_multimesh->set_visible_instance_count(count);
 
+		AABB bounds(sim_.get_position(archetype.far_indices[0]), Vector3());
 		for (int32_t j = 0; j < count; ++j) {
 			const uint32_t index = archetype.far_indices[static_cast<size_t>(j)];
 			const SimState::ColdMeta &meta = sim_.meta(index);
+			const Vector3 position = sim_.get_position(index);
 			const Basis basis(Vector3::UP, meta.rot_y, archetype.far_scale);
-			archetype.far_multimesh->set_instance_transform(j, Transform3D(basis, sim_.get_position(index)));
+			archetype.far_multimesh->set_instance_transform(j, Transform3D(basis, position));
+			bounds.expand_to(position);
 		}
+		bounds.grow_by(2.0f);
+		archetype.far_multimesh->set_custom_aabb(bounds);
 		archetype.far_instance->set_visible(true);
 	}
 }
@@ -946,15 +959,32 @@ Error BubbleLODManager::save_world(const String &p_path) {
 		return ERR_OUT_OF_MEMORY;
 	}
 
-	Ref<FileAccess> file = FileAccess::open(p_path, FileAccess::WRITE);
+	// Write to a sibling temp file and rename it into place. A crash or a full
+	// disk leaves the previous save intact; the target is only replaced after
+	// the new snapshot has been flushed and closed.
+	const String temp_path = p_path + String(".tmp");
+	Ref<FileAccess> file = FileAccess::open(temp_path, FileAccess::WRITE);
 	if (file.is_null()) {
 		const Error open_error = FileAccess::get_open_error();
 		return open_error == OK ? ERR_FILE_CANT_OPEN : open_error;
 	}
 	file->store_buffer(reinterpret_cast<const uint8_t *>(blob.ptr()), static_cast<uint64_t>(blob.size()));
+	file->flush();
 	const Error write_error = file->get_error();
 	file->close();
-	return write_error == OK ? OK : ERR_FILE_CANT_WRITE;
+	if (write_error != OK) {
+		DirAccess::remove_absolute(ProjectSettings::get_singleton()->globalize_path(temp_path));
+		return ERR_FILE_CANT_WRITE;
+	}
+
+	const Error rename_error = DirAccess::rename_absolute(
+			ProjectSettings::get_singleton()->globalize_path(temp_path),
+			ProjectSettings::get_singleton()->globalize_path(p_path));
+	if (rename_error != OK) {
+		DirAccess::remove_absolute(ProjectSettings::get_singleton()->globalize_path(temp_path));
+		return ERR_FILE_CANT_WRITE;
+	}
+	return OK;
 }
 
 Error BubbleLODManager::load_world(const String &p_path) {
