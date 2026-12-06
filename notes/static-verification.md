@@ -9,7 +9,7 @@ Scope: static audit of `src/` against godot-cpp 4.3 bindings (target runtime God
 - Include mismatches: **0** (22 distinct `godot_cpp/...` paths)
 - API mismatches: **0**
 - Local build: **succeeds** with MinGW-w64 GCC 16.2.0 + SCons 4.11.1, for both `simulation_profile=cpp` and `simulation_profile=hybrid`.
-- Headless suite: **T1–T17 pass, 0 failures** on Godot 4.7.2-stable with both the C++ and Rust tick cores.
+- Headless suite: **T1–T18 pass, 0 failures** on Godot 4.7.2-stable with both the C++ and Rust tick cores.
 - Rust unit tests: **3 pass** (`cargo test --release`).
 - Not verified: MSVC compile/link, CI runners, ABI on macOS/Linux, Rust cross-compilation for Android/web/macOS-universal.
 
@@ -47,12 +47,13 @@ Implemented and tested:
 - ACTIVE slots are written back and serialized as FROZEN, so no nodes are persisted and `save -> load -> save` is byte-identical.
 - `pool_max_size` hard cap (0 = unlimited) in `acquire_node()`.
 - `simulate_when_paused` plus SceneTree-pause / `Engine.time_scale == 0` gating in `_physics_process()`.
-- T12 expanded to a full save/load/corrupt/version round trip; T14 covers the pool cap; T15 covers time-scale gating across real frames; T16 covers the velocity API and frozen integration; T17 covers `focus_lost` and freeze-all. Suite is now T1–T17, 0 failures.
+- T12 expanded to a full save/load/corrupt/version round trip; T14 covers the pool cap; T15 covers time-scale gating across real frames; T16 covers the velocity API and frozen integration; T17 covers `focus_lost` and freeze-all; T18 covers the far-visual band count and disable switch. Suite is now T1–T18, 0 failures.
 - Demo debug overlay: activation/deactivation torus rings around the player plus a HUD with active/frozen/churn/sim_ms. It is demo-only GDScript and does not affect the extension.
+- Optional M5 far band: `far_visual_radius` (default 450 m) streams frozen entities between the activate and far radii into one `MultiMeshInstance3D` per archetype. The first `MeshInstance3D` in the archetype scene supplies the mesh/material/scale; band entities remain node-less and are excluded from active/unsynced counts.
 
 One more real bug surfaced during the first test run: Godot's `PackedByteArray::resize()` returns an `Error` code (0 on success), **not** the new size. Both the serializer and the loader compared the return value to the requested length, so saves were full of zero bytes and loads failed with `ERR_OUT_OF_MEMORY`. The code now checks `resize(...) != OK`; the byte-equality test then passed.
 
-After the `SConstruct` profile-isolation change, both profiles were rebuilt and re-ran the full T1–T17 suite with 0 failures. Switching profiles now shows `godot-cpp ... is up to date` and recompiles only the three `src/*.cpp` files.
+After the `SConstruct` profile-isolation change, both profiles were rebuilt and re-ran the full T1–T18 suite with 0 failures. Switching profiles now shows `godot-cpp ... is up to date` and recompiles only the three `src/*.cpp` files.
 
 `SConstruct` now clones the godot-cpp environment before applying `HYBRID_SIM_ACTIVE_PROFILE` and the Rust link flags. Previously the define was appended to the shared environment, so alternating `simulation_profile` values invalidated every godot-cpp object signature and triggered a full ~935-file rebuild. The clone confines profile changes to `src/*.cpp` and the final link.
 

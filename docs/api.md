@@ -21,6 +21,7 @@ All work happens on the main thread, normally inside `_physics_process` (or expl
 | `pool_allow_grow` | `bool` | `true` | When `false`, an empty archetype pool makes activation fail and emits `pool_exhausted` instead of instantiating a new node. |
 | `pool_max_size` | `int` | `0` | Hard cap on live pooled nodes across all archetypes. `0` disables the cap. The cap is checked only when a pool is empty and `pool_allow_grow` is `true`; prewarmed pools may already exceed it. |
 | `simulate_when_paused` | `bool` | `false` | When `false`, `_physics_process()` skips simulation while the SceneTree is paused or `Engine.time_scale == 0`. `debug_force_tick()` always runs. |
+| `far_visual_radius` | `float` | `450.0` | Optional T1 band: frozen entities with `activate_radius < dist <= far_visual_radius` are streamed into one `MultiMeshInstance3D` per archetype. `0` (or a value at/below `activate_radius`) disables it. |
 
 Hysteresis is the pair `activate_radius` / `deactivate_radius`: an entity already active stays active anywhere inside `deactivate_radius`, so strafing the 150–180 m ring produces no churn.
 
@@ -68,6 +69,7 @@ Returns an `Array` of integer handles for every live slot (frozen, active, or un
 | `active` | `int` | Slots in `"active"` state. |
 | `frozen` | `int` | Slots in `"frozen"` state. |
 | `unsynced` | `int` | Slots in `"unsynced"` state. |
+| `far_visual` | `int` | Frozen entities currently streamed into the per-archetype far-visual MultiMeshes. |
 | `total` | `int` | Live slots (`active + frozen + unsynced`). |
 | `activations_last_tick` | `int` | Activations performed by the most recent tick. |
 | `deactivations_last_tick` | `int` | Deactivations performed by the most recent tick. |
@@ -162,3 +164,4 @@ func _on_pool_exhausted(archetype: StringName) -> void:
 - **Save/load never restores nodes.** A loaded entity is frozen or unsynced; it takes a pooled node on the next tick if it is inside the bubble.
 - **Pause policy.** `simulate_when_paused = false` (default) skips `_physics_process()` while paused or at `time_scale == 0`; `debug_force_tick()` ignores both.
 - **Focus loss.** If `player_path` resolved on an earlier tick and the node is later freed/removed, the next tick parks every active node, freezes those entities, emits `entity_deactivated` per entity, then emits `focus_lost`. A path that was never valid only skips transitions.
+- **Far-visual band.** For each archetype, the manager extracts the first `MeshInstance3D` from the archetype scene and creates one `MultiMeshInstance3D`. Frozen entities between `activate_radius` and `far_visual_radius` are written into it each tick. The band is visual only: those entities still have no nodes or gameplay logic.

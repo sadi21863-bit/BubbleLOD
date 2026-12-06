@@ -2,10 +2,10 @@ extends SceneTree
 ## Headless test suite for the hybrid_sim extension (HybridSimulationManager).
 ## Run with:
 ##   godot --path demo --headless --script res://test/run_tests.gd
-## Exits 0 on success, 1 on any failure. Covers T1–T17: spawn/activation,
+## Exits 0 on success, 1 on any failure. Covers T1–T18: spawn/activation,
 ## hysteresis, budget, pooling and the hard cap, watchdog, despawn/reuse,
 ## save/load/corruption/versioning, time-scale gating, velocity integration,
-## and focus-loss freeze-all.
+## focus-loss freeze-all, and the far-visual band.
 ## The suite waits one process frame so the SceneTree root is inside the tree,
 ## then drives every transition explicitly via debug_set_focus() +
 ## debug_force_tick() (T15 awaits real frames to exercise the time policy).
@@ -340,6 +340,26 @@ func _run_tests() -> void:
 	_check(_focus_lost, "T17: focus_lost emitted when the player vanishes")
 	_check(fm.get_state(hf).get("state", "") == "frozen", "T17: focus loss freezes active entities")
 	fm.free()
+
+	# T18: far-visual band. 100 m activates (<= activate_radius), 300 m is in
+	# the far band, 1000 m is hidden. Disabling the radius clears the band.
+	var far_mgr := HybridSimulationManager.new()
+	root.add_child(far_mgr)
+	far_mgr.activate_radius = 150.0
+	far_mgr.deactivate_radius = 180.0
+	far_mgr.far_visual_radius = 450.0
+	far_mgr.spawn_budget_per_frame = 4
+	far_mgr.register_archetype("far", load("res://Wanderer.tscn") as PackedScene, 1)
+	far_mgr.spawn("far", Vector3(100, 0, 0), 0.0)
+	far_mgr.spawn("far", Vector3(300, 0, 0), 0.0)
+	far_mgr.spawn("far", Vector3(1000, 0, 0), 0.0)
+	far_mgr.debug_set_focus(Vector3.ZERO)
+	far_mgr.debug_force_tick(1.0 / 30.0)
+	_check(int(far_mgr.debug_stats().get("far_visual", -1)) == 1, "T18: only the middle band is far-visible")
+	far_mgr.far_visual_radius = 0.0
+	far_mgr.debug_force_tick(1.0 / 30.0)
+	_check(int(far_mgr.debug_stats().get("far_visual", -1)) == 0, "T18: far_visual_radius 0 disables the band")
+	far_mgr.free()
 
 	# Cleanup: freeing the manager also frees its pooled child nodes; this
 	# proves no dangling node issues on teardown.

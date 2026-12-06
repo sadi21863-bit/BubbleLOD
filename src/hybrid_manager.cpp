@@ -85,6 +85,13 @@ void HybridSimulationManager::set_pool_max_size(int p_max) {
 	pool_max_size_ = (p_max < 0) ? 0 : p_max;
 }
 
+void HybridSimulationManager::set_far_visual_radius(double p_radius) {
+	far_visual_radius_ = (p_radius < 0.0) ? 0.0 : p_radius;
+	if (far_visual_radius_ <= activate_radius_) {
+		hide_far_visuals();
+	}
+}
+
 void HybridSimulationManager::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_activate_radius", "radius"), &HybridSimulationManager::set_activate_radius);
 	ClassDB::bind_method(D_METHOD("get_activate_radius"), &HybridSimulationManager::get_activate_radius);
@@ -102,6 +109,8 @@ void HybridSimulationManager::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_pool_max_size"), &HybridSimulationManager::get_pool_max_size);
 	ClassDB::bind_method(D_METHOD("set_simulate_when_paused", "enabled"), &HybridSimulationManager::set_simulate_when_paused);
 	ClassDB::bind_method(D_METHOD("get_simulate_when_paused"), &HybridSimulationManager::get_simulate_when_paused);
+	ClassDB::bind_method(D_METHOD("set_far_visual_radius", "radius"), &HybridSimulationManager::set_far_visual_radius);
+	ClassDB::bind_method(D_METHOD("get_far_visual_radius"), &HybridSimulationManager::get_far_visual_radius);
 
 	ClassDB::bind_method(D_METHOD("register_archetype", "name", "scene", "pool_size"), &HybridSimulationManager::register_archetype);
 	ClassDB::bind_method(D_METHOD("spawn", "archetype", "position", "rotation_y"), &HybridSimulationManager::spawn);
@@ -123,6 +132,7 @@ void HybridSimulationManager::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "pool_allow_grow"), "set_pool_allow_grow", "get_pool_allow_grow");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "pool_max_size", PROPERTY_HINT_RANGE, "0,1000000,1,or_greater"), "set_pool_max_size", "get_pool_max_size");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "simulate_when_paused"), "set_simulate_when_paused", "get_simulate_when_paused");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "far_visual_radius", PROPERTY_HINT_RANGE, "0,5000,1,or_greater"), "set_far_visual_radius", "get_far_visual_radius");
 
 	ADD_SIGNAL(MethodInfo("entity_activated",
 			PropertyInfo(Variant::INT, "index"),
@@ -202,6 +212,17 @@ void HybridSimulationManager::register_archetype(const StringName &p_name, const
 	archetype.name = p_name;
 	archetype.scene = p_scene;
 
+	// Re-registering an archetype may swap its scene; rebuild the far visual
+	// from the new scene on the next tick.
+	if (archetype.far_instance != nullptr) {
+		archetype.far_instance->queue_free();
+		archetype.far_instance = nullptr;
+	}
+	archetype.far_multimesh = Ref<MultiMesh>();
+	archetype.far_mesh = Ref<Mesh>();
+	archetype.far_material = Ref<Material>();
+	archetype.far_indices.clear();
+
 	ensure_pool_root();
 
 	const int count = (p_pool_size < 0) ? 0 : p_pool_size;
@@ -210,8 +231,21 @@ void HybridSimulationManager::register_archetype(const StringName &p_name, const
 		if (node == nullptr) {
 			break;
 		}
+		if (i == 0) {
+			extract_far_visual(archetype, node);
+		}
 		park_node(node);
 		archetype.pool.push_back(ObjectID(node->get_instance_id()));
+	}
+
+	// With pool_size 0 there is no pooled node to inspect; instantiate one
+	// probe so far visuals still work for lazily grown pools.
+	if (archetype.far_mesh.is_null()) {
+		Node3D *probe = instantiate_archetype(archetype);
+		if (probe != nullptr) {
+			extract_far_visual(archetype, probe);
+			memdelete(probe);
+		}
 	}
 }
 
@@ -262,6 +296,125 @@ int HybridSimulationManager::live_node_count() const {
 		total += static_cast<int>(entry.second.pool.size());
 	}
 	return total;
+}
+
+MeshInstance3D *HybridSimulationManager::find_mesh_instance(Node *p_node) const {
+	if (p_node == nullptr) {
+		return nullptr;
+	}
+	if (MeshInstance3D *mesh_instance = Object::cast_to<MeshInstance3D>(p_node)) {
+		return mesh_instance;
+	}
+	for (int32_t i = 0; i < p_node->get_child_count(); ++i) {
+		MeshInstance3D *found = find_mesh_instance(p_node->get_child(i));
+		if (found != nullptr) {
+			return found;
+		}
+	}
+	return nullptr;
+}
+
+void HybridSimulationManager::extract_far_visual(ArchetypeRuntime &r_archetype, Node *p_node) {
+	MeshInstance3D *mesh_instance = find_mesh_instance(p_node);
+	if (mesh_instance == nullptr) {
+		return;
+	}
+	const Ref<Mesh> mesh = mesh_instance->get_mesh();
+	if (mesh.is_null()) {
+		return;
+	}
+	r_archetype.far_mesh = mesh;
+	r_archetype.far_material = mesh_instance->get_active_material(0);
+	r_archetype.far_scale = mesh_instance->get_scale();
+}
+
+void HybridSimulationManager::ensure_far_instance(ArchetypeRuntime &r_archetype) {
+	if (r_archetype.far_instance != nullptr || r_archetype.far_mesh.is_null()) {
+		return;
+	}
+
+	r_archetype.far_multimesh.instantiate();
+	r_archetype.far_multimesh->set_transform_format(MultiMesh::TRANSFORM_3D);
+	r_archetype.far_multimesh->set_mesh(r_archetype.far_mesh);
+	r_archetype.far_multimesh->set_instance_count(0);
+
+	r_archetype.far_instance = memnew(MultiMeshInstance3D);
+	r_archetype.far_instance->set_name(String("FarVisual_") + String(r_archetype.name));
+	r_archetype.far_instance->set_as_top_level(true);
+	r_archetype.far_instance->set_multimesh(r_archetype.far_multimesh);
+	if (r_archetype.far_material.is_valid()) {
+		r_archetype.far_instance->set_material_override(r_archetype.far_material);
+	}
+	r_archetype.far_instance->set_visible(false);
+	add_child(r_archetype.far_instance);
+}
+
+void HybridSimulationManager::hide_far_visuals() {
+	for (auto &entry : archetypes_) {
+		ArchetypeRuntime &archetype = entry.second;
+		archetype.far_indices.clear();
+		if (archetype.far_instance != nullptr) {
+			archetype.far_instance->set_visible(false);
+		}
+	}
+}
+
+void HybridSimulationManager::update_far_visuals(const Vector3 &p_focus) {
+	if (far_visual_radius_ <= 0.0 || far_visual_radius_ <= activate_radius_) {
+		hide_far_visuals();
+		return;
+	}
+
+	for (auto &entry : archetypes_) {
+		entry.second.far_indices.clear();
+	}
+
+	const double activate_sq = activate_radius_ * activate_radius_;
+	const double far_sq = far_visual_radius_ * far_visual_radius_;
+	const uint32_t capacity = sim_.capacity();
+	for (uint32_t i = 0; i < capacity; ++i) {
+		if (sim_.state(i) != SimState::STATE_FROZEN) {
+			continue;
+		}
+		auto it = archetypes_.find(sim_.meta(i).archetype_id);
+		if (it == archetypes_.end() || it->second.far_mesh.is_null()) {
+			continue;
+		}
+		const double dist_sq = distance_squared(sim_.get_position(i), p_focus);
+		if (dist_sq <= activate_sq || dist_sq > far_sq) {
+			continue;
+		}
+		it->second.far_indices.push_back(i);
+	}
+
+	for (auto &entry : archetypes_) {
+		ArchetypeRuntime &archetype = entry.second;
+		if (archetype.far_indices.empty()) {
+			if (archetype.far_instance != nullptr) {
+				archetype.far_instance->set_visible(false);
+			}
+			continue;
+		}
+
+		ensure_far_instance(archetype);
+		if (archetype.far_instance == nullptr || archetype.far_multimesh.is_null()) {
+			continue;
+		}
+
+		const int32_t count = static_cast<int32_t>(archetype.far_indices.size());
+		if (archetype.far_multimesh->get_instance_count() < count) {
+			archetype.far_multimesh->set_instance_count(count);
+		}
+		archetype.far_multimesh->set_visible_instance_count(count);
+
+		for (int32_t j = 0; j < count; ++j) {
+			const uint32_t index = archetype.far_indices[static_cast<size_t>(j)];
+			const SimState::ColdMeta &meta = sim_.meta(index);
+			const Basis basis(Vector3::UP, meta.rot_y, archetype.far_scale);
+			archetype.far_multimesh->set_instance_transform(j, Transform3D(basis, sim_.get_position(index)));
+		}
+		archetype.far_instance->set_visible(true);
+	}
 }
 
 void HybridSimulationManager::park_node(Node3D *p_node) {
@@ -463,6 +616,7 @@ void HybridSimulationManager::run_tick(float p_delta) {
 
 	if (focus_lost_now) {
 		freeze_all_active();
+		hide_far_visuals();
 		emit_signal("focus_lost");
 		const std::chrono::steady_clock::time_point tick_end = std::chrono::steady_clock::now();
 		sim_ms_last_tick_ = std::chrono::duration<float, std::milli>(tick_end - tick_start).count();
@@ -474,6 +628,7 @@ void HybridSimulationManager::run_tick(float p_delta) {
 	// kinematics still advance.
 	Vector3 focus;
 	if (!resolve_focus(focus)) {
+		hide_far_visuals();
 		const std::chrono::steady_clock::time_point tick_end = std::chrono::steady_clock::now();
 		sim_ms_last_tick_ = std::chrono::duration<float, std::milli>(tick_end - tick_start).count();
 		ticking_ = false;
@@ -591,6 +746,8 @@ void HybridSimulationManager::run_tick(float p_delta) {
 		activate_index(candidate.index, node);
 		++activated;
 	}
+
+	update_far_visuals(focus);
 
 	const std::chrono::steady_clock::time_point tick_end = std::chrono::steady_clock::now();
 	sim_ms_last_tick_ = std::chrono::duration<float, std::milli>(tick_end - tick_start).count();
@@ -748,6 +905,11 @@ Dictionary HybridSimulationManager::debug_stats() const {
 	result["active"] = static_cast<int64_t>(active);
 	result["frozen"] = static_cast<int64_t>(frozen);
 	result["unsynced"] = static_cast<int64_t>(unsynced);
+	int64_t far_visual = 0;
+	for (const auto &entry : archetypes_) {
+		far_visual += static_cast<int64_t>(entry.second.far_indices.size());
+	}
+	result["far_visual"] = far_visual;
 	result["total"] = static_cast<int64_t>(sim_.alive_count());
 	result["activations_last_tick"] = static_cast<int64_t>(activations_last_tick_);
 	result["deactivations_last_tick"] = static_cast<int64_t>(deactivations_last_tick_);
@@ -917,6 +1079,7 @@ void HybridSimulationManager::freeze_all_active() {
 }
 
 void HybridSimulationManager::clear_world() {
+	hide_far_visuals();
 	for (const auto &entry : active_by_index_) {
 		const uint32_t index = entry.first;
 		Object *object = ObjectDB::get_instance(static_cast<uint64_t>(sim_.meta(index).node_oid));

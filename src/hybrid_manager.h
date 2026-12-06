@@ -6,6 +6,11 @@
 #include <vector>
 
 #include <godot_cpp/classes/global_constants.hpp>
+#include <godot_cpp/classes/material.hpp>
+#include <godot_cpp/classes/mesh.hpp>
+#include <godot_cpp/classes/mesh_instance3d.hpp>
+#include <godot_cpp/classes/multi_mesh.hpp>
+#include <godot_cpp/classes/multi_mesh_instance3d.hpp>
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/classes/packed_scene.hpp>
@@ -70,6 +75,12 @@ public:
 	void set_simulate_when_paused(bool p_enabled) { simulate_when_paused_ = p_enabled; }
 	bool get_simulate_when_paused() const { return simulate_when_paused_; }
 
+	// Optional T1 far-visual band: FROZEN entities with
+	// activate_radius < dist <= far_visual_radius are streamed into one
+	// MultiMeshInstance3D per archetype. 0 (or <= activate_radius) disables it.
+	void set_far_visual_radius(double p_radius);
+	double get_far_visual_radius() const { return far_visual_radius_; }
+
 	// Public API (names/semantics are relied on by demo/test/run_tests.gd).
 	void register_archetype(const StringName &p_name, const Ref<PackedScene> &p_scene, int p_pool_size);
 	int64_t spawn(const StringName &p_archetype, const Vector3 &p_position, double p_rotation_y);
@@ -98,6 +109,15 @@ private:
 		StringName name;
 		Ref<PackedScene> scene;
 		std::vector<ObjectID> pool;
+
+		// Optional T1 far visual. The mesh/material are extracted from the
+		// first instantiated archetype node; one MultiMesh per archetype.
+		Ref<Mesh> far_mesh;
+		Ref<Material> far_material;
+		Ref<MultiMesh> far_multimesh;
+		MultiMeshInstance3D *far_instance = nullptr;
+		Vector3 far_scale = Vector3(1.0, 1.0, 1.0);
+		std::vector<uint32_t> far_indices;
 	};
 
 	struct ActivationCandidate {
@@ -122,6 +142,11 @@ private:
 	void clear_world();
 	void sync_active_for_save();
 	int live_node_count() const;
+	void extract_far_visual(ArchetypeRuntime &r_archetype, Node *p_node);
+	MeshInstance3D *find_mesh_instance(Node *p_node) const;
+	void ensure_far_instance(ArchetypeRuntime &r_archetype);
+	void update_far_visuals(const Vector3 &p_focus);
+	void hide_far_visuals();
 
 	// Watchdog callback. Bound to both slot index and generation so a stale
 	// connection cannot corrupt a recycled slot.
@@ -136,6 +161,7 @@ private:
 	bool pool_allow_grow_ = true;
 	int pool_max_size_ = 0;
 	bool simulate_when_paused_ = false;
+	double far_visual_radius_ = 450.0;
 
 	// Simulation data.
 	SimState sim_;

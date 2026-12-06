@@ -134,6 +134,12 @@ Two guards keep teardown safe:
 
 Active nodes must not be reparented by gameplay: leaving the tree is treated as external deletion, so the entity becomes `UNSYNCED` while the old node stays alive under its new parent. The manager will activate a fresh pooled node for that slot on a later tick.
 
+## Far-visual band
+
+`far_visual_radius` (default 450 m, 0 disables) adds an optional T1 tier. For each archetype, `register_archetype()` extracts the first `MeshInstance3D` from the scene (including children), remembers its mesh, first active material, and local scale, and lazily creates one `MultiMeshInstance3D` with `instance_count` equal to the current band population. The instance is `top_level` so transforms are world-space even when the manager is nested.
+
+At the end of each tick, `update_far_visuals(focus)` scans frozen slots and writes `Transform3D(yaw * archetype_scale, position)` for those with `activate_radius < dist <= far_visual_radius`. The MultiMesh is one draw call per archetype; band entities remain node-less and have no gameplay logic. Active and unsynced slots are excluded, and a zero/disabled radius hides every far instance.
+
 ## Tick loop
 
 `_physics_process(delta)`:
@@ -195,7 +201,6 @@ Everything runs on the main thread: `_physics_process`, `run_tick`, instantiatio
 
 ## Known limitations
 
-- **No MultiMesh band.** Only the active and frozen tiers exist; there is no distant-visual tier.
 - **No GECS or OWDB adapters.** The manager is the sole owner of entity state.
 - **No prewarm / fast-travel pass.** Activation is limited to the normal per-tick budget.
 - **`pool_max_size` counts parked nodes on demand.** Stale `ObjectID`s for externally freed parked nodes are discarded on acquisition; the cap itself is checked only when a pool is empty and growth is allowed.
