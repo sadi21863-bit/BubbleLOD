@@ -71,9 +71,18 @@ jobs:
 
       # The hybrid simulation profile builds the Rust core first (SConstruct runs
       # `cargo build --release --manifest-path=rust/Cargo.toml`), so a stable
-      # toolchain is needed for those matrix columns.
+      # toolchain is needed for those matrix columns. Windows CI links with the
+      # MinGW compiler that setup-godot-cpp installs, so the Rust staticlib must
+      # use the GNU target as well; the default MSVC lib cannot satisfy
+      # __imp_WaitOnAddress/__chkstk under MinGW's ld.
+      - name: Install Rust toolchain (Windows GNU)
+        if: ${{ matrix.simulation_profile == 'hybrid' && matrix.target.platform == 'windows' }}
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable-x86_64-pc-windows-gnu
+
       - name: Install Rust toolchain
-        if: ${{ matrix.simulation_profile == 'hybrid' }}
+        if: ${{ matrix.simulation_profile == 'hybrid' && matrix.target.platform != 'windows' }}
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache Rust builds
@@ -182,11 +191,22 @@ jobs:
         run: |
           find demo/bin -type f
 
+      - name: Diagnose Linux extension
+        if: ${{ runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          ls -l demo/bin demo/bin/linux
+          file demo/bin/linux/*.so
+          ldd demo/bin/linux/*.so || true
+          echo "--- manifest ---"
+          cat demo/bin/bubble_lod.gdextension
+
       - name: Run headless test suite (Linux)
         if: ${{ runner.os == 'Linux' }}
         shell: bash
         run: |
-          ./godot/Godot_v4.7.2-stable_linux.x86_64 --path demo --headless --script res://test/run_tests.gd
+          set -o pipefail
+          ./godot/Godot_v4.7.2-stable_linux.x86_64 --path demo --headless --verbose --script res://test/run_tests.gd 2>&1 | tee linux-test.log
 
       - name: Run headless test suite (Windows)
         if: ${{ runner.os == 'Windows' }}

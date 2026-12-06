@@ -1,0 +1,39 @@
+name: Debug Linux extension load
+
+on:
+  workflow_dispatch:
+
+jobs:
+  debug:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download the Linux cpp artifact from the previous run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 47619440945 --repo "$GITHUB_REPOSITORY" -n bubble_lod-linux-template_debug-cpp -D demo/bin/linux
+
+      - name: Download Godot editor
+        run: |
+          curl --fail --location --retry 3 --output godot.zip "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip"
+          unzip -o godot.zip -d godot
+          chmod +x godot/Godot_v4.7.2-stable_linux.x86_64
+
+      - name: Inspect the extension
+        run: |
+          find demo/bin -type f
+          file demo/bin/linux/*.so
+          ldd demo/bin/linux/*.so || true
+          echo '--- manifest ---'
+          cat demo/bin/bubble_lod.gdextension
+
+      - name: Run editor scan
+        run: |
+          timeout 120 ./godot/Godot_v4.7.2-stable_linux.x86_64 --path demo --headless --verbose --editor --quit 2>&1 | tee editor.log || true
+
+      - name: Run test suite verbosely
+        run: |
+          timeout 120 ./godot/Godot_v4.7.2-stable_linux.x86_64 --path demo --headless --verbose --script res://test/run_tests.gd 2>&1 | tee test.log || true
