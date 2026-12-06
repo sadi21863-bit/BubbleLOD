@@ -93,6 +93,14 @@ Use `-Platform all` to include every built platform in one zip. The script only 
 
 ## Running the headless tests
 
+On Linux, import the project once first so the `.gdextension` manifest is discovered and `.godot/extension_list.cfg` is written:
+
+```shell
+godot --path demo --headless --editor --quit
+```
+
+Then run the suite:
+
 ```shell
 godot --path demo --headless --script res://test/run_tests.gd
 ```
@@ -101,7 +109,7 @@ The suite prints `[PASS]`/`[FAIL]` per check and exits non-zero on any failure, 
 
 ## CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds a matrix of platforms (Linux, Windows, macOS, Android, Web) × `simulation_profile` (`cpp`, `hybrid`). `hybrid` is only exercised for native Linux and Windows, because the current SConstruct builds the Rust staticlib for the host triple; Android, web and macOS-universal cross-builds are a later M4 task. The `hybrid` rows are marked `continue-on-error`. The `cpp` artifacts are then loaded by a smoke-test job on **Ubuntu and Windows** running **Godot 4.7.2-stable** with the command above. [`make_build.yml`](.github/workflows/make_build.yml) is the manual, all-platform packaging workflow.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds a matrix of platforms (Linux, Windows, macOS, Android, Web) × `simulation_profile` (`cpp`, `hybrid`). `hybrid` is only exercised for native Linux and Windows, because the current SConstruct builds the Rust staticlib for the host triple; Android, web and macOS-universal cross-builds are a later cross-compilation task. The `hybrid` rows are marked `continue-on-error`. The `cpp` artifacts are then loaded by a smoke-test job on **Ubuntu and Windows** running **Godot 4.7.2-stable** with the command above. [`make_build.yml`](.github/workflows/make_build.yml) is the manual, all-platform packaging workflow.
 
 ## Documentation
 
