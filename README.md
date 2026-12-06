@@ -67,6 +67,12 @@ cargo test --release --manifest-path rust/Cargo.toml
 
 Profile flags are applied to a clone of the godot-cpp environment, so switching `simulation_profile` recompiles only `src/*.cpp` and relinks; godot-cpp is not rebuilt.
 
+For Web, build with `threads=no` to match Godot's default single-threaded export and the manifest's `.nothreads` keys:
+
+```shell
+python -m SCons target=template_release platform=web arch=wasm32 precision=double threads=no
+```
+
 The resulting library is written to `demo/bin/<platform>/`, which is where `demo/bin/bubble_lod.gdextension` looks for it. Example on Windows x86_64:
 
 ```text
@@ -89,11 +95,12 @@ The result is `dist/bubble_lod-addon-windows.zip` with:
 addons/bubble_lod/bubble_lod.gdextension
 addons/bubble_lod/<platform>/...
 addons/bubble_lod/LICENSE.md
+addons/bubble_lod/THIRD_PARTY_NOTICES.md
 addons/bubble_lod/README.md
 addons/bubble_lod/docs/...
 ```
 
-Use `-Platform all` to include every built platform in one zip. The script only packages directories that exist under `demo/bin/` and warns about missing platforms.
+The script copies only platform directories that exist and rewrites the manifest to list only libraries actually present in the zip, as the Asset Store requires. Build every variant you advertise before packaging; `-Platform all` includes every built platform in one zip.
 
 ## Running the headless tests
 

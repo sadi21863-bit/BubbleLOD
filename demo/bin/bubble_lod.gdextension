@@ -79,8 +79,9 @@ android.arm32.double.debug = "./android/libbubble_lod.android.template_debug.dou
 android.arm32.single.release = "./android/libbubble_lod.android.template_release.arm32.so"
 android.arm32.double.release = "./android/libbubble_lod.android.template_release.double.arm32.so"
 
-; Web: built with the default threads=yes, so the file name has no ".nothreads".
-web.wasm32.single.debug = "./web/libbubble_lod.web.template_debug.wasm32.wasm"
-web.wasm32.double.debug = "./web/libbubble_lod.web.template_debug.double.wasm32.wasm"
-web.wasm32.single.release = "./web/libbubble_lod.web.template_release.wasm32.wasm"
-web.wasm32.double.release = "./web/libbubble_lod.web.template_release.double.wasm32.wasm"
+; Web: built with threads=no (Godot's default web export is single-threaded),
+; so the file names carry the ".nothreads" feature tag.
+web.wasm32.single.debug = "./web/libbubble_lod.web.template_debug.wasm32.nothreads.wasm"
+web.wasm32.double.debug = "./web/libbubble_lod.web.template_debug.double.wasm32.nothreads.wasm"
+web.wasm32.single.release = "./web/libbubble_lod.web.template_release.wasm32.nothreads.wasm"
+web.wasm32.double.release = "./web/libbubble_lod.web.template_release.double.wasm32.nothreads.wasm"

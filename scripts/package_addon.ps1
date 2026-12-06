@@ -50,13 +50,13 @@ if (Test-Path -LiteralPath $stageRoot) {
 }
 New-Item -ItemType Directory -Force -Path $addonDir | Out-Null
 
-Copy-Item -LiteralPath $manifest -Destination (Join-Path $addonDir "bubble_lod.gdextension")
 Copy-Item -LiteralPath (Join-Path $repoRoot "LICENSE.md") -Destination $addonDir
+Copy-Item -LiteralPath (Join-Path $repoRoot "THIRD_PARTY_NOTICES.md") -Destination $addonDir
 Copy-Item -LiteralPath (Join-Path $repoRoot "README.md") -Destination $addonDir
 Copy-Item -LiteralPath (Join-Path $repoRoot "docs") -Destination $addonDir -Recurse
 
 $requested = if ($Platform -eq "all") {
-    @("windows", "linux", "macos", "android", "web")
+    @("windows", "linux", "macos", "ios", "android", "web")
 } else {
     @($Platform)
 }
@@ -75,6 +75,54 @@ foreach ($name in $requested) {
 if ($copied.Count -eq 0) {
     throw "No platform build directories were found under demo/bin/."
 }
+
+# Runtime shared libraries are all that belong in the addon; drop import
+# libraries and linker debris left by the build.
+Get-ChildItem -LiteralPath $addonDir -Recurse -File |
+    Where-Object { $_.Extension -in @(".a", ".lib", ".exp", ".pdb") } |
+    Remove-Item -Force
+
+# The repository manifest advertises every platform/variant a user might
+# build. The Asset Store requires every library listed in the manifest to be
+# present in the download, so write a filtered manifest containing only the
+# entries that were actually copied into this package.
+$libraryDir = Join-Path $repoRoot "demo/bin"
+$manifestLines = Get-Content -LiteralPath $manifest
+$filtered = New-Object System.Collections.Generic.List[string]
+$inLibraries = $false
+$kept = 0
+$dropped = 0
+foreach ($line in $manifestLines) {
+    if ($line -match '^\s*\[([^\]]+)\]\s*$') {
+        $inLibraries = ($matches[1].Trim() -eq "libraries")
+        $filtered.Add($line)
+        continue
+    }
+
+    if ($inLibraries -and $line -match '^\s*([A-Za-z0-9_.]+)\s*=\s*"([^"]+)"\s*$') {
+        $key = $matches[1]
+        $relative = $matches[2] -replace '^\./', ''
+        $platformName = $key.Split('.')[0]
+        $candidate = Join-Path $libraryDir $relative
+        if (($copied -contains $platformName) -and (Test-Path -LiteralPath $candidate)) {
+            $filtered.Add($line)
+            $kept++
+        } else {
+            $dropped++
+        }
+        continue
+    }
+
+    $filtered.Add($line)
+}
+
+if ($kept -eq 0) {
+    throw "The filtered manifest contains no libraries; check -Platform and the built files."
+}
+
+$manifestDest = Join-Path $addonDir "bubble_lod.gdextension"
+[System.IO.File]::WriteAllLines($manifestDest, $filtered, (New-Object System.Text.UTF8Encoding($false)))
+Write-Host ("Manifest: kept {0} library entries, dropped {1} unbuilt entries." -f $kept, $dropped)
 
 $suffix = if ($Platform -eq "all") { "" } else { "-$Platform" }
 $zipPath = Join-Path $outputRoot "bubble_lod-addon$suffix.zip"

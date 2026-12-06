@@ -114,7 +114,11 @@ jobs:
         env:
           SCONS_CACHE: ${{ github.workspace }}/.scons-cache/
         run: |
-          scons target=${{ matrix.target.type }} platform=${{ matrix.target.platform }} arch=${{ matrix.target.arch }} precision=${{ matrix.target.precision }} simulation_profile=${{ matrix.simulation_profile }}
+          if [ "${{ matrix.target.platform }}" = "web" ]; then
+            scons target=${{ matrix.target.type }} platform=${{ matrix.target.platform }} arch=${{ matrix.target.arch }} precision=${{ matrix.target.precision }} threads=no simulation_profile=${{ matrix.simulation_profile }}
+          else
+            scons target=${{ matrix.target.type }} platform=${{ matrix.target.platform }} arch=${{ matrix.target.arch }} precision=${{ matrix.target.precision }} simulation_profile=${{ matrix.simulation_profile }}
+          fi
 
       - name: Save .scons_cache
         uses: ./godot-cpp/.github/actions/godot-cache-save

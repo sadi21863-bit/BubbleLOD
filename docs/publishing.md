@@ -3,8 +3,9 @@
 ## Version and compatibility
 
 - Engine compatibility floor: **4.6** (`demo/bin/bubble_lod.gdextension`).
-- godot-cpp branch: **4.3** API description, built against Godot **4.7.2-stable** locally.
-- License: MIT (see `LICENSE.md`).
+- godot-cpp API baseline: **4.3**, built and tested against Godot **4.7.2-stable**. Aligning `api_version` with the 4.6 floor is a pending cleanup.
+- Godot **4.8 RC 2** shipped 2026-12-04; a 4.8 registration + T1–T18 test leg is still pending.
+- License: MIT (see `LICENSE.md`). The addon zip also includes `THIRD_PARTY_NOTICES.md` for godot-cpp.
 
 Bump the version in `rust/Cargo.toml` only when the Rust ABI changes; `sim_core_version()` is the runtime probe and must match the C++ `_ready()` check.
 
@@ -19,21 +20,39 @@ Bump the version in `rust/Cargo.toml` only when the Rust ABI changes; `sim_core_
    godot --path demo --headless --script res://test/run_tests.gd
    ```
 
-2. **Class reference is embedded.** Open the project once with `godot --headless --editor --quit`; the generated `src/gen/doc_data.gen.cpp` must compile (the SCons build fails if the XML is malformed).
+2. **Class reference is embedded.** The SCons build compiles `doc_classes/BubbleLODManager.xml` through `GodotCPPDocData`; a malformed XML fails the build. Do not rely on a cold `godot --headless --editor --quit` import until Godot PR #123658 lands — the upstream editor-doc callback can crash. Seed `demo/.godot/extension_list.cfg` first if an editor pass is required.
 
-3. **Release libraries.** Use the CI `make_build.yml` workflow (or local template-release builds) to produce `template_release` libraries for Windows, Linux, macOS, Android, and Web. The stock editor only loads `template_debug` + `single`; exported games load the release libraries.
+3. **Release libraries.** Use the CI `make_build.yml` workflow (or local `template_release` builds) for every platform you intend to ship. The stock editor only loads `template_debug` + `single`; exported games load the release libraries.
 
-4. **Package the addon zip**
+4. **Web is single-threaded.** Godot's default web export is single-threaded and uses the `nothreads` feature tag. Build the web library with `threads=no`; the manifest points at `*.wasm32.nothreads.wasm`. A threaded web export would need a separate binary and separate manifest keys.
+
+5. **Package the addon zip**
 
    ```powershell
    .\scripts\package_addon.ps1 -Platform all
    ```
 
-   Inspect `dist/bubble_lod-addon.zip`: it must contain `addons/bubble_lod/bubble_lod.gdextension`, the per-platform directories, `LICENSE.md`, `README.md`, and `docs/`.
+   The script copies only platform directories that exist and rewrites the manifest to contain only libraries actually present in the zip. This is required by the Asset Store: every shared library listed in `.gdextension` must be present. Build every variant you advertise before packaging; the repo manifest may list more platforms than a given build.
 
-5. **Smoke-test the zip in a fresh project.** Copy `addons/bubble_lod` into a new Godot project, open it, and confirm `BubbleLODManager` appears in the Create Node dialog and in the editor help.
+6. **Smoke-test the zip in a fresh project.** Copy `addons/bubble_lod` into a new Godot project, open it, and confirm `BubbleLODManager` appears in the Create Node dialog and in the editor help. Check that the packaged manifest contains only the files in the zip.
 
-6. **Tag and publish.** Push the tag, attach the zip to a GitHub Release, and submit the same zip to the Godot Asset Library (MIT, compatibility 4.6–4.7, icon/screenshots). Keep the `cpp` profile as the default; mention the optional `simulation_profile=hybrid` build in the description.
+7. **Tag and publish.** Push the tag, attach the zip to a GitHub Release, and submit it to the **Godot Asset Store** (successor to the Asset Library).
+
+## Asset Store vs Asset Library
+
+The Asset Store is in beta and is the successor to the Asset Library. They do not accept the same artifact.
+
+| Dimension | Asset Store (target) | Legacy Asset Library |
+|---|---|---|
+| Artifact | Zip upload per version | Repository + commit |
+| Layout | `addons/asset_name/` required | `addons/asset_name/` recommended |
+| Icon | **16:9 thumbnail** required | Square 1:1, minimum 128×128 |
+| Compatibility | Min/max Godot version per upload | One Godot version per entry |
+| Size | 1 GB per version | Repository-dependent |
+| AI disclosure | Required if AI-assisted | Not part of the form |
+| Shared libraries | Every library listed in `.gdextension` must be present | Not explicitly checked |
+
+Store listing also needs: English name/summary/description, license text with copyright, source link, screenshots, and a changelog. Keep the `cpp` profile as the default; mention the optional `simulation_profile=hybrid` build in the description.
 
 ## CI status
 
