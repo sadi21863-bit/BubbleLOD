@@ -18,7 +18,7 @@
     one zip.
 
 .PARAMETER Platform
-    windows, linux, macos, android, web, or all (default).
+    windows, linux, macos, ios, android, web, or all (default).
 
 .PARAMETER OutputDir
     Output directory relative to the repository root (default: dist).
@@ -27,7 +27,7 @@
     .\scripts\package_addon.ps1 -Platform windows
 #>
 param(
-    [ValidateSet("all", "windows", "linux", "macos", "android", "web")]
+    [ValidateSet("all", "windows", "linux", "macos", "ios", "android", "web")]
     [string]$Platform = "all",
 
     [string]$OutputDir = "dist"
