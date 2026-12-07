@@ -16,7 +16,8 @@
 | --- | --- |
 | `src/` | C++ GDExtension sources: registration, `BubbleLODManager`, `SimState` (SoA + cold slab), `bubble_lod_config.h` profile seam |
 | `doc_classes/` | `BubbleLODManager.xml` class reference, compiled into the extension for the editor help |
-| `scripts/` | `build_and_test.ps1` (build + headless suite) and `package_addon.ps1` (Asset Library zip) |
+| `scripts/` | `build_and_test.ps1` (build + headless suite), `package_addon.ps1` (Asset Store zip), and `generate_brand_assets.py` |
+| `assets/` | `thumbnail.png` (1280×720, 16:9) and `icon.png` (512×512) for the Asset Store/Library listing |
 | `rust/` | `bubble_lod_core` static library (Rust edition 2024); used only by `simulation_profile=hybrid` |
 | `demo/` | Godot demo project: 10k-wanderer driver (`main.tscn`, `performance_tracker.gd`), debug overlay (`debug_overlay.gd`), `Wanderer.tscn`, headless suite in `demo/test/` |
 | `demo/bin/bubble_lod.gdextension` | Extension manifest; libraries are copied to `demo/bin/<platform>/` |

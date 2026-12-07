@@ -52,7 +52,7 @@ The Asset Store is in beta and is the successor to the Asset Library. They do no
 | AI disclosure | Required if AI-assisted | Not part of the form |
 | Shared libraries | Every library listed in `.gdextension` must be present | Not explicitly checked |
 
-Store listing also needs: English name/summary/description, license text with copyright, source link, screenshots, and a changelog. Keep the `cpp` profile as the default; mention the optional `simulation_profile=hybrid` build in the description.
+Store listing also needs: English name/summary/description, license text with copyright, source link, screenshots, and a changelog. The repository includes `assets/thumbnail.png` (1280×720, 16:9) and `assets/icon.png` (512×512) as starting points; regenerate them with `python scripts/generate_brand_assets.py`. Keep the `cpp` profile as the default; mention the optional `simulation_profile=hybrid` build in the description.
 
 ## CI status
 
