@@ -217,3 +217,38 @@ jobs:
         shell: pwsh
         run: |
           & "./godot/Godot_v4.7.2-stable_win64.exe" --path demo --headless --script res://test/run_tests.gd
+
+  # Pre-release compatibility gate: the same 4.7-built Linux library must load
+  # and pass T1-T18 on the imminent 4.8 stable. This catches class-registration
+  # and ABI assumptions before the release lands.
+  smoke-test-48:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download Godot 4.8 RC 2 editor (Linux)
+        shell: bash
+        run: |
+          curl --fail --location --retry 3 --output godot48.zip "https://downloads.godotengine.org/?version=4.8&flavor=rc2&slug=linux.x86_64.zip&platform=linux.64"
+          unzip -o godot48.zip -d godot48
+          chmod +x godot48/Godot_v4.8-rc2_linux.x86_64
+
+      - name: Download the cpp-profile build artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: bubble_lod-linux-template_debug-cpp
+          path: demo/bin/linux
+
+      - name: Register extension (Linux)
+        shell: bash
+        run: |
+          mkdir -p demo/.godot
+          printf 'res://bin/bubble_lod.gdextension\n' > demo/.godot/extension_list.cfg
+
+      - name: Run headless test suite on 4.8 RC 2
+        shell: bash
+        run: |
+          ./godot48/Godot_v4.8-rc2_linux.x86_64 --path demo --headless --script res://test/run_tests.gd
