@@ -3,7 +3,7 @@
 ## Version and compatibility
 
 - Engine compatibility floor: **4.6** (`demo/bin/bubble_lod.gdextension`).
-- godot-cpp API baseline: **4.3**, built and tested against Godot **4.7.2-stable**. Aligning `api_version` with the 4.6 floor is a pending cleanup.
+- godot-cpp API baseline: **4.3**, intentionally conservative; the extension only uses 4.3-era APIs and the same library passes on Godot 4.7.2 and 4.8 RC 2. Raise it only when adopting a newer API.
 - Godot **4.8 RC 2** shipped 2026-12-04; the T1–T18 suite passes on 4.8 RC 2 locally and in the dedicated CI smoke leg.
 - License: MIT (see `LICENSE.md`). The addon zip also includes `THIRD_PARTY_NOTICES.md` for godot-cpp.
 

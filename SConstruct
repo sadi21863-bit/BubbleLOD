@@ -55,6 +55,10 @@ Run the following command to download godot-cpp:
     sys.exit(1)
 
 env = SConscript("godot-cpp/SConstruct", {"api_version": 4.3, "env": env, "customs": customs})
+# `api_version` is the godot-cpp API description used to generate bindings.
+# The manifest declares compatibility_minimum=4.6; targeting 4.3 is deliberate:
+# the extension only uses 4.3-era APIs, and the same library loads on 4.7.2 and
+# 4.8 RC 2. Raise this to 4.6 only when adopting a 4.4-4.6 API.
 
 # Build the extension with a clone. Applying profile-specific defines or link
 # libraries to the shared godot-cpp environment changes its object signatures
