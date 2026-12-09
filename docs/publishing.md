@@ -4,8 +4,9 @@
 
 - Engine compatibility floor: **4.6** (`demo/bin/bubble_lod.gdextension`).
 - godot-cpp API baseline: **4.3**, intentionally conservative; the extension only uses 4.3-era APIs and the same library passes on Godot 4.7.2 and 4.8 RC 2. Raise it only when adopting a newer API.
-- Godot **4.8 RC 2** shipped 2026-12-04; the T1–T19 suite passes on 4.8 RC 2 locally. The dedicated CI smoke leg passed T1–T18 (run 47763793163); the next run exercises T19 there too.
+- Godot **4.8 RC 2** shipped 2026-12-04; the T1–T19 suite passes on 4.8 RC 2 locally and in the dedicated CI smoke leg.
 - License: MIT (see `LICENSE.md`). The addon zip also includes `THIRD_PARTY_NOTICES.md` for godot-cpp.
+- Released: **v0.1.0** (2026-12-09) — see `CHANGELOG.md` and the GitHub Release for the packaged zip and `SHA256SUMS.txt`.
 
 Bump the version in `rust/Cargo.toml` only when the Rust ABI changes; `sim_core_version()` is the runtime probe and must match the C++ `_ready()` check.
 
