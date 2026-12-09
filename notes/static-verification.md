@@ -112,6 +112,10 @@ After the `SConstruct` profile-isolation change, both profiles were rebuilt and 
   4.7.2 registered `BubbleLODManager` (225 bound methods) and `debug_stats()`
   returned a valid empty snapshot. Headless `--script` needed a seeded
   `.godot/extension_list.cfg`, as on Linux.
+- Tag `v0.1.0` (commit `e64681f`) re-ran the workflow (`48252437737`) and
+  published the GitHub Release with `bubble_lod-addon.zip` (3,185,673 bytes,
+  SHA-256 `dbafb987…cd912`) and `SHA256SUMS.txt`; the downloaded assets match,
+  and the zip again has ten manifest entries and only `addons/` at the root.
 
 
 ## How the API was checked
