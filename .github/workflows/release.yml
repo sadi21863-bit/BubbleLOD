@@ -1,14 +1,14 @@
-# Builds release libraries for every platform the addon ships, packages them
-# into one Asset Store zip, and (for a version tag) attaches the zip and its
-# checksum to a GitHub Release.
+# Builds debug (editor) and release libraries for every platform the addon
+# ships, packages them into one Asset Store zip, and (for a version tag)
+# attaches the zip and its checksum to a GitHub Release.
 #
 # Trigger by pushing a tag, e.g.:
 #   git tag v0.1.0
 #   git push origin v0.1.0
 #
-# The packaged manifest is filtered to the platforms built here, so every
-# library it advertises is present in the zip. Add a matrix row (and, if
-# needed, a Rust cross-toolchain) before advertising another platform.
+# The packaged manifest is filtered to the files present in the zip; every
+# library listed in `.gdextension` is copied into the package. Add a matrix row
+# (and, if needed, a Rust cross-toolchain) before advertising another platform.
 
 name: Release
 
@@ -52,16 +52,18 @@ jobs:
           scons-cache: ${{ github.workspace }}/.scons-cache/
           cache-name: release_${{ matrix.platform }}_${{ matrix.arch }}_${{ matrix.precision }}
 
-      - name: Build release library
+      - name: Build debug and release libraries
         shell: sh
         env:
           SCONS_CACHE: ${{ github.workspace }}/.scons-cache/
         run: |
-          if [ "${{ matrix.platform }}" = "web" ]; then
-            scons target=template_release platform=${{ matrix.platform }} arch=${{ matrix.arch }} precision=${{ matrix.precision }} threads=no simulation_profile=cpp
-          else
-            scons target=template_release platform=${{ matrix.platform }} arch=${{ matrix.arch }} precision=${{ matrix.precision }} simulation_profile=cpp
-          fi
+          for target in template_debug template_release; do
+            if [ "${{ matrix.platform }}" = "web" ]; then
+              scons target=$target platform=${{ matrix.platform }} arch=${{ matrix.arch }} precision=${{ matrix.precision }} threads=no simulation_profile=cpp
+            else
+              scons target=$target platform=${{ matrix.platform }} arch=${{ matrix.arch }} precision=${{ matrix.precision }} simulation_profile=cpp
+            fi
+          done
 
       - name: Save .scons_cache
         uses: ./godot-cpp/.github/actions/godot-cache-save
