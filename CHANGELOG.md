@@ -4,6 +4,28 @@ All notable changes to BubbleLOD are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] — 2026-12-09
+
+Packaging and documentation release. No API or behaviour changes.
+
+### Fixed
+
+- The packaged README no longer links to screenshots, build scripts or internal
+  docs that are absent from the addon zip; the zip now ships `docs/install.md`
+  and `docs/performance.md`.
+- The zip README is cut at an explicit marker in the repository README, so
+  build and CI sections cannot leak into user-facing files.
+- Bug-report template now asks for the BubbleLOD version, platform, install
+  method and a reproduction; a feature-request template was added.
+
+### Added
+
+- `CONTRIBUTING.md`, `SECURITY.md`, a pull-request template and repository
+  Discussions links.
+- `docs/install.md`, `docs/performance.md` and a `docs/README.md` index.
+- README sections for the problem, plain-language overview, supported
+  platforms, Godot versions, performance table, limitations and license.
+
 ## [0.1.0] — 2026-12-09
 
 First public build.
@@ -34,3 +56,4 @@ First public build.
 - The packaged manifest lists only libraries present in the zip.
 
 [0.1.0]: https://github.com/sadi21863-bit/BubbleLOD/releases/tag/v0.1.0
+[0.1.1]: https://github.com/sadi21863-bit/BubbleLOD/releases/tag/v0.1.1

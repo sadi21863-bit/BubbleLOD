@@ -1,14 +1,9 @@
 blank_issues_enabled: false
-
 contact_links:
-  - name: Godot proposals
-    url: https://github.com/godotengine/godot-proposals
-    about: Please submit feature proposals on the Godot proposals repository, not here.
+  - name: Questions and usage help
+    url: https://github.com/sadi21863-bit/BubbleLOD/discussions
+    about: Ask how to use BubbleLOD, share a project, or discuss an idea before opening an issue.
 
-  - name: Godot documentation repository
-    url: https://github.com/godotengine/godot-docs
-    about: Please report issues with documentation on the Godot documentation repository, not here.
-
-  - name: Godot community channels
-    url: https://godotengine.org/community
-    about: Please ask for technical support on one of the other community channels, not here.
+  - name: Documentation
+    url: https://github.com/sadi21863-bit/BubbleLOD/blob/main/docs/README.md
+    about: Install, API reference, architecture, performance notes and troubleshooting.

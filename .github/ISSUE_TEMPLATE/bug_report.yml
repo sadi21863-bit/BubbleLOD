@@ -1,44 +1,132 @@
 name: Bug report
-description: Report a bug with the godot-cpp template
+description: Report a problem with BubbleLOD
+title: "[Bug]: "
+labels: ["bug"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please search [open and closed issues](https://github.com/sadi21863-bit/BubbleLOD/issues?q=is%3Aissue) first.
+        A minimal reproduction project (or the exact scene setup) is the fastest path to a fix.
 
-- type: markdown
-  attributes:
-    value: |
-      - Write a descriptive issue title above.
-      - Search [open](https://github.com/godotengine/godot-cpp-template/issues) and [closed](https://github.com/godotengine/godot-cpp-template/issues?q=is%3Aissue+is%3Aclosed) issues to ensure it has not already been reported.
-- type: input
-  attributes:
-    label: Godot version
-    description: >
-      Specify the Git commit hash of your Godot build.
-    placeholder: v4.0.stable.official [92bee43ad]
-  validations:
-    required: true
+  - type: input
+    id: godot-version
+    attributes:
+      label: Godot version
+      description: The exact version string from the editor or `godot --version`.
+      placeholder: 4.7.2.stable.official
+    validations:
+      required: true
 
-- type: input
-  attributes:
-    label: godot-cpp version
-    description: >
-      Specify the Git commit hash of the godot-cpp submodule in your project. You can run `git status` inside the folder to check it.
-    placeholder: v4.0.stable.official [9d1c396c5]
-  validations:
-    required: true
+  - type: input
+    id: addon-version
+    attributes:
+      label: BubbleLOD version
+      description: The release tag or the version shown in the addon zip name.
+      placeholder: 0.1.0
+    validations:
+      required: true
 
-- type: input
-  attributes:
-    label: System information
-    description: |
-      Specify the OS version.
-    placeholder: Windows 10
-  validations:
-    required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install BubbleLOD?
+      options:
+        - Release zip from GitHub
+        - Built from source (cpp profile)
+        - Built from source (hybrid profile)
+        - Running the demo project
+    validations:
+      required: true
 
-- type: textarea
-  attributes:
-    label: Issue description
-    description: |
-      Describe your issue briefly. What doesn't work, and how do you expect it to work instead?
-      You can include images or videos with drag and drop, and format code blocks or logs with <code>```</code> tags.
-  validations:
-    required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows
+        - Linux
+        - macOS
+        - Android
+        - Web
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: architecture
+    attributes:
+      label: Architecture
+      description: For example x86_64, arm64, or wasm32.
+      placeholder: x86_64
+    validations:
+      required: true
+
+  - type: dropdown
+    id: compiler
+    attributes:
+      label: Compiler (source builds only)
+      description: Leave this as "Not a source build" if you used the release zip.
+      options:
+        - Not a source build
+        - MSVC
+        - MinGW-w64
+        - Emscripten
+        - Android NDK
+        - CI build
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest sequence that shows the problem.
+      placeholder: |
+        1. Register an archetype with ...
+        2. Spawn 1000 entities ...
+        3. Move the player to ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: minimal-project
+    attributes:
+      label: Minimal reproduction project
+      description: A link to a zip/repository, or paste the scene and scripts. If the issue needs a full project, say so.
+      placeholder: https://github.com/... or attach a zip
+    validations:
+      required: false
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and errors
+      description: The editor/engine Output panel, any console output, and `debug_stats()` if relevant. Paste text, not screenshots of text.
+      render: shell
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true
+        - label: I can reproduce this on the latest BubbleLOD release.
+          required: true

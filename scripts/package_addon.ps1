@@ -12,11 +12,18 @@
         addons/bubble_lod/README.md
         addons/bubble_lod/docs/api.md
         addons/bubble_lod/docs/architecture.md
+        addons/bubble_lod/docs/install.md
+        addons/bubble_lod/docs/performance.md
 
     Build the library first (see README) so demo/bin/<platform>/ exists. The
     script copies only platform directories that are present; missing platforms
     are reported as warnings. `-Platform all` packages every built platform in
     one zip.
+
+    The packaged README is the user-facing part of the repository README: it is
+    cut at the `addon-readme-end` marker and the Screenshots section is removed,
+    because the images live in demo/ and are not part of the addon. That keeps
+    every link inside the zip resolvable.
 
 .PARAMETER Platform
     windows, linux, macos, ios, android, web, or all (default).
@@ -53,13 +60,49 @@ New-Item -ItemType Directory -Force -Path $addonDir | Out-Null
 
 Copy-Item -LiteralPath (Join-Path $repoRoot "LICENSE.md") -Destination $addonDir
 Copy-Item -LiteralPath (Join-Path $repoRoot "THIRD_PARTY_NOTICES.md") -Destination $addonDir
-Copy-Item -LiteralPath (Join-Path $repoRoot "README.md") -Destination $addonDir
+
+# Ship a user-facing README. The repository README continues with build,
+# packaging and CI instructions that reference files the addon does not contain,
+# so everything after the marker is dropped. The screenshots live in demo/ and
+# are dropped with their section.
+$readmeLines = @(Get-Content -LiteralPath (Join-Path $repoRoot "README.md") -Encoding UTF8)
+$marker = [Array]::IndexOf($readmeLines, "<!-- addon-readme-end -->")
+if ($marker -lt 0) {
+    throw "README.md is missing the '<!-- addon-readme-end -->' marker."
+}
+$userFacing = New-Object System.Collections.Generic.List[string]
+$skipSection = $false
+for ($i = 0; $i -lt $marker; $i++) {
+    $line = $readmeLines[$i]
+    if ($line -eq "## Screenshots") {
+        $skipSection = $true
+        continue
+    }
+    if ($skipSection) {
+        if ($line -match '^## ') {
+            $skipSection = $false
+        } else {
+            continue
+        }
+    }
+    $userFacing.Add($line)
+}
+$userFacing.Add("")
+$userFacing.Add("---")
+$userFacing.Add("")
+$userFacing.Add("Source, issue tracker and release builds: https://github.com/sadi21863-bit/BubbleLOD")
+$userFacing.Add("Build instructions, tests and contributor documentation are in the repository.")
+$readmeDest = Join-Path $addonDir "README.md"
+[System.IO.File]::WriteAllLines($readmeDest, $userFacing, (New-Object System.Text.UTF8Encoding($false)))
+
 # Publisher-facing docs (publishing.md, asset-store-listing.md) stay out of the
 # user-facing addon zip.
 $addonDocs = Join-Path $addonDir "docs"
 New-Item -ItemType Directory -Force -Path $addonDocs | Out-Null
 Copy-Item -LiteralPath (Join-Path $repoRoot "docs/api.md") -Destination $addonDocs
 Copy-Item -LiteralPath (Join-Path $repoRoot "docs/architecture.md") -Destination $addonDocs
+Copy-Item -LiteralPath (Join-Path $repoRoot "docs/install.md") -Destination $addonDocs
+Copy-Item -LiteralPath (Join-Path $repoRoot "docs/performance.md") -Destination $addonDocs
 
 $requested = if ($Platform -eq "all") {
     @("windows", "linux", "macos", "ios", "android", "web")

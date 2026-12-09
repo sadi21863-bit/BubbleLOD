@@ -14,12 +14,12 @@ disclosure are already filled in; confirm both against the live form.
 | Source / support | https://github.com/sadi21863-bit/BubbleLOD |
 | Issue tracker | https://github.com/sadi21863-bit/BubbleLOD/issues |
 | Minimum Godot | 4.6 |
-| Maximum Godot (tested) | 4.7.2 stable; the same library passes on 4.8 RC 2 |
-| Version | 0.1.0 |
+| Maximum Godot | Max stable **4.7.2**; the same library also passes **4.8 RC 2** |
+| Version | 0.1.1 |
 | Price | Free — the Store's pricing tab is free-only during the beta (optional donations link) |
 | Icon | `assets/icon.png` (512×512) |
 | Thumbnail | `assets/thumbnail.png` (1280×720, 16:9) |
-| Artifact | `dist/bubble_lod-addon.zip` from `release.yml` (one zip, five platforms) |
+| Artifact | `bubble_lod-addon.zip` from the tagged `release.yml` run (one zip, five platforms) |
 
 ## Short description
 
@@ -112,8 +112,12 @@ model and save format.
 addons/bubble_lod/
   bubble_lod.gdextension
   windows/  linux/  macos/  android/  web/
-  LICENSE.md  THIRD_PARTY_NOTICES.md  README.md  docs/...
+  LICENSE.md  THIRD_PARTY_NOTICES.md  README.md
+  docs/api.md  docs/architecture.md  docs/install.md  docs/performance.md
 ```
+
+The packaged README is the user-facing part of the repository README (no build
+scripts or internal docs), and every link in it resolves inside the zip.
 
 Debug (editor) and release (export) libraries for Windows x86_64, Linux x86_64,
 macOS universal, Android arm64 and single-threaded Web (wasm32). Both variants
@@ -131,7 +135,7 @@ every library it advertises is present.
   moves them. Frozen entities are integrated from their velocity plane.
 - `health` and `target` are reserved fields (`health` is fixed at 100).
 - Save format is version 1; snapshots from older pre-release builds are
-  rejected by the magic check.
+  rejected by the magic check and the version check.
 - The shipped libraries are the default `cpp` profile. The optional Rust core
   is a source build (`scons simulation_profile=hybrid`, Rust 1.85+).
 

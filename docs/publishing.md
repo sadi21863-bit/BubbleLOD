@@ -6,7 +6,7 @@
 - godot-cpp API baseline: **4.3**, intentionally conservative; the extension only uses 4.3-era APIs and the same library passes on Godot 4.7.2 and 4.8 RC 2. Raise it only when adopting a newer API.
 - Godot **4.8 RC 2** shipped 2026-12-04; the T1–T19 suite passes on 4.8 RC 2 locally and in the dedicated CI smoke leg.
 - License: MIT (see `LICENSE.md`). The addon zip also includes `THIRD_PARTY_NOTICES.md` for godot-cpp.
-- Released: **v0.1.0** (2026-12-09) — see `CHANGELOG.md` and the GitHub Release for the packaged zip and `SHA256SUMS.txt`.
+- Released: **v0.1.1** (2026-12-09), a packaging and documentation update of v0.1.0 — see `CHANGELOG.md` and the GitHub Release for the packaged zip and `SHA256SUMS.txt`.
 
 Bump the version in `rust/Cargo.toml` only when the Rust ABI changes; `sim_core_version()` is the runtime probe and must match the C++ `_ready()` check.
 
@@ -35,7 +35,9 @@ Bump the version in `rust/Cargo.toml` only when the Rust ABI changes; `sim_core_
 
    The script copies only platform directories that exist and rewrites the manifest to contain only libraries actually present in the zip. This is required by the Asset Store: every shared library listed in `.gdextension` must be present. Build every variant you advertise before packaging; the repo manifest may list more platforms than a given build.
 
-6. **Smoke-test the zip in a fresh project.** Copy `addons/bubble_lod` into a new Godot project, open it, and confirm `BubbleLODManager` appears in the Create Node dialog and in the editor help. Check that the packaged manifest contains only the files in the zip.
+   The packaged README is cut at the `<!-- addon-readme-end -->` marker in the repository README, and its Screenshots section is removed, so the zip does not link to images, build scripts or internal docs it does not contain. Keep user-facing documentation above that marker.
+
+6. **Smoke-test the zip in a fresh project.** Copy `addons/bubble_lod` into a new Godot project, open it, and confirm `BubbleLODManager` appears in the Create Node dialog and in the editor help. Check that the packaged manifest contains only the files in the zip, and that the packaged README has no broken relative links.
 
 7. **Tag and publish.** `release.yml` runs on a `v*` tag: it builds `template_debug` and `template_release` libraries for Linux x86_64, Windows x86_64, macOS-universal, Android-arm64 and Web (single-threaded), packages one all-platform addon zip, writes `SHA256SUMS.txt`, and attaches both to a GitHub Release. Create the release notes in the tag, then submit the zip to the **Godot Asset Store** (successor to the Asset Library).
 
@@ -43,6 +45,8 @@ Bump the version in `rust/Cargo.toml` only when the Rust ABI changes; `sim_core_
    git tag v0.1.0
    git push origin v0.1.0
    ```
+
+   Release notes must state the supported Godot versions (4.6 floor, 4.7.2 tested, 4.8 RC 2 compatibility) and the known limitations (3D only, no prewarm/fast travel, reserved fields, hybrid source-only). They ship with the tag and are the first thing a downloader reads.
 
    The packaged manifest is filtered to those five platforms. Add a matrix row to `release.yml` (and the corresponding binary) before advertising another platform in the store listing.
 
@@ -64,6 +68,6 @@ Store listing also needs: English name/summary/description, license text with co
 
 ## CI status
 
-`ci.yml` builds `cpp` for Linux, Windows, macOS-universal, Android-arm64, and Web, plus native `cpp`/`hybrid` legs for Linux and Windows, then runs headless T1–T19 on Ubuntu and Windows. `make_build.yml` is the manual all-platform packaging workflow; `release.yml` builds and packages the Asset Store zip on a `v*` tag.
+`ci.yml` builds `cpp` for Linux, Windows, macOS-universal, Android-arm64, and Web, plus native `cpp`/`hybrid` legs for Linux and Windows, then runs headless T1–T19 on Ubuntu and Windows. `make_build.yml` is the manual all-platform build that uploads per-target artifacts (it does not write a zip); `release.yml` builds and packages the Asset Store zip on a `v*` tag.
 
 The full matrix passed on GitHub Actions on 2026-12-09, including the dedicated **MSVC** build-and-test leg (`use_mingw=no`, run `48243993915`); the other Windows legs use MinGW. Linux smoke writes `.godot/extension_list.cfg` before running because headless `--script` does not scan GDExtension manifests there.

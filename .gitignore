@@ -39,13 +39,19 @@ dist/
 *.dblite
 *.pdb
 *.lib
+*.a
+*.dSYM/
+*.exp
 *.config
 *.creator
 *.creator.user
 *.files
 *.includes
 *.idb
-*.exp
+
+# OS / editor leftovers
+Thumbs.db
+*.swp
 
 # Other stuff
 *.log

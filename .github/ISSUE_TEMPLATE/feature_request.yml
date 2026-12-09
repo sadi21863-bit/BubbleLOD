@@ -1,0 +1,66 @@
+name: Feature request
+description: Suggest a new capability or an API change for BubbleLOD
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        BubbleLOD is deliberately small: a manager node, a fixed tick, pooled nodes near the focus and flat arrays outside.
+        Please describe the problem first; the API shape second.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: A game scenario, not an implementation detail.
+      placeholder: A crowd of X that needs Y when Z happens.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: The API or behavior you have in mind. Property, method, signal, or build option.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+      description: Workarounds you tried with the current API, and why they are not enough.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Where would this live?
+      options:
+        - Runtime behavior
+        - Public API (manager properties/methods/signals)
+        - Build or packaging
+        - Documentation
+        - Demo or tests
+    validations:
+      required: true
+
+  - type: input
+    id: godot-version
+    attributes:
+      label: Godot version you are using
+      placeholder: 4.7.2.stable.official
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and discussions for this idea.
+          required: true
+        - label: This is within the 3D scope of the addon (2D is not supported).
+          required: true
