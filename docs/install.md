@@ -39,7 +39,7 @@ Delete `addons/bubble_lod`. Any scene that still references a `BubbleLODManager`
 
 ## Building from source
 
-If there is no prebuilt library for your platform, or you want the optional Rust core, see [Building](../README.md#building) in the README. Source builds are written to `demo/bin/<platform>/`, which is what `demo/bin/bubble_lod.gdextension` points at.
+If there is no prebuilt library for your platform, or you want the optional Rust core, see the [Building section](https://github.com/sadi21863-bit/BubbleLOD#building) in the repository README. Source builds are written to `demo/bin/<platform>/`, which is what `demo/bin/bubble_lod.gdextension` points at.
 
 ## Troubleshooting
 

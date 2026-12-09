@@ -185,7 +185,7 @@ godot --path demo --resolution 1280x720 --script res://test/capture.gd
 godot --path demo --resolution 1280x720 --script res://test/capture.gd -- --out=demo-02.png --height=150 --back=320 --pitch=-22
 ```
 
-Suggested additional screenshots (optional for 0.1.0):
+Suggested additional screenshots (optional for 0.1.1):
 
 1. `BubbleLODManager` in the Create Node dialog / inspector.
 2. A close-up of the far-visual band meeting the active pool at the radius.

@@ -18,7 +18,7 @@ godot --path demo --headless --script res://test/benchmark.gd -- --count=250000 
 godot --path demo --headless --script res://test/benchmark.gd -- --kinematics-only
 ```
 
-`--count` sets the entity count (default 100,000), `--no-far` disables the far-visual band, and `--kinematics-only` measures frozen integration alone. The script needs a built library; see [Building](../README.md#building).
+`--count` sets the entity count (default 100,000), `--no-far` disables the far-visual band, and `--kinematics-only` measures frozen integration alone. The script needs a built library; see the [Building section](https://github.com/sadi21863-bit/BubbleLOD#building) in the repository README.
 
 ## Reading the numbers
 
