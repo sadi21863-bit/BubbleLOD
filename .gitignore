@@ -26,6 +26,9 @@ rust/target/
 # Packaged addon zips
 dist/
 
+# Demo frame captures (assembled into demo/screenshots/demo.gif)
+demo/screenshots/frames/
+
 # Binaries
 *.o
 *.os

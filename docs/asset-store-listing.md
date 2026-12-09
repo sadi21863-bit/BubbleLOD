@@ -176,13 +176,15 @@ Initial release.
 | 16:9 thumbnail, 1280×720 | `assets/thumbnail.png` — present |
 | Square icon, 512×512 | `assets/icon.png` — present |
 | Screenshots, 16:9 ≥ 1280×720 | `demo/screenshots/demo-01.png` (overview) and `demo-02.png` (bubble rings) — present; recapture with `demo/test/capture.gd` after changing the demo |
-| Trailer / GIF | Optional, not planned for 0.1.0 |
+| Trailer / GIF | `demo/screenshots/demo.gif` (640×360, 72 frames, 1.33 MiB) — present |
 
 Capture commands (need a real window; headless rendering is blank):
 
 ```shell
 godot --path demo --resolution 1280x720 --script res://test/capture.gd
 godot --path demo --resolution 1280x720 --script res://test/capture.gd -- --out=demo-02.png --height=150 --back=320 --pitch=-22
+godot --path demo --resolution 1280x720 --script res://test/record.gd
+python scripts/make_demo_gif.py
 ```
 
 Suggested additional screenshots (optional for 0.1.1):

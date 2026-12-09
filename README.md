@@ -4,6 +4,8 @@
 
 BubbleLOD keeps large numbers of simple 3D objects cheap in Godot: objects near the player are real nodes, and everything else is simulated as plain numbers instead of scene nodes.
 
+![BubbleLOD demo: 10,000 wanderers with the active bubble and far-visual band](demo/screenshots/demo.gif)
+
 ## The problem
 
 A Godot scene with tens of thousands of `Node3D`s costs a lot even when nothing is happening. A crowd, an RTS army, a bullet-hell pattern, or a field of props only needs full nodes for the objects close to the camera and the player. The rest still need to move and persist, but they do not need to be in the scene tree.

@@ -85,6 +85,10 @@ for ($i = 0; $i -lt $marker; $i++) {
             continue
         }
     }
+    # Images live in demo/ and are not part of the addon.
+    if ($line -match '^!?\[') {
+        continue
+    }
     $userFacing.Add($line)
 }
 $userFacing.Add("")
