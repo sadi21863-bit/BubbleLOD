@@ -219,7 +219,7 @@ jobs:
           & "./godot/Godot_v4.7.2-stable_win64.exe" --path demo --headless --script res://test/run_tests.gd
 
   # Pre-release compatibility gate: the same 4.7-built Linux library must load
-  # and pass T1-T18 on the imminent 4.8 stable. This catches class-registration
+  # and pass the headless suite on the imminent 4.8 stable. This catches class-registration
   # and ABI assumptions before the release lands.
   smoke-test-48:
     needs: build

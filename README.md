@@ -4,9 +4,9 @@
 
 `BubbleLOD` is a Godot 4.7 GDExtension that keeps large entity populations cheap by splitting them into simulation tiers. Entities near the focus point are backed by pooled `Node3D`s; everything else exists only in flat numeric arrays advanced at a low fixed rate. A hysteresis proximity bubble moves entities between the two as the focus moves.
 
-**Status: M0–M4 implemented; optional M5 far-visual band implemented.** Implemented: the `BubbleLODManager` class, the SoA entity store, the C++ fixed-rate tick, per-archetype pooling with an optional hard cap, activation/deactivation with hysteresis and budget, the external-deletion watchdog, pause/time-scale gating, versioned save/load with checksums, a public velocity API, `focus_lost` handling, a per-archetype `MultiMeshInstance3D` far-visual band, the debug/introspection API, the headless T1–T18 suite, and a demo debug overlay. Still open: publishing (M6) and MSVC validation.
+**Status: M0–M4 implemented; optional M5 far-visual band implemented.** Implemented: the `BubbleLODManager` class, the SoA entity store, the C++ fixed-rate tick, per-archetype pooling with an optional hard cap, activation/deactivation with hysteresis and budget, the external-deletion watchdog, pause/time-scale gating, versioned save/load with checksums and fuzzing, a public velocity API, `focus_lost` handling, a per-archetype `MultiMeshInstance3D` far-visual band, the debug/introspection API, the headless T1–T19 suite, and a demo debug overlay. Still open: publishing (M6) and MSVC validation.
 
-**Verified locally (2026-12-05/07):** both profiles built with MinGW-w64 GCC 16.2.0 + SCons 4.11.1 and passed the full T1–T18 suite with **0 failures** under **Godot 4.7.2-stable** headless. The same suite also passes on **Godot 4.8 RC 2** (Windows editor). This includes save/load round-trip, corruption rejection, pool-cap, time-scale, velocity-integration, focus-loss, and far-band tests. The hybrid profile linked the Rust 1.99.1 GNU staticlib. The demo scene boots headlessly with 10,000 moving entities and reports roughly 0.5–1.5 ms per simulation tick (warm; the first far-visual tick includes MultiMesh setup).
+**Verified locally (2026-12-05/09):** both profiles built with MinGW-w64 GCC 16.2.0 + SCons 4.11.1 and passed the full T1–T19 suite with **0 failures** under **Godot 4.7.2-stable** headless. The same suite also passes on **Godot 4.8 RC 2** (Windows editor). This includes save/load round-trip, parser fuzzing, corruption rejection, pool-cap, time-scale, velocity-integration, focus-loss, and far-band tests. The hybrid profile linked the Rust 1.99.1 GNU staticlib. The demo scene boots headlessly with 10,000 moving entities and reports roughly 0.5–1.5 ms per simulation tick (warm; the first far-visual tick includes MultiMesh setup).
 
 **CI (2026-12-07):** the GitHub Actions matrix is green — all seven build legs (Linux/Windows/macOS/Android/Web `cpp`, plus Linux/Windows `hybrid`), both Ubuntu/Windows smoke tests, and the **Godot 4.8 RC 2** compatibility smoke test pass. The web leg builds `threads=no` for Godot's default single-threaded export. Windows CI uses MinGW, so the MSVC path remains locally unverified.
 
@@ -25,7 +25,7 @@
 | `plan/` | Canonical design: [`plan/bubble_lod_plan_v2.md`](plan/bubble_lod_plan_v2.md) |
 | `godot-cpp/` | Official Godot C++ bindings, as a git submodule |
 | `SConstruct`, `CMakeLists.txt` | SCons build (primary, both profiles) and CMake alternative (C++ profile only) |
-| `.github/workflows/` | `ci.yml` (build matrix + smoke tests), `make_build.yml` (manual all-platform packaging) |
+| `.github/workflows/` | `ci.yml` (build matrix + smoke tests), `release.yml` (tagged Asset Store zip), `make_build.yml` (manual all-platform packaging) |
 
 ## Prerequisites
 
@@ -120,9 +120,16 @@ godot --path demo --headless --script res://test/run_tests.gd
 
 The suite prints `[PASS]`/`[FAIL]` per check and exits non-zero on any failure, so it works as a regression gate. It drives transitions explicitly through `debug_set_focus()` + `debug_force_tick()`; T15 awaits real frames to exercise the pause/time-scale gate.
 
+For a scale measurement, run the benchmark (100k entities by default; `--no-far` disables the MultiMesh band):
+
+```shell
+godot --path demo --headless --script res://test/benchmark.gd
+godot --path demo --headless --script res://test/benchmark.gd -- --count=250000 --no-far
+```
+
 ## CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds a matrix of platforms (Linux, Windows, macOS, Android, Web) × `simulation_profile` (`cpp`, `hybrid`). `hybrid` is only exercised for native Linux and Windows, because the current SConstruct builds the Rust staticlib for the host triple; Android, web and macOS-universal cross-builds are a later cross-compilation task. The `hybrid` rows are marked `continue-on-error`. The `cpp` artifacts are then loaded by a smoke-test job on **Ubuntu and Windows** running **Godot 4.7.2-stable** with the command above. [`make_build.yml`](.github/workflows/make_build.yml) is the manual, all-platform packaging workflow.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds a matrix of platforms (Linux, Windows, macOS, Android, Web) × `simulation_profile` (`cpp`, `hybrid`). `hybrid` is only exercised for native Linux and Windows, because the current SConstruct builds the Rust staticlib for the host triple; Android, web and macOS-universal cross-builds are a later cross-compilation task. The `hybrid` rows are marked `continue-on-error`. The `cpp` artifacts are then loaded by a smoke-test job on **Ubuntu and Windows** running **Godot 4.7.2-stable** with the command above. A dedicated leg also runs the suite on **Godot 4.8 RC 2**. [`release.yml`](.github/workflows/release.yml) builds `template_release` libraries and packages the Asset Store zip on a `v*` tag. [`make_build.yml`](.github/workflows/make_build.yml) is the manual, all-platform packaging workflow.
 
 ## Documentation
 

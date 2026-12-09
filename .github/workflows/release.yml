@@ -1,0 +1,165 @@
+# Builds release libraries for every platform the addon ships, packages them
+# into one Asset Store zip, and (for a version tag) attaches the zip and its
+# checksum to a GitHub Release.
+#
+# Trigger by pushing a tag, e.g.:
+#   git tag v0.1.0
+#   git push origin v0.1.0
+#
+# The packaged manifest is filtered to the platforms built here, so every
+# library it advertises is present in the zip. Add a matrix row (and, if
+# needed, a Rust cross-toolchain) before advertising another platform.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux, arch: x86_64, os: ubuntu-22.04, precision: single }
+          - { platform: windows, arch: x86_64, os: windows-latest, precision: single }
+          - { platform: macos, arch: universal, os: macos-latest, precision: single }
+          - { platform: android, arch: arm64, os: ubuntu-22.04, precision: single }
+          - { platform: web, arch: wasm32, os: ubuntu-22.04, precision: single }
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Setup godot-cpp
+        uses: ./godot-cpp/.github/actions/setup-godot-cpp
+        with:
+          platform: ${{ matrix.platform }}
+          em-version: 3.1.62
+
+      - name: Restore .scons_cache
+        uses: ./godot-cpp/.github/actions/godot-cache-restore
+        with:
+          scons-cache: ${{ github.workspace }}/.scons-cache/
+          cache-name: release_${{ matrix.platform }}_${{ matrix.arch }}_${{ matrix.precision }}
+
+      - name: Build release library
+        shell: sh
+        env:
+          SCONS_CACHE: ${{ github.workspace }}/.scons-cache/
+        run: |
+          if [ "${{ matrix.platform }}" = "web" ]; then
+            scons target=template_release platform=${{ matrix.platform }} arch=${{ matrix.arch }} precision=${{ matrix.precision }} threads=no simulation_profile=cpp
+          else
+            scons target=template_release platform=${{ matrix.platform }} arch=${{ matrix.arch }} precision=${{ matrix.precision }} simulation_profile=cpp
+          fi
+
+      - name: Save .scons_cache
+        uses: ./godot-cpp/.github/actions/godot-cache-save
+        with:
+          scons-cache: ${{ github.workspace }}/.scons-cache/
+          cache-name: release_${{ matrix.platform }}_${{ matrix.arch }}_${{ matrix.precision }}
+
+      - name: Upload release library
+        uses: actions/upload-artifact@v7
+        with:
+          name: bubble_lod-release-${{ matrix.platform }}
+          path: ${{ github.workspace }}/demo/bin/${{ matrix.platform }}/**
+          if-no-files-found: error
+          retention-days: 7
+
+  package:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download Linux library
+        uses: actions/download-artifact@v7
+        with:
+          name: bubble_lod-release-linux
+          path: demo/bin/linux
+
+      - name: Download Windows library
+        uses: actions/download-artifact@v7
+        with:
+          name: bubble_lod-release-windows
+          path: demo/bin/windows
+
+      - name: Download macOS library
+        uses: actions/download-artifact@v7
+        with:
+          name: bubble_lod-release-macos
+          path: demo/bin/macos
+
+      - name: Download Android library
+        uses: actions/download-artifact@v7
+        with:
+          name: bubble_lod-release-android
+          path: demo/bin/android
+
+      - name: Download Web library
+        uses: actions/download-artifact@v7
+        with:
+          name: bubble_lod-release-web
+          path: demo/bin/web
+
+      - name: Show the staged libraries
+        shell: pwsh
+        run: |
+          Get-ChildItem demo/bin -Recurse -File | ForEach-Object { $_.FullName }
+
+      - name: Package the addon
+        shell: pwsh
+        run: |
+          ./scripts/package_addon.ps1 -Platform all
+
+      - name: Check the zip contents and size
+        shell: pwsh
+        run: |
+          $zip = "dist/bubble_lod-addon.zip"
+          if (-not (Test-Path $zip)) { throw "Missing $zip" }
+          $sizeMb = (Get-Item $zip).Length / 1MB
+          "Addon zip: {0:N2} MB" -f $sizeMb
+          if ($sizeMb -ge 1024) { throw "Addon zip exceeds the 1 GB Asset Store limit." }
+          tar -tf $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  bubble_lod-addon.zip" | Set-Content dist/SHA256SUMS.txt
+          Get-Content dist/SHA256SUMS.txt
+
+      - name: Upload the packaged addon
+        uses: actions/upload-artifact@v7
+        with:
+          name: bubble_lod-addon
+          path: |
+            dist/bubble_lod-addon.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Attach the addon to the GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag dist/bubble_lod-addon.zip dist/SHA256SUMS.txt --clobber
+          } else {
+            gh release create $tag `
+              dist/bubble_lod-addon.zip `
+              dist/SHA256SUMS.txt `
+              --title "BubbleLOD $tag" `
+              --generate-notes
+          }
