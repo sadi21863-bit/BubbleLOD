@@ -235,10 +235,15 @@ jobs:
           platform: windows
           windows-compiler: msvc
 
+      - name: Set up the MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
       - name: Build GDExtension (MSVC)
         shell: sh
         run: |
-          scons platform=windows arch=x86_64 target=template_debug precision=single simulation_profile=cpp
+          scons platform=windows arch=x86_64 target=template_debug precision=single simulation_profile=cpp use_mingw=no
 
       - name: Download Godot 4.7.2-stable editor (Windows)
         shell: pwsh
