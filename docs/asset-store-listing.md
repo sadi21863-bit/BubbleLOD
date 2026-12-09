@@ -114,6 +114,7 @@ addons/bubble_lod/
   windows/  linux/  macos/  android/  web/
   LICENSE.md  THIRD_PARTY_NOTICES.md  README.md
   docs/api.md  docs/architecture.md  docs/install.md  docs/performance.md
+  docs/quickstart.md
 ```
 
 The packaged README is the user-facing part of the repository README (no build

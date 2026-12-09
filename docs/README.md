@@ -5,6 +5,7 @@ Start here, then follow the page for what you need.
 | Page | Audience | Contents |
 | --- | --- | --- |
 | [`install.md`](install.md) | Users | Install from the release zip, upgrade, uninstall, troubleshooting. |
+| [`quickstart.md`](quickstart.md) | Users | Create the manager, register an archetype, spawn entities, tune the tiers. |
 | [`api.md`](api.md) | Users | `BubbleLODManager` properties, methods, signals, handles and state dictionaries. |
 | [`architecture.md`](architecture.md) | Users and contributors | Tier model, SoA layout, lifecycle, pooling, watchdog, tick loop, build profiles, far-visual band, persistence, performance envelope, known limitations. |
 | [`performance.md`](performance.md) | Users | How to run the benchmark, what it measures, how to read the numbers. |

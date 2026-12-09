@@ -107,6 +107,7 @@ Copy-Item -LiteralPath (Join-Path $repoRoot "docs/api.md") -Destination $addonDo
 Copy-Item -LiteralPath (Join-Path $repoRoot "docs/architecture.md") -Destination $addonDocs
 Copy-Item -LiteralPath (Join-Path $repoRoot "docs/install.md") -Destination $addonDocs
 Copy-Item -LiteralPath (Join-Path $repoRoot "docs/performance.md") -Destination $addonDocs
+Copy-Item -LiteralPath (Join-Path $repoRoot "docs/quickstart.md") -Destination $addonDocs
 
 $requested = if ($Platform -eq "all") {
     @("windows", "linux", "macos", "ios", "android", "web")

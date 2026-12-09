@@ -69,7 +69,7 @@ func _ready() -> void:
 
 Entities inside `activate_radius` receive pooled nodes; entities outside stay in flat arrays and integrate their velocity at `sim_tick_hz`. Active nodes are authoritative — move them from your own gameplay code, or connect `entity_activated` to attach logic. The optional far-visual band mirrors frozen entities up to `far_visual_radius` in one `MultiMeshInstance3D` per archetype, using the first `MeshInstance3D` found in the archetype scene.
 
-See [`docs/api.md`](docs/api.md) for the full property/method/signal reference and [`docs/architecture.md`](docs/architecture.md) for the tier model and save format.
+See [`docs/api.md`](docs/api.md) for the full property/method/signal reference and [`docs/architecture.md`](docs/architecture.md) for the tier model and save format. [`docs/quickstart.md`](docs/quickstart.md) is the longer walkthrough: archetypes, handles, tuning and what to expect.
 
 ## Supported platforms
 
@@ -139,7 +139,7 @@ MIT — see [`LICENSE.md`](LICENSE.md). The addon zip also ships `THIRD_PARTY_NO
 | `rust/` | `bubble_lod_core` static library (Rust edition 2024); used only by `simulation_profile=hybrid` |
 | `demo/` | Godot demo project: 10k-wanderer driver (`main.tscn`, `performance_tracker.gd`), debug overlay (`debug_overlay.gd`), `Wanderer.tscn`, headless suite in `demo/test/` |
 | `demo/bin/bubble_lod.gdextension` | Extension manifest; libraries are copied to `demo/bin/<platform>/` |
-| `docs/` | User and contributor documentation: [`api.md`](docs/api.md), [`architecture.md`](docs/architecture.md), [`install.md`](docs/install.md), [`performance.md`](docs/performance.md), [`publishing.md`](docs/publishing.md), [`asset-store-listing.md`](docs/asset-store-listing.md) |
+| `docs/` | User and contributor documentation: [`quickstart.md`](docs/quickstart.md), [`api.md`](docs/api.md), [`architecture.md`](docs/architecture.md), [`install.md`](docs/install.md), [`performance.md`](docs/performance.md), [`publishing.md`](docs/publishing.md), [`asset-store-listing.md`](docs/asset-store-listing.md) |
 | `plan/` | Canonical design: [`plan/bubble_lod_plan_v2.md`](plan/bubble_lod_plan_v2.md) |
 | `godot-cpp/` | Official Godot C++ bindings, as a git submodule |
 | `SConstruct`, `CMakeLists.txt` | SCons build (primary, both profiles) and CMake alternative (C++ profile only) |
@@ -225,6 +225,7 @@ addons/bubble_lod/docs/api.md
 addons/bubble_lod/docs/architecture.md
 addons/bubble_lod/docs/install.md
 addons/bubble_lod/docs/performance.md
+addons/bubble_lod/docs/quickstart.md
 ```
 
 The packaged README contains only the user-facing part of this file (everything above the `addon-readme-end` marker), so it does not link to build scripts or internal docs. The script copies only platform directories that exist and rewrites the manifest to list only libraries actually present in the zip, as the Asset Store requires. Build every variant you advertise before packaging; `-Platform all` includes every built platform in one zip.
@@ -271,6 +272,7 @@ godot --path demo --headless --script res://test/determinism.gd
 
 ## Documentation
 
+- [`docs/quickstart.md`](docs/quickstart.md) — walkthrough: manager, archetypes, spawn, tuning, next steps.
 - [`docs/install.md`](docs/install.md) — install, upgrade, uninstall and troubleshooting for the release zip.
 - [`docs/api.md`](docs/api.md) — GDScript-facing reference: properties, methods, signals, handles, state dictionaries.
 - [`docs/architecture.md`](docs/architecture.md) — tier model, data layout, lifecycle, pooling, watchdog, tick loop, build profiles, far-visual band, persistence.
