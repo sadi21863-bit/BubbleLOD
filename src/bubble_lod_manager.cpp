@@ -410,20 +410,46 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 		}
 
 		const int32_t count = static_cast<int32_t>(archetype.far_indices.size());
-		if (archetype.far_multimesh->get_instance_count() < count) {
-			archetype.far_multimesh->set_instance_count(count);
+		uint32_t far_capacity = archetype.far_capacity;
+		if (far_capacity < static_cast<uint32_t>(count)) {
+			uint32_t new_capacity = (far_capacity == 0) ? 1u : far_capacity;
+			while (new_capacity < static_cast<uint32_t>(count)) {
+				new_capacity *= 2u;
+			}
+			if (archetype.far_buffer.resize(static_cast<int64_t>(new_capacity) * 12) != OK) {
+				ERR_PRINT("bubble_lod: failed to resize the far-visual buffer.");
+				continue;
+			}
+			archetype.far_multimesh->set_instance_count(static_cast<int32_t>(new_capacity));
+			archetype.far_capacity = new_capacity;
 		}
 		archetype.far_multimesh->set_visible_instance_count(count);
 
+		float *data = archetype.far_buffer.ptrw();
 		AABB bounds(sim_.get_position(archetype.far_indices[0]), Vector3());
 		for (int32_t j = 0; j < count; ++j) {
 			const uint32_t index = archetype.far_indices[static_cast<size_t>(j)];
 			const SimState::ColdMeta &meta = sim_.meta(index);
 			const Vector3 position = sim_.get_position(index);
 			const Basis basis(Vector3::UP, meta.rot_y, archetype.far_scale);
-			archetype.far_multimesh->set_instance_transform(j, Transform3D(basis, position));
+			const size_t base = static_cast<size_t>(j) * 12u;
+			// MultiMesh 3D buffer layout: three basis rows, each followed by
+			// the matching origin component.
+			data[base + 0] = basis.rows[0][0];
+			data[base + 1] = basis.rows[0][1];
+			data[base + 2] = basis.rows[0][2];
+			data[base + 3] = position.x;
+			data[base + 4] = basis.rows[1][0];
+			data[base + 5] = basis.rows[1][1];
+			data[base + 6] = basis.rows[1][2];
+			data[base + 7] = position.y;
+			data[base + 8] = basis.rows[2][0];
+			data[base + 9] = basis.rows[2][1];
+			data[base + 10] = basis.rows[2][2];
+			data[base + 11] = position.z;
 			bounds.expand_to(position);
 		}
+		archetype.far_multimesh->set_buffer(archetype.far_buffer);
 		bounds.grow_by(2.0f);
 		archetype.far_multimesh->set_custom_aabb(bounds);
 		archetype.far_instance->set_visible(true);

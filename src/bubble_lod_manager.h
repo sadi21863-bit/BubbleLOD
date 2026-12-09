@@ -118,6 +118,8 @@ private:
 		MultiMeshInstance3D *far_instance = nullptr;
 		Vector3 far_scale = Vector3(1.0, 1.0, 1.0);
 		std::vector<uint32_t> far_indices;
+		PackedFloat32Array far_buffer;
+		uint32_t far_capacity = 0;
 	};
 
 	struct ActivationCandidate {
