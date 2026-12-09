@@ -10,7 +10,8 @@
         addons/bubble_lod/<platform>/...
         addons/bubble_lod/LICENSE.md
         addons/bubble_lod/README.md
-        addons/bubble_lod/docs/...
+        addons/bubble_lod/docs/api.md
+        addons/bubble_lod/docs/architecture.md
 
     Build the library first (see README) so demo/bin/<platform>/ exists. The
     script copies only platform directories that are present; missing platforms
@@ -53,7 +54,12 @@ New-Item -ItemType Directory -Force -Path $addonDir | Out-Null
 Copy-Item -LiteralPath (Join-Path $repoRoot "LICENSE.md") -Destination $addonDir
 Copy-Item -LiteralPath (Join-Path $repoRoot "THIRD_PARTY_NOTICES.md") -Destination $addonDir
 Copy-Item -LiteralPath (Join-Path $repoRoot "README.md") -Destination $addonDir
-Copy-Item -LiteralPath (Join-Path $repoRoot "docs") -Destination $addonDir -Recurse
+# Publisher-facing docs (publishing.md, asset-store-listing.md) stay out of the
+# user-facing addon zip.
+$addonDocs = Join-Path $addonDir "docs"
+New-Item -ItemType Directory -Force -Path $addonDocs | Out-Null
+Copy-Item -LiteralPath (Join-Path $repoRoot "docs/api.md") -Destination $addonDocs
+Copy-Item -LiteralPath (Join-Path $repoRoot "docs/architecture.md") -Destination $addonDocs
 
 $requested = if ($Platform -eq "all") {
     @("windows", "linux", "macos", "ios", "android", "web")

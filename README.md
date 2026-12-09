@@ -121,7 +121,8 @@ addons/bubble_lod/<platform>/...
 addons/bubble_lod/LICENSE.md
 addons/bubble_lod/THIRD_PARTY_NOTICES.md
 addons/bubble_lod/README.md
-addons/bubble_lod/docs/...
+addons/bubble_lod/docs/api.md
+addons/bubble_lod/docs/architecture.md
 ```
 
 The script copies only platform directories that exist and rewrites the manifest to list only libraries actually present in the zip, as the Asset Store requires. Build every variant you advertise before packaging; `-Platform all` includes every built platform in one zip.
