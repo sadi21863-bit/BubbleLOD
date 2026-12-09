@@ -1,7 +1,7 @@
 # Asset Store listing — BubbleLOD 0.1.0
 
-Ready-to-paste copy for the Godot Asset Store submission. Items marked
-**PUBLISHER DECISION** need a choice before submitting.
+Ready-to-paste copy for the Godot Asset Store submission. Pricing and the AI
+disclosure are already filled in; confirm both against the live form.
 
 ## Store fields
 
@@ -16,7 +16,7 @@ Ready-to-paste copy for the Godot Asset Store submission. Items marked
 | Minimum Godot | 4.6 |
 | Maximum Godot (tested) | 4.7.2 stable; the same library passes on 4.8 RC 2 |
 | Version | 0.1.0 |
-| Price | **PUBLISHER DECISION** |
+| Price | Free — the Store's pricing tab is free-only during the beta (optional donations link) |
 | Icon | `assets/icon.png` (512×512) |
 | Thumbnail | `assets/thumbnail.png` (1280×720, 16:9) |
 | Artifact | `dist/bubble_lod-addon.zip` from `release.yml` (one zip, five platforms) |
@@ -143,8 +143,9 @@ every library it advertises is present.
 
 ## AI disclosure
 
-**PUBLISHER DECISION — required field.** Suggested wording, to be confirmed
-against the current form:
+**Required field** because parts of the code and docs were AI-assisted. The form
+asks whether AI was used; use the wording below (trim it to the form's length
+limit if needed):
 
 > Parts of this asset's code and documentation were produced with AI
 > assistance. All code is reviewed, built and tested by the publisher; the
@@ -191,10 +192,15 @@ Suggested additional screenshots (optional for 0.1.0):
 1. `release.yml` run finishes green; download `bubble_lod-addon.zip` and
    `SHA256SUMS.txt` from the run (or the GitHub Release for a tag).
 2. Open the zip, confirm `addons/bubble_lod/` is the only top-level entry and
-   the filtered manifest lists only the five shipped platforms.
+   the filtered manifest lists only the shipped platforms (ten entries: debug +
+   release × five platforms).
 3. Copy `addons/bubble_lod` into a fresh Godot 4.7 project; confirm
    `BubbleLODManager` appears in Create Node and the class reference loads.
 4. Run the demo in that project and move the player; confirm activations,
    deactivations and the far band.
-5. Submit zip + thumbnail + screenshots; fill min/max Godot version, price and
-   the AI disclosure.
+5. Submit zip + thumbnail + screenshots; fill min/max Godot version and confirm
+   the free price and the AI disclosure.
+
+Latest verified pass (2026-12-09, run `48244505403`): zip 3.04 MB, ten manifest
+entries present, SHA-256 matched, and a fresh-project probe registered the class
+(225 methods) with Godot 4.7.2.
