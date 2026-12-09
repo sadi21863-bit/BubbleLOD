@@ -17,7 +17,7 @@ func _ready() -> void:
 ```
 
 - The third argument is the pool size for that archetype.
-- The archetype scene must contain a `MeshInstance3D`; the far-visual band uses the first one it finds, including its mesh and material.
+- For the far-visual band, the archetype scene should contain a `MeshInstance3D`; the band uses the first one it finds, including its mesh and material. Without one, entities are still pooled and simulated, but the far band is not drawn for that archetype.
 - Register every archetype before spawning entities of that type.
 
 ## 2. Spawn entities
@@ -42,7 +42,7 @@ Run the scene. The manager ticks itself in `_physics_process()`:
 - Entities outside stay in flat arrays and integrate their velocity at `sim_tick_hz` (default 30 Hz).
 - The optional far-visual band mirrors frozen entities up to `far_visual_radius` (default 450 m) into one MultiMesh per archetype.
 
-Move the player and watch `debug_stats()` or the demo overlay: `active` should stay bounded by the pool and your radius, while `frozen` grows with the population.
+Move the player and watch `debug_stats()` or the demo overlay: `active` should track the number of entities inside the radius, while `frozen` grows with the population.
 
 ## 4. Tune
 
