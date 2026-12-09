@@ -59,7 +59,7 @@ The Asset Store is in beta and is the successor to the Asset Library. They do no
 | AI disclosure | Required if AI-assisted | Not part of the form |
 | Shared libraries | Every library listed in `.gdextension` must be present | Not explicitly checked |
 
-Store listing also needs: English name/summary/description, license text with copyright, source link, screenshots, and a changelog. The repository includes `assets/thumbnail.png` (1280×720, 16:9) and `assets/icon.png` (512×512) as starting points; regenerate them with `python scripts/generate_brand_assets.py`. Keep the `cpp` profile as the default; mention the optional `simulation_profile=hybrid` build in the description.
+Store listing also needs: English name/summary/description, license text with copyright, source link, screenshots, and a changelog. The repository includes `assets/thumbnail.png` (1280×720, 16:9) and `assets/icon.png` (512×512) as starting points; regenerate them with `python scripts/generate_brand_assets.py`. A 1280×720 demo screenshot lives at `demo/screenshots/demo-01.png`; recapture it with `godot --path demo --resolution 1280x720 --script res://test/capture.gd` (needs a real window). Keep the `cpp` profile as the default; mention the optional `simulation_profile=hybrid` build in the description. Ready-to-paste listing copy, the AI-disclosure wording, a media checklist and pre-submission checks live in [`docs/asset-store-listing.md`](asset-store-listing.md).
 
 ## CI status
 

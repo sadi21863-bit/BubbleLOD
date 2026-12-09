@@ -30,6 +30,7 @@ func _ready() -> void:
 	add_child(layer)
 	_label = Label.new()
 	_label.position = Vector2(16, 12)
+	_label.add_theme_font_size_override("font_size", 22)
 	_label.add_theme_color_override("font_color", Color.WHITE)
 	_label.add_theme_color_override("font_shadow_color", Color.BLACK)
 	_label.add_theme_constant_override("shadow_offset_x", 2)
@@ -43,8 +44,10 @@ func _make_ring(color: Color) -> MeshInstance3D:
 	var mesh := TorusMesh.new()
 	mesh.inner_radius = 0.985
 	mesh.outer_radius = 1.0
-	mesh.rings = 4
-	mesh.ring_segments = ring_segments
+	# `rings` is the number of segments around the torus (the circle we see);
+	# `ring_segments` is the tube cross-section. Keep the circle smooth.
+	mesh.rings = ring_segments
+	mesh.ring_segments = 6
 
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

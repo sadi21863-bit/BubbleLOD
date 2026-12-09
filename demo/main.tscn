@@ -1,10 +1,48 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://performance_tracker.gd" id="1_pt"]
 [ext_resource type="Script" path="res://debug_overlay.gd" id="2_overlay"]
 
+[sub_resource type="ProceduralSkyMaterial" id="1_sky"]
+sky_top_color = Color(0.0157, 0.0392, 0.0863, 1)
+sky_horizon_color = Color(0.0706, 0.1216, 0.1961, 1)
+sky_curve = 0.15
+ground_bottom_color = Color(0.0078, 0.0157, 0.0314, 1)
+ground_horizon_color = Color(0.0549, 0.0863, 0.1333, 1)
+
+[sub_resource type="Sky" id="2_sky"]
+sky_material = SubResource("1_sky")
+
+[sub_resource type="Environment" id="3_env"]
+background_mode = 2
+sky = SubResource("2_sky")
+ambient_light_source = 3
+ambient_light_color = Color(0.451, 0.584, 0.706, 1)
+ambient_light_energy = 0.55
+tonemap_mode = 3
+glow_enabled = true
+glow_intensity = 0.6
+fog_enabled = true
+fog_light_color = Color(0.0471, 0.0784, 0.1216, 1)
+fog_density = 0.0012
+
+[sub_resource type="PlaneMesh" id="4_ground"]
+size = Vector2(4000, 4000)
+
+[sub_resource type="StandardMaterial3D" id="5_ground"]
+albedo_color = Color(0.129, 0.169, 0.22, 1)
+roughness = 0.95
+
 [node name="Root" type="Node3D"]
 script = ExtResource("1_pt")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("3_env")
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.5, 0)
+mesh = SubResource("4_ground")
+surface_material_override/0 = SubResource("5_ground")
 
 [node name="SimManager" type="BubbleLODManager" parent="."]
 player_path = NodePath("../Player")
@@ -12,12 +50,15 @@ player_path = NodePath("../Player")
 [node name="Player" type="Node3D" parent="."]
 
 [node name="Camera3D" type="Camera3D" parent="Player"]
-transform = Transform3D(1, 0, 0, 0, 0.819152, -0.573576, 0, 0.573576, 0.819152, 0, 120, 160)
+position = Vector3(0, 90, 140)
+rotation_degrees = Vector3(-28, 0, 0)
 current = true
+fov = 68.0
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-50, -30, 0)
-shadow_enabled = false
+light_energy = 1.4
+light_color = Color(1, 0.941, 0.847, 1)
 
 [node name="DebugOverlay" type="Node3D" parent="."]
 script = ExtResource("2_overlay")

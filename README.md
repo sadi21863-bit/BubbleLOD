@@ -10,6 +10,29 @@
 
 **CI (2026-12-07):** the GitHub Actions matrix is green — all seven build legs (Linux/Windows/macOS/Android/Web `cpp`, plus Linux/Windows `hybrid`), both Ubuntu/Windows smoke tests, and the **Godot 4.8 RC 2** compatibility smoke test pass. The web leg builds `threads=no` for Godot's default single-threaded export. Windows CI uses MinGW, so the MSVC path remains locally unverified.
 
+## Quick start
+
+Add a `BubbleLODManager` child next to your player node, then register one scene per entity type and spawn entities:
+
+```gdscript
+extends Node3D
+
+@onready var sim: BubbleLODManager = $SimManager
+
+func _ready() -> void:
+    sim.player_path = ^"../Player"            # the focus follows this Node3D
+    sim.register_archetype("wanderer", preload("res://Wanderer.tscn"), 256)
+
+    for i in 10_000:
+        var pos := Vector3(randf_range(-1000, 1000), 0, randf_range(-1000, 1000))
+        var handle := sim.spawn("wanderer", pos, randf() * TAU)
+        sim.set_entity_velocity(handle, Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)))
+```
+
+The manager ticks itself in `_physics_process()`. Entities inside `activate_radius` receive pooled nodes; entities outside stay in flat arrays and integrate their velocity at `sim_tick_hz`. Active nodes are authoritative — move them from your own gameplay code, or connect `entity_activated` to attach logic. The optional far-visual band mirrors frozen entities up to `far_visual_radius` in one `MultiMeshInstance3D` per archetype, using the first `MeshInstance3D` found in the archetype scene.
+
+See [`docs/api.md`](docs/api.md) for the full property/method/signal reference and [`docs/architecture.md`](docs/architecture.md) for the tier model and save format.
+
 ## Repository layout
 
 | Path | Contents |
@@ -144,4 +167,5 @@ godot --path demo --headless --script res://test/determinism.gd
 - [`docs/api.md`](docs/api.md) — GDScript-facing reference: properties, methods, signals, handles, state dictionaries.
 - [`docs/architecture.md`](docs/architecture.md) — tier model, data layout, lifecycle, pooling, watchdog, tick loop, build profiles, far-visual band, persistence.
 - [`docs/publishing.md`](docs/publishing.md) — release checklist, addon packaging, CI status.
+- [`docs/asset-store-listing.md`](docs/asset-store-listing.md) — ready-to-paste store copy, media checklist and submission checks.
 - [`plan/bubble_lod_plan_v2.md`](plan/bubble_lod_plan_v2.md) — canonical design and milestone plan.
