@@ -218,6 +218,39 @@ jobs:
         run: |
           & "./godot/Godot_v4.7.2-stable_win64.exe" --path demo --headless --script res://test/run_tests.gd
 
+  # The Windows legs above use MinGW (the setup action's default). This job
+  # compiles the same sources with MSVC, the default toolchain for Windows
+  # exporters, and runs the suite against the resulting DLL.
+  build-msvc:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Setup godot-cpp (MSVC)
+        uses: ./godot-cpp/.github/actions/setup-godot-cpp
+        with:
+          platform: windows
+          windows-compiler: msvc
+
+      - name: Build GDExtension (MSVC)
+        shell: sh
+        run: |
+          scons platform=windows arch=x86_64 target=template_debug precision=single simulation_profile=cpp
+
+      - name: Download Godot 4.7.2-stable editor (Windows)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip" -OutFile "godot.zip"
+          Expand-Archive -Path "godot.zip" -DestinationPath "godot"
+
+      - name: Run headless test suite (MSVC)
+        shell: pwsh
+        run: |
+          & "./godot/Godot_v4.7.2-stable_win64.exe" --path demo --headless --script res://test/run_tests.gd
+
   # Pre-release compatibility gate: the same 4.7-built Linux library must load
   # and pass the headless suite on the imminent 4.8 stable. This catches class-registration
   # and ABI assumptions before the release lands.
