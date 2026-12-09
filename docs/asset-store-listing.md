@@ -115,9 +115,11 @@ addons/bubble_lod/
   LICENSE.md  THIRD_PARTY_NOTICES.md  README.md  docs/...
 ```
 
-Release libraries for Windows x86_64, Linux x86_64, macOS universal, Android
-arm64 and single-threaded Web (wasm32). The manifest is filtered to exactly
-those platforms, so every library it advertises is present.
+Debug (editor) and release (export) libraries for Windows x86_64, Linux x86_64,
+macOS universal, Android arm64 and single-threaded Web (wasm32). Both variants
+ship because the stock editor only loads `template_debug`, while exported games
+load `template_release`. The manifest is filtered to exactly those platforms, so
+every library it advertises is present.
 
 ### Requirements and limits
 
@@ -168,13 +170,14 @@ Initial release.
 |---|---|
 | 16:9 thumbnail, 1280×720 | `assets/thumbnail.png` — present |
 | Square icon, 512×512 | `assets/icon.png` — present |
-| Screenshots, 16:9 ≥ 1280×720 | `demo/screenshots/demo-01.png` (1280×720) — present; recapture with `demo/test/capture.gd` after changing the demo |
+| Screenshots, 16:9 ≥ 1280×720 | `demo/screenshots/demo-01.png` (overview) and `demo-02.png` (bubble rings) — present; recapture with `demo/test/capture.gd` after changing the demo |
 | Trailer / GIF | Optional, not planned for 0.1.0 |
 
-Capture command (needs a real window; headless rendering is blank):
+Capture commands (need a real window; headless rendering is blank):
 
 ```shell
 godot --path demo --resolution 1280x720 --script res://test/capture.gd
+godot --path demo --resolution 1280x720 --script res://test/capture.gd -- --out=demo-02.png --height=150 --back=320 --pitch=-22
 ```
 
 Suggested additional screenshots (optional for 0.1.0):

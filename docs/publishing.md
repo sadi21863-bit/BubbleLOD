@@ -22,7 +22,7 @@ Bump the version in `rust/Cargo.toml` only when the Rust ABI changes; `sim_core_
 
 2. **Class reference is embedded.** The SCons build compiles `doc_classes/BubbleLODManager.xml` through `GodotCPPDocData`; a malformed XML fails the build. Do not rely on a cold `godot --headless --editor --quit` import until Godot PR #123658 lands — the upstream editor-doc callback can crash. Seed `demo/.godot/extension_list.cfg` first if an editor pass is required.
 
-3. **Release libraries.** Use the CI `make_build.yml` workflow (or local `template_release` builds) for every platform you intend to ship. The stock editor only loads `template_debug` + `single`; exported games load the release libraries.
+3. **Release libraries.** Use the CI `release.yml` workflow (or local `template_release` builds) for every platform you intend to ship. A usable zip needs **both** variants: the stock editor only loads `template_debug` + `single`, while exported games load `template_release`. `release.yml` builds both per platform for that reason.
 
 4. **Web is single-threaded.** Godot's default web export is single-threaded and uses the `nothreads` feature tag. Build the web library with `threads=no`; the manifest points at `*.wasm32.nothreads.wasm`. A threaded web export would need a separate binary and separate manifest keys.
 
@@ -36,7 +36,7 @@ Bump the version in `rust/Cargo.toml` only when the Rust ABI changes; `sim_core_
 
 6. **Smoke-test the zip in a fresh project.** Copy `addons/bubble_lod` into a new Godot project, open it, and confirm `BubbleLODManager` appears in the Create Node dialog and in the editor help. Check that the packaged manifest contains only the files in the zip.
 
-7. **Tag and publish.** `release.yml` runs on a `v*` tag: it builds `template_release` libraries for Linux x86_64, Windows x86_64, macOS-universal, Android-arm64 and Web (single-threaded), packages one all-platform addon zip, writes `SHA256SUMS.txt`, and attaches both to a GitHub Release. Create the release notes in the tag, then submit the zip to the **Godot Asset Store** (successor to the Asset Library).
+7. **Tag and publish.** `release.yml` runs on a `v*` tag: it builds `template_debug` and `template_release` libraries for Linux x86_64, Windows x86_64, macOS-universal, Android-arm64 and Web (single-threaded), packages one all-platform addon zip, writes `SHA256SUMS.txt`, and attaches both to a GitHub Release. Create the release notes in the tag, then submit the zip to the **Godot Asset Store** (successor to the Asset Library).
 
    ```powershell
    git tag v0.1.0
