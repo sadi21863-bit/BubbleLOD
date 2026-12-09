@@ -205,6 +205,8 @@ Suggested additional screenshots (optional for 0.1.1):
 5. Submit zip + thumbnail + screenshots; fill min/max Godot version and confirm
    the free price and the AI disclosure.
 
-Latest verified pass (2026-12-09, run `48244505403`): zip 3.04 MB, ten manifest
-entries present, SHA-256 matched, and a fresh-project probe registered the class
-(225 methods) with Godot 4.7.2.
+Latest verified pass (2026-12-09, tag `v0.1.1`, run `48263469793`): zip
+3,187,449 bytes (3.04 MiB), ten manifest entries present, SHA-256
+`25f92bfd03602f485ec469d0327dcc20a08bff999bb15abd93dd2a4e1b722568`
+matched, and a fresh-project probe registered the class and returned an empty
+`debug_stats()` snapshot with Godot 4.7.2.

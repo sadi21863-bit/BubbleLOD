@@ -116,6 +116,11 @@ After the `SConstruct` profile-isolation change, both profiles were rebuilt and 
   published the GitHub Release with `bubble_lod-addon.zip` (3,185,673 bytes,
   SHA-256 `dbafb987…cd912`) and `SHA256SUMS.txt`; the downloaded assets match,
   and the zip again has ten manifest entries and only `addons/` at the root.
+- Tag `v0.1.1` (commit `61fd468`, run `48263469793`) repackaged the addon with
+  the user-facing README and the install/performance docs: 18 files,
+  3,187,449 bytes, SHA-256 `25f92bfd…722568`, ten manifest entries. The packaged
+  README contains no build/CI sections and no screenshot embeds, and a
+  fresh-project probe on Godot 4.7.2 passed against the downloaded zip.
 
 
 ## How the API was checked
