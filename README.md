@@ -4,11 +4,11 @@
 
 `BubbleLOD` is a Godot 4.7 GDExtension that keeps large entity populations cheap by splitting them into simulation tiers. Entities near the focus point are backed by pooled `Node3D`s; everything else exists only in flat numeric arrays advanced at a low fixed rate. A hysteresis proximity bubble moves entities between the two as the focus moves.
 
-**Status: M0–M4 implemented; optional M5 far-visual band implemented.** Implemented: the `BubbleLODManager` class, the SoA entity store, the C++ fixed-rate tick, per-archetype pooling with an optional hard cap, activation/deactivation with hysteresis and budget, the external-deletion watchdog, pause/time-scale gating, versioned save/load with checksums and fuzzing, a public velocity API, `focus_lost` handling, a per-archetype `MultiMeshInstance3D` far-visual band, the debug/introspection API, the headless T1–T19 suite, and a demo debug overlay. Still open: publishing (M6) and MSVC validation.
+**Status: M0–M6 complete; 0.1.0 packaged.** Implemented: the `BubbleLODManager` class, the SoA entity store, the C++ fixed-rate tick, per-archetype pooling with an optional hard cap, activation/deactivation with hysteresis and budget, the external-deletion watchdog, pause/time-scale gating, versioned save/load with checksums and fuzzing, a public velocity API, `focus_lost` handling, a per-archetype `MultiMeshInstance3D` far-visual band, the debug/introspection API, the headless T1–T19 suite, a demo debug overlay, and the Asset Store packaging pipeline (debug + release libraries for five platforms in one zip).
 
 **Verified locally (2026-12-05/09):** both profiles built with MinGW-w64 GCC 16.2.0 + SCons 4.11.1 and passed the full T1–T19 suite with **0 failures** under **Godot 4.7.2-stable** headless. The same suite also passes on **Godot 4.8 RC 2** (Windows editor). This includes save/load round-trip, parser fuzzing, corruption rejection, pool-cap, time-scale, velocity-integration, focus-loss, and far-band tests. The hybrid profile linked the Rust 1.99.1 GNU staticlib. The demo scene boots headlessly with 10,000 moving entities and reports roughly 0.5–1.5 ms per simulation tick (warm; the first far-visual tick includes MultiMesh setup).
 
-**CI (2026-12-07):** the GitHub Actions matrix is green — all seven build legs (Linux/Windows/macOS/Android/Web `cpp`, plus Linux/Windows `hybrid`), both Ubuntu/Windows smoke tests, and the **Godot 4.8 RC 2** compatibility smoke test pass. The web leg builds `threads=no` for Godot's default single-threaded export. Windows CI uses MinGW, so the MSVC path remains locally unverified.
+**CI (2026-12-09):** the GitHub Actions matrix is green — all seven build legs (Linux/Windows/macOS/Android/Web `cpp`, plus Linux/Windows `hybrid`), both Ubuntu/Windows smoke tests, the **Godot 4.8 RC 2** compatibility smoke test, and a dedicated **MSVC** build-and-test leg on `windows-latest`. The web leg builds `threads=no` for Godot's default single-threaded export. [`release.yml`](.github/workflows/release.yml) builds debug and release libraries for the five shipped platforms, packages the Asset Store zip, and attaches it plus `SHA256SUMS.txt` to the `v0.1.0` GitHub Release.
 
 ## Quick start
 
@@ -169,4 +169,5 @@ godot --path demo --headless --script res://test/determinism.gd
 - [`docs/architecture.md`](docs/architecture.md) — tier model, data layout, lifecycle, pooling, watchdog, tick loop, build profiles, far-visual band, persistence.
 - [`docs/publishing.md`](docs/publishing.md) — release checklist, addon packaging, CI status.
 - [`docs/asset-store-listing.md`](docs/asset-store-listing.md) — ready-to-paste store copy, media checklist and submission checks.
+- [`CHANGELOG.md`](CHANGELOG.md) — release history, starting with 0.1.0.
 - [`plan/bubble_lod_plan_v2.md`](plan/bubble_lod_plan_v2.md) — canonical design and milestone plan.
