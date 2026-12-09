@@ -136,9 +136,9 @@ Active nodes must not be reparented by gameplay: leaving the tree is treated as 
 
 ## Far-visual band
 
-`far_visual_radius` (default 450 m, 0 disables) adds an optional T1 tier. For each archetype, `register_archetype()` extracts the first `MeshInstance3D` from the scene (including children), remembers its mesh, first active material, and local scale, and lazily creates one `MultiMeshInstance3D` with `instance_count` equal to the current band population. The instance is `top_level` so transforms are world-space even when the manager is nested.
+`far_visual_radius` (default 450 m, 0 disables) adds an optional T1 tier. For each archetype, `register_archetype()` extracts the first `MeshInstance3D` from the scene (including children), remembers its mesh, first active material, and local scale, and lazily creates one `MultiMeshInstance3D` whose instance capacity grows with the band population. The instance is `top_level` so transforms are world-space even when the manager is nested.
 
-At the end of each tick, `update_far_visuals(focus)` scans frozen slots and writes `Transform3D(yaw * archetype_scale, position)` for those with `activate_radius < dist <= far_visual_radius`. The MultiMesh is one draw call per archetype; band entities remain node-less and have no gameplay logic. Active and unsynced slots are excluded, and a zero/disabled radius hides every far instance. Far instances disable shadows and GI and receive a per-tick `custom_aabb` covering the band, avoiding runtime AABB recalculation and shadow/GI passes.
+At the end of each tick, `update_far_visuals(focus)` scans frozen slots and writes `Transform3D(yaw * archetype_scale, position)` for those with `activate_radius < dist <= far_visual_radius`. Transforms are packed into a growable `PackedFloat32Array` and uploaded with one `MultiMesh.set_buffer()` per archetype; the instance capacity doubles as needed and `visible_instance_count` hides the unused tail, so a tick uploads one buffer instead of one call per instance. The MultiMesh is one draw call per archetype; band entities remain node-less and have no gameplay logic. Active and unsynced slots are excluded, and a zero/disabled radius hides every far instance. Far instances disable shadows and GI and receive a per-tick `custom_aabb` covering the band, avoiding runtime AABB recalculation and shadow/GI passes.
 
 ## Tick loop
 
@@ -191,7 +191,7 @@ u32 slot_count (= capacity)
 u32 free_count | u32 free_index*
 ```
 
-The payload is validated in full before anything is committed. Checks run on magic/version, payload size, checksum, slot count, generation range, state codes, archetype ids, `alive_count`, and the free-list set. A corrupt snapshot returns `ERR_FILE_CORRUPT` and leaves the running world untouched; an unknown magic/version returns `ERR_FILE_UNRECOGNIZED`.
+The payload is validated in full before anything is committed. Checks run on magic/version, payload size, checksum, slot count, generation range, state codes, archetype ids, `alive_count`, and the free-list set. A claimed capacity must also fit its minimum 55-byte slots in the remaining payload, so a tiny crafted file cannot trigger large allocations. A corrupt snapshot returns `ERR_FILE_CORRUPT` and leaves the running world untouched; an unknown magic/version returns `ERR_FILE_UNRECOGNIZED`. T19 fuzzes the parser with truncations, bit flips, byte overwrites, and a crafted capacity bomb.
 
 ACTIVE slots are serialized as FROZEN after active node transforms are read back, so nodes are never part of a save and `save -> load -> save` is byte-identical. On load, existing active nodes are parked into their old archetype pools, the loaded `SimState` is moved in, and runtime archetype ids are remapped by name. All loaded entities therefore start in the frozen/unsynced tiers and re-activate through the normal bubble logic.
 
@@ -200,6 +200,17 @@ ACTIVE slots are serialized as FROZEN after active node transforms are read back
 ## Threading
 
 Everything runs on the main thread: `_physics_process`, `run_tick`, instantiation, reparenting, signal emission, and `debug_force_tick()`. There are no locks, no `WorkerThreadPool` usage, and no cross-thread state. Scene-tree mutation is therefore trivially main-thread-only.
+
+## Performance envelope
+
+`demo/test/benchmark.gd` measures the CPU path without rendering. On the development Windows machine (Godot 4.7.2 headless, 100k entities, 512-node pool, 300 m focus orbit, 240 forced ticks):
+
+| Far band | Median tick | p95 tick | Band instances |
+|---|---|---|---|
+| off (`far_visual_radius = 0`) | 8.1 ms | 39.9 ms | 0 |
+| on (`far_visual_radius = 450`) | 16.4 ms | 65.3 ms | 6,242 |
+
+Spawning 100k entities takes about 0.15–0.3 s. These are desktop numbers, not mobile ones: 100k is beyond the recommended count for a 60 Hz tick on the target Android hardware. The far band roughly doubles cost at this scale because the tick scans capacity once to integrate and again to rebuild band membership; disable it or use a smaller `far_visual_radius` when the CPU budget is tight. The 10k demo scene reports ~0.5–1.5 ms per tick.
 
 ## Known limitations
 

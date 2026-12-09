@@ -10,7 +10,7 @@ namespace godot {
 
 namespace {
 
-constexpr uint64_t FNV_OFFSET_BASIS = 1469598103934665603ULL;
+constexpr uint64_t FNV_OFFSET_BASIS = 14695981039346656037ULL;
 constexpr uint64_t FNV_PRIME = 1099511628211ULL;
 
 uint64_t fnv1a(const uint8_t *p_data, size_t p_len) {
@@ -414,6 +414,14 @@ Error SimState::deserialize(const PackedByteArray &p_bytes) {
 
 	const uint32_t slot_count = cursor.u32();
 	if (!cursor.ok || slot_count != capacity) {
+		return ERR_FILE_CORRUPT;
+	}
+	// Each serialized slot occupies at least 55 bytes (see serialize()). Reject
+	// a capacity that the remaining payload cannot possibly hold before
+	// allocating planes for it; otherwise a tiny crafted file could make the
+	// loader reserve hundreds of megabytes.
+	constexpr uint64_t MIN_SLOT_BYTES = 55;
+	if (static_cast<uint64_t>(capacity) * MIN_SLOT_BYTES > static_cast<uint64_t>(cursor.remaining())) {
 		return ERR_FILE_CORRUPT;
 	}
 

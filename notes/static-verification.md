@@ -9,7 +9,7 @@ Scope: static audit of `src/` against godot-cpp 4.3 bindings (target runtime God
 - Include mismatches: **0** (22 distinct `godot_cpp/...` paths)
 - API mismatches: **0**
 - Local build: **succeeds** with MinGW-w64 GCC 16.2.0 + SCons 4.11.1, for both `simulation_profile=cpp` and `simulation_profile=hybrid`.
-- Headless suite: **T1–T18 pass, 0 failures** on Godot 4.7.2-stable with both the C++ and Rust tick cores.
+- Headless suite: **T1–T19 pass, 0 failures** on Godot 4.7.2-stable with both the C++ and Rust tick cores.
 - Rust unit tests: **3 pass** (`cargo test --release`).
 - Not verified: MSVC compile/link, CI runners, ABI on macOS/Linux, Rust cross-compilation for Android/web/macOS-universal.
 
@@ -43,22 +43,25 @@ This caught a second bug that only exists at SCons runtime: `SConstruct` is `exe
 Implemented and tested:
 
 - `SimState::serialize()` / `deserialize()`: magic `"HYSM"`, version 1, payload size, FNV-1a 64 checksum, per-slot cold metadata + position/velocity planes + free list.
+  - T19 caught two pre-release header bugs: the constant encoded `"MSYH"` instead of the documented `"HYSM"`, and the FNV offset basis had a missing digit (`1469598103934665603` instead of `14695981039346656037`). Both are fixed; version-1 snapshots from older builds are rejected by the magic check.
+  - `deserialize()` now rejects a claimed capacity larger than the remaining payload can possibly hold (`capacity * 55 > remaining`), before allocating per-slot planes.
 - `save_world()` / `load_world()` with full validation before commit; corrupt or version-mismatched files leave the live world untouched.
 - ACTIVE slots are written back and serialized as FROZEN, so no nodes are persisted and `save -> load -> save` is byte-identical.
 - `pool_max_size` hard cap (0 = unlimited) in `acquire_node()`.
 - `simulate_when_paused` plus SceneTree-pause / `Engine.time_scale == 0` gating in `_physics_process()`.
-- T12 expanded to a full save/load/corrupt/version round trip, including overwriting an existing save; T14 covers the pool cap; T15 covers time-scale gating across real frames; T16 covers the velocity API and frozen integration; T17 covers `focus_lost` and freeze-all; T18 covers the far-visual band count and disable switch. Suite is now T1–T18, 0 failures.
+- T12 expanded to a full save/load/corrupt/version round trip, including overwriting an existing save; T14 covers the pool cap; T15 covers time-scale gating across real frames; T16 covers the velocity API and frozen integration; T17 covers `focus_lost` and freeze-all; T18 covers the far-visual band count and disable switch; T19 checks the header magic, mirrors FNV-1a in GDScript, fuzzes 48 truncations/bit flips/overwrites, and rejects a crafted capacity bomb. Suite is now T1–T19, 0 failures.
 - `save_world()` now writes a sibling `.tmp`, flushes/closes, and renames over the target; T12 also checks overwrite.
-- The far band disables shadows/GI and maintains a `custom_aabb` per archetype.
-- Godot **4.8 RC 2** runs the full T1–T18 suite with the 4.7-built library (Windows local; the Linux CI smoke leg `47763793163` passed).
+- The far band disables shadows/GI and maintains a `custom_aabb` per archetype. Transforms are written into one growable `PackedFloat32Array` per archetype and uploaded with a single `MultiMesh.set_buffer()`; instance capacity doubles (never shrinks) and `visible_instance_count` hides the unused tail. A Godot 4.7.2 probe confirmed the 3D buffer layout is three basis rows, each followed by its origin component.
+- Godot **4.8 RC 2** runs the full T1–T19 suite with the 4.7-built library (Windows local; the Linux CI smoke leg `47763793163` passed T1–T18 before T19 was added).
 - Demo debug overlay: activation/deactivation torus rings around the player plus a HUD with active/frozen/churn/sim_ms. It is demo-only GDScript and does not affect the extension.
+- `demo/test/benchmark.gd` scale run (Godot 4.7.2 headless, 100k entities, 240 ticks): median 8.1 ms/tick with the far band off and 16.4 ms/tick with it on (6,242 band instances); spawning 100k took ~0.15–0.3 s. Desktop CPU, not representative of mobile.
 - Optional M5 far band: `far_visual_radius` (default 450 m) streams frozen entities between the activate and far radii into one `MultiMeshInstance3D` per archetype. The first `MeshInstance3D` in the archetype scene supplies the mesh/material/scale; band entities remain node-less and are excluded from active/unsynced counts.
 
 ### CI (2026-12-06)
 
 The full GitHub Actions matrix is green (run `47636506038`): seven build legs
 (Linux/Windows/macOS/Android/Web `cpp`, Linux/Windows `hybrid`) and both
-Ubuntu/Windows smoke tests pass T1–T18.
+Ubuntu/Windows smoke tests passed T1–T18 in the last recorded run; T19 is in the suite for the next run.
 
 Two CI-only issues were found and fixed:
 
@@ -91,7 +94,7 @@ MinGW.
 
 One more real bug surfaced during the first test run: Godot's `PackedByteArray::resize()` returns an `Error` code (0 on success), **not** the new size. Both the serializer and the loader compared the return value to the requested length, so saves were full of zero bytes and loads failed with `ERR_OUT_OF_MEMORY`. The code now checks `resize(...) != OK`; the byte-equality test then passed.
 
-After the `SConstruct` profile-isolation change, both profiles were rebuilt and re-ran the full T1–T18 suite with 0 failures. Switching profiles now shows `godot-cpp ... is up to date` and recompiles only the three `src/*.cpp` files.
+After the `SConstruct` profile-isolation change, both profiles were rebuilt and re-ran the full T1–T18 suite with 0 failures. Switching profiles now shows `godot-cpp ... is up to date` and recompiles only the three `src/*.cpp` files. Both profiles were rerun on T1–T19 after the save-format and far-band changes, with 0 failures.
 
 `SConstruct` now clones the godot-cpp environment before applying `BUBBLE_LOD_ACTIVE_PROFILE` and the Rust link flags. Previously the define was appended to the shared environment, so alternating `simulation_profile` values invalidated every godot-cpp object signature and triggered a full ~935-file rebuild. The clone confines profile changes to `src/*.cpp` and the final link.
 

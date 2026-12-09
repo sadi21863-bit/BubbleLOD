@@ -2,10 +2,10 @@ extends SceneTree
 ## Headless test suite for the bubble_lod extension (BubbleLODManager).
 ## Run with:
 ##   godot --path demo --headless --script res://test/run_tests.gd
-## Exits 0 on success, 1 on any failure. Covers T1–T18: spawn/activation,
+## Exits 0 on success, 1 on any failure. Covers T1–T19: spawn/activation,
 ## hysteresis, budget, pooling and the hard cap, watchdog, despawn/reuse,
-## save/load/corruption/versioning, time-scale gating, velocity integration,
-## focus-loss freeze-all, and the far-visual band.
+## save/load/corruption/versioning/fuzzing, time-scale gating, velocity
+## integration, focus-loss freeze-all, and the far-visual band.
 ## The suite waits one process frame so the SceneTree root is inside the tree,
 ## then drives every transition explicitly via debug_set_focus() +
 ## debug_force_tick() (T15 awaits real frames to exercise the time policy).
@@ -49,6 +49,22 @@ func _has_handle(handles: Array, handle: int) -> bool:
 		if int(value) == handle:
 			return true
 	return false
+
+
+# FNV-1a 64 over the payload, mirroring SimState::fnv1a() in src/sim_state.cpp.
+# GDScript ints are 64-bit and multiply with two's-complement wrapping, so the
+# unsigned C++ result compares equal as a signed bit pattern.
+func _fnv1a(data: PackedByteArray) -> int:
+	var hash: int = -3750763034362895579
+	for byte in data:
+		hash = (hash ^ byte) * 1099511628211
+	return hash
+
+
+func _write_bytes(path: String, data: PackedByteArray) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_buffer(data)
+	file.close()
 
 
 func _initialize() -> void:
@@ -361,6 +377,81 @@ func _run_tests() -> void:
 	far_mgr.debug_force_tick(1.0 / 30.0)
 	_check(int(far_mgr.debug_stats().get("far_visual", -1)) == 0, "T18: far_visual_radius 0 disables the band")
 	far_mgr.free()
+
+	# T19: snapshot robustness. The header must spell "HYSM"; the C++ FNV-1a
+	# checksum must match a GDScript mirror; random truncations/bit flips/byte
+	# overwrites must all be rejected; and a crafted "capacity bomb" header must
+	# be rejected from the header alone instead of reserving planes for a huge
+	# claimed capacity.
+	var fuzz_base := "user://bubble_lod_test_fuzz_base.bin"
+	var fuzz_mutated := "user://bubble_lod_test_fuzz_mutated.bin"
+	var fuzz_bomb := "user://bubble_lod_test_fuzz_bomb.bin"
+	_check(mgr.save_world(fuzz_base) == OK, "T19: save baseline returns OK")
+	var base_bytes := FileAccess.get_file_as_bytes(fuzz_base)
+	var fuzz_total := int(mgr.debug_stats().get("total", -1))
+	_check(
+		base_bytes.slice(0, 4) == PackedByteArray([0x48, 0x59, 0x53, 0x4D]),
+		"T19: snapshot magic is HYSM"
+	)
+	var base_payload := base_bytes.slice(24)
+	var stored_checksum := base_bytes.decode_u64(16)
+	var computed_checksum := _fnv1a(base_payload)
+	_check(
+		computed_checksum == stored_checksum,
+		"T19: GDScript FNV-1a matches the stored checksum"
+	)
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 0xB0BB1E
+	var all_rejected := true
+	for i in 48:
+		var mutated := base_bytes.duplicate()
+		match i % 3:
+			0:
+				mutated.resize(rng.randi_range(0, base_bytes.size() - 1))
+			1:
+				var flip := rng.randi_range(0, mutated.size() - 1)
+				mutated[flip] = mutated[flip] ^ (1 << rng.randi_range(0, 7))
+			_:
+				var at := rng.randi_range(0, mutated.size() - 8)
+				for j in 8:
+					mutated[at + j] = rng.randi_range(0, 255)
+		_write_bytes(fuzz_mutated, mutated)
+		if mgr.load_world(fuzz_mutated) == OK:
+			all_rejected = false
+	_check(all_rejected, "T19: 48 random mutations are all rejected")
+	_check(
+		int(mgr.debug_stats().get("total", -1)) == fuzz_total,
+		"T19: failed fuzz loads leave the world intact"
+	)
+
+	var bomb_payload := PackedByteArray()
+	bomb_payload.resize(24)
+	bomb_payload.encode_u32(0, 1000000)  # claimed capacity
+	bomb_payload.encode_u32(4, 0)  # alive
+	bomb_payload.encode_u64(8, 1)  # next spawn serial
+	bomb_payload.encode_u32(16, 0)  # archetype count
+	bomb_payload.encode_u32(20, 1000000)  # slot count must equal capacity
+	var bomb := PackedByteArray()
+	bomb.resize(24)
+	bomb.encode_u32(0, 0x4D535948)
+	bomb.encode_u32(4, 1)
+	bomb.encode_u64(8, bomb_payload.size())
+	bomb.encode_u64(16, _fnv1a(bomb_payload))
+	bomb.append_array(bomb_payload)
+	_write_bytes(fuzz_bomb, bomb)
+	_check(mgr.load_world(fuzz_bomb) == ERR_FILE_CORRUPT, "T19: capacity bomb is rejected")
+	_check(
+		int(mgr.debug_stats().get("total", -1)) == fuzz_total,
+		"T19: capacity bomb leaves the world intact"
+	)
+	_check(
+		int(mgr.spawn("w", Vector3(14000, 0, 0), 0.0)) != 0,
+		"T19: spawning still works after fuzzing"
+	)
+
+	for path in [fuzz_base, fuzz_mutated, fuzz_bomb]:
+		DirAccess.remove_absolute(path)
 
 	# Cleanup: freeing the manager also frees its pooled child nodes; this
 	# proves no dangling node issues on teardown.

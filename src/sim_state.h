@@ -35,7 +35,7 @@ public:
 
 	// Versioned world snapshot. SAVE_MAGIC is "HYSM" in little-endian byte
 	// order; SAVE_VERSION is bumped whenever the payload layout changes.
-	static constexpr uint32_t SAVE_MAGIC = 0x4859534D;
+	static constexpr uint32_t SAVE_MAGIC = 0x4D535948;
 	static constexpr uint32_t SAVE_VERSION = 1;
 
 	struct ColdMeta {

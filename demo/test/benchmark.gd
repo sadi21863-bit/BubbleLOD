@@ -1,0 +1,103 @@
+extends SceneTree
+## Headless scale benchmark for BubbleLODManager.
+##
+## Run with:
+##   godot --path demo --headless --script res://test/benchmark.gd
+##   godot --path demo --headless --script res://test/benchmark.gd -- --count=250000
+##
+## The benchmark spawns entities across a 3000x3000 m field, sweeps the focus
+## along a 300 m orbit for 240 forced ticks, and reports spawn cost plus
+## tick-time percentiles. It measures the simulation/band update only; rendering
+## is absent in headless mode.
+
+const DEFAULT_COUNT := 100000
+const TICK_COUNT := 240
+const FIELD_HALF_EXTENT := 1500.0
+const FOCUS_ORBIT_RADIUS := 300.0
+
+
+func _initialize() -> void:
+	process_frame.connect(_run, CONNECT_ONE_SHOT)
+
+
+func _run() -> void:
+	var count := DEFAULT_COUNT
+	var far_enabled := true
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--count="):
+			count = maxi(1, int(arg.trim_prefix("--count=")))
+		elif arg == "--no-far":
+			far_enabled = false
+
+	var mgr := BubbleLODManager.new()
+	root.add_child(mgr)
+	mgr.activate_radius = 150.0
+	mgr.deactivate_radius = 180.0
+	mgr.far_visual_radius = 450.0 if far_enabled else 0.0
+	mgr.spawn_budget_per_frame = 64
+	mgr.pool_allow_grow = true
+	mgr.pool_max_size = 0
+	mgr.register_archetype("w", load("res://Wanderer.tscn") as PackedScene, 512)
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 0xB0BB1E
+
+	var spawn_start := Time.get_ticks_usec()
+	for i in count:
+		var handle := int(
+			mgr.spawn(
+				"w",
+				Vector3(
+					rng.randf_range(-FIELD_HALF_EXTENT, FIELD_HALF_EXTENT),
+					0.0,
+					rng.randf_range(-FIELD_HALF_EXTENT, FIELD_HALF_EXTENT)
+				),
+				rng.randf() * TAU
+			)
+		)
+		if handle == 0:
+			printerr("[bench] spawn failed at entity ", i)
+			quit(1)
+			return
+	var spawn_ms := float(Time.get_ticks_usec() - spawn_start) / 1000.0
+
+	# One untimed tick warms the pool and the far-visual MultiMesh capacity.
+	mgr.debug_set_focus(Vector3.ZERO)
+	mgr.debug_force_tick(1.0 / 30.0)
+
+	var samples: Array[float] = []
+	for i in TICK_COUNT:
+		var angle := float(i) / float(TICK_COUNT) * TAU
+		var focus := Vector3(cos(angle) * FOCUS_ORBIT_RADIUS, 0.0, sin(angle) * FOCUS_ORBIT_RADIUS)
+		var start := Time.get_ticks_usec()
+		mgr.debug_set_focus(focus)
+		mgr.debug_force_tick(1.0 / 30.0)
+		samples.append(float(Time.get_ticks_usec() - start) / 1000.0)
+
+	samples.sort()
+	var total := 0.0
+	for value in samples:
+		total += value
+	var stats := mgr.debug_stats()
+
+	print("[bench] entities=%d spawn_ms=%.1f" % [count, spawn_ms])
+	print(
+		"[bench] tick_ms p50=%.3f p95=%.3f max=%.3f mean=%.3f" % [
+			samples[samples.size() / 2],
+			samples[int(samples.size() * 0.95)],
+			samples[samples.size() - 1],
+			total / float(samples.size()),
+		]
+	)
+	print(
+		"[bench] active=%d frozen=%d far_visual=%d total=%d sim_ms=%.3f" % [
+			stats["active"],
+			stats["frozen"],
+			stats["far_visual"],
+			stats["total"],
+			stats["sim_ms_last_tick"],
+		]
+	)
+
+	mgr.free()
+	quit(0)
