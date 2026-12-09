@@ -380,8 +380,9 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 	const double activate_sq = activate_radius_ * activate_radius_;
 	const double far_sq = far_visual_radius_ * far_visual_radius_;
 	const uint32_t capacity = sim_.capacity();
+	const uint8_t *states = sim_.state_data();
 	for (uint32_t i = 0; i < capacity; ++i) {
-		if (sim_.state(i) != SimState::STATE_FROZEN) {
+		if (states[i] != SimState::STATE_FROZEN) {
 			continue;
 		}
 		auto it = archetypes_.find(sim_.meta(i).archetype_id);
@@ -641,8 +642,9 @@ void BubbleLODManager::run_tick(float p_delta) {
 		const uint32_t capacity = sim_.capacity();
 		float *positions = sim_.position_data();
 		const float *velocities = sim_.velocity_data();
+		const uint8_t *states = sim_.state_data();
 		for (uint32_t i = 0; i < capacity; ++i) {
-			if (sim_.state(i) != SimState::STATE_FROZEN) {
+			if (states[i] != SimState::STATE_FROZEN) {
 				continue;
 			}
 			const size_t base = static_cast<size_t>(i) * 3u;
@@ -719,8 +721,9 @@ void BubbleLODManager::run_tick(float p_delta) {
 	activation_scratch_.clear();
 	const double activate_sq = activate_radius_ * activate_radius_;
 	const uint32_t capacity = sim_.capacity();
+	const uint8_t *states = sim_.state_data();
 	for (uint32_t i = 0; i < capacity; ++i) {
-		const uint8_t state = sim_.state(i);
+		const uint8_t state = states[i];
 		if (state != SimState::STATE_FROZEN && state != SimState::STATE_UNSYNCED) {
 			continue;
 		}

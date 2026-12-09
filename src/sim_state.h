@@ -17,7 +17,8 @@ namespace godot {
 // Layout:
 //   - pos3_ / vel3_: interleaved x,y,z float planes (3 * capacity floats each).
 //   - state_codes_: one byte per slot, mirrored from the cold slab so the flat
-//     Rust FFI can consume it without a per-tick conversion.
+//     passes (integration, activation, far band) and the Rust FFI can scan
+//     states without touching the cold slab.
 //   - cold_: per-slot cold metadata (generation, archetype, node ObjectID, ...).
 //   - free_indices_: recycled slots. Generation is bumped on recycle, so stale
 //     handles are rejected even though the index is reused.

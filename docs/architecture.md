@@ -205,12 +205,13 @@ Everything runs on the main thread: `_physics_process`, `run_tick`, instantiatio
 
 `demo/test/benchmark.gd` measures the CPU path without rendering. On the development Windows machine (Godot 4.7.2 headless, 100k entities, 512-node pool, 300 m focus orbit, 240 forced ticks):
 
-| Far band | Median tick | p95 tick | Band instances |
+| Mode | Median tick | p95 tick | Band instances |
 |---|---|---|---|
-| off (`far_visual_radius = 0`) | 8.1 ms | 39.9 ms | 0 |
-| on (`far_visual_radius = 450`) | 16.4 ms | 65.3 ms | 6,242 |
+| kinematics only (`--kinematics-only`) | 0.8 ms | 9.3 ms | 0 |
+| full tick, band off (`--no-far`) | 4.1 ms | 70.7 ms | 0 |
+| full tick, band on | 12.1 ms | 65.1 ms | 6,242 |
 
-Spawning 100k entities takes about 0.15–0.3 s. These are desktop numbers, not mobile ones: 100k is beyond the recommended count for a 60 Hz tick on the target Android hardware. The far band roughly doubles cost at this scale because the tick scans capacity once to integrate and again to rebuild band membership; disable it or use a smaller `far_visual_radius` when the CPU budget is tight. The 10k demo scene reports ~0.5–1.5 ms per tick.
+Spawning 100k entities takes about 0.15–0.3 s. These are desktop numbers on an old laptop CPU, not mobile ones: 100k is beyond the recommended count for a 60 Hz tick on the target Android hardware. The far band roughly triples the full-tick cost at this scale because the tick scans capacity again to rebuild band membership; disable it or use a smaller `far_visual_radius` when the CPU budget is tight. The hot scans read the compact `state_codes_` mirror instead of the cold slab, which cut the full tick roughly in half. The 10k demo scene reports ~0.5–1.5 ms per tick.
 
 ## Known limitations
 

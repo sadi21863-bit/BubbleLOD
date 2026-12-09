@@ -127,6 +127,14 @@ godot --path demo --headless --script res://test/benchmark.gd
 godot --path demo --headless --script res://test/benchmark.gd -- --count=250000 --no-far
 ```
 
+The script reports spawn cost, p50/p95 tick times, and band counts; the recorded envelope is in [`docs/architecture.md`](docs/architecture.md#performance-envelope).
+
+`demo/test/determinism.gd` checks that the C++ and Rust tick cores agree: it advances 1,000 frozen entities for 10,000 ticks with no focus and prints an FNV-1a hash of the final positions and velocities. Run it against each build; the hash must match.
+
+```shell
+godot --path demo --headless --script res://test/determinism.gd
+```
+
 ## CI
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds a matrix of platforms (Linux, Windows, macOS, Android, Web) × `simulation_profile` (`cpp`, `hybrid`). `hybrid` is only exercised for native Linux and Windows, because the current SConstruct builds the Rust staticlib for the host triple; Android, web and macOS-universal cross-builds are a later cross-compilation task. The `hybrid` rows are marked `continue-on-error`. The `cpp` artifacts are then loaded by a smoke-test job on **Ubuntu and Windows** running **Godot 4.7.2-stable** with the command above. A dedicated leg also runs the suite on **Godot 4.8 RC 2**. [`release.yml`](.github/workflows/release.yml) builds `template_release` libraries and packages the Asset Store zip on a `v*` tag. [`make_build.yml`](.github/workflows/make_build.yml) is the manual, all-platform packaging workflow.

@@ -4,11 +4,15 @@ extends SceneTree
 ## Run with:
 ##   godot --path demo --headless --script res://test/benchmark.gd
 ##   godot --path demo --headless --script res://test/benchmark.gd -- --count=250000
+##   godot --path demo --headless --script res://test/benchmark.gd -- --no-far
+##   godot --path demo --headless --script res://test/benchmark.gd -- --kinematics-only
 ##
 ## The benchmark spawns entities across a 3000x3000 m field, sweeps the focus
 ## along a 300 m orbit for 240 forced ticks, and reports spawn cost plus
-## tick-time percentiles. It measures the simulation/band update only; rendering
-## is absent in headless mode.
+## tick-time percentiles. `--no-far` disables the MultiMesh band;
+## `--kinematics-only` leaves the focus unresolved so only frozen-slot
+## integration runs. It measures the simulation path only; rendering is absent
+## in headless mode.
 
 const DEFAULT_COUNT := 100000
 const TICK_COUNT := 240
@@ -23,11 +27,14 @@ func _initialize() -> void:
 func _run() -> void:
 	var count := DEFAULT_COUNT
 	var far_enabled := true
+	var kinematics_only := false
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--count="):
 			count = maxi(1, int(arg.trim_prefix("--count=")))
 		elif arg == "--no-far":
 			far_enabled = false
+		elif arg == "--kinematics-only":
+			kinematics_only = true
 
 	var mgr := BubbleLODManager.new()
 	root.add_child(mgr)
@@ -62,15 +69,17 @@ func _run() -> void:
 	var spawn_ms := float(Time.get_ticks_usec() - spawn_start) / 1000.0
 
 	# One untimed tick warms the pool and the far-visual MultiMesh capacity.
-	mgr.debug_set_focus(Vector3.ZERO)
-	mgr.debug_force_tick(1.0 / 30.0)
+	if not kinematics_only:
+		mgr.debug_set_focus(Vector3.ZERO)
+		mgr.debug_force_tick(1.0 / 30.0)
 
 	var samples: Array[float] = []
 	for i in TICK_COUNT:
 		var angle := float(i) / float(TICK_COUNT) * TAU
 		var focus := Vector3(cos(angle) * FOCUS_ORBIT_RADIUS, 0.0, sin(angle) * FOCUS_ORBIT_RADIUS)
 		var start := Time.get_ticks_usec()
-		mgr.debug_set_focus(focus)
+		if not kinematics_only:
+			mgr.debug_set_focus(focus)
 		mgr.debug_force_tick(1.0 / 30.0)
 		samples.append(float(Time.get_ticks_usec() - start) / 1000.0)
 
@@ -80,7 +89,14 @@ func _run() -> void:
 		total += value
 	var stats := mgr.debug_stats()
 
-	print("[bench] entities=%d spawn_ms=%.1f" % [count, spawn_ms])
+	print(
+		"[bench] entities=%d spawn_ms=%.1f far=%s mode=%s" % [
+			count,
+			spawn_ms,
+			"on" if far_enabled else "off",
+			"kinematics" if kinematics_only else "full",
+		]
+	)
 	print(
 		"[bench] tick_ms p50=%.3f p95=%.3f max=%.3f mean=%.3f" % [
 			samples[samples.size() / 2],

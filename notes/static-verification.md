@@ -54,7 +54,8 @@ Implemented and tested:
 - The far band disables shadows/GI and maintains a `custom_aabb` per archetype. Transforms are written into one growable `PackedFloat32Array` per archetype and uploaded with a single `MultiMesh.set_buffer()`; instance capacity doubles (never shrinks) and `visible_instance_count` hides the unused tail. A Godot 4.7.2 probe confirmed the 3D buffer layout is three basis rows, each followed by its origin component.
 - Godot **4.8 RC 2** runs the full T1–T19 suite with the 4.7-built library (Windows local; the Linux CI smoke leg `47763793163` passed T1–T18 before T19 was added).
 - Demo debug overlay: activation/deactivation torus rings around the player plus a HUD with active/frozen/churn/sim_ms. It is demo-only GDScript and does not affect the extension.
-- `demo/test/benchmark.gd` scale run (Godot 4.7.2 headless, 100k entities, 240 ticks): median 8.1 ms/tick with the far band off and 16.4 ms/tick with it on (6,242 band instances); spawning 100k took ~0.15–0.3 s. Desktop CPU, not representative of mobile.
+- `demo/test/benchmark.gd` scale run (Godot 4.7.2 headless, 100k entities, 240 ticks): median 0.8 ms/tick kinematics-only, 4.1 ms/tick full with the far band off, 12.1 ms/tick with it on (6,242 band instances); spawning 100k took ~0.15–0.3 s. Hot scans use the compact `state_codes_` mirror instead of the cold slab, which roughly halved the full tick. Desktop CPU, not representative of mobile.
+- `demo/test/determinism.gd`: 1,000 entities advanced 10,000 frozen ticks produce the same FNV-1a position/velocity hash (`-5838515512877347396`) on the cpp and hybrid builds.
 - Optional M5 far band: `far_visual_radius` (default 450 m) streams frozen entities between the activate and far radii into one `MultiMeshInstance3D` per archetype. The first `MeshInstance3D` in the archetype scene supplies the mesh/material/scale; band entities remain node-less and are excluded from active/unsynced counts.
 
 ### CI (2026-12-06)
