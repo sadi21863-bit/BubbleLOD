@@ -10,6 +10,12 @@
 
 **CI (2026-12-09):** the GitHub Actions matrix is green — all seven build legs (Linux/Windows/macOS/Android/Web `cpp`, plus Linux/Windows `hybrid`), both Ubuntu/Windows smoke tests, the **Godot 4.8 RC 2** compatibility smoke test, and a dedicated **MSVC** build-and-test leg on `windows-latest`. The web leg builds `threads=no` for Godot's default single-threaded export. [`release.yml`](.github/workflows/release.yml) builds debug and release libraries for the five shipped platforms, packages the Asset Store zip, and attaches it plus `SHA256SUMS.txt` to the `v0.1.0` GitHub Release.
 
+## Screenshots
+
+![30,000 wanderers with the active bubble and far-visual band](demo/screenshots/demo-01.png)
+
+![Activation and deactivation rings](demo/screenshots/demo-02.png)
+
 ## Quick start
 
 Add a `BubbleLODManager` child next to your player node, then register one scene per entity type and spawn entities:
