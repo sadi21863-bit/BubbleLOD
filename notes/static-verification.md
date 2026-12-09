@@ -76,8 +76,7 @@ Two CI-only issues were found and fixed:
   runner. The smoke job writes `demo/.godot/extension_list.cfg` before the
   test, which loads the library deterministically.
 
-MSVC remains the only unverified local build path; the CI Windows compiler is
-MinGW.
+MSVC was verified in CI on 2026-12-09: the Windows matrix still links with MinGW, and a dedicated `build-msvc` job builds with the Visual Studio toolchain (`use_mingw=no`) and runs T1–T19 against the resulting DLL (run `48243993915`).
 
 ### Packaging/web/atomic follow-up (2026-12-06)
 
@@ -98,6 +97,21 @@ One more real bug surfaced during the first test run: Godot's `PackedByteArray::
 After the `SConstruct` profile-isolation change, both profiles were rebuilt and re-ran the full T1–T18 suite with 0 failures. Switching profiles now shows `godot-cpp ... is up to date` and recompiles only the three `src/*.cpp` files. Both profiles were rerun on T1–T19 after the save-format and far-band changes, with 0 failures.
 
 `SConstruct` now clones the godot-cpp environment before applying `BUBBLE_LOD_ACTIVE_PROFILE` and the Rust link flags. Previously the define was appended to the shared environment, so alternating `simulation_profile` values invalidated every godot-cpp object signature and triggered a full ~935-file rebuild. The clone confines profile changes to `src/*.cpp` and the final link.
+
+### Release packaging (2026-12-09)
+
+- `release.yml` built only `template_release`, so the first packaged zip could
+  not load in the Godot editor (the stock editor is a debug-features build and
+  resolves `.template_debug` keys). The workflow now builds **both**
+  `template_debug` and `template_release` per platform (run `48244505403`).
+- That run's zip is 3.04 MB and contains exactly 10 manifest entries
+  (debug + release × Windows x86_64, Linux x86_64, macOS-universal,
+  Android arm64, Web wasm32 `.nothreads`); every listed path exists, no
+  `.a/.lib/.exp/.pdb` debris, and `SHA256SUMS.txt` matches the zip.
+- Installing the zip into a fresh project and running a probe with Godot
+  4.7.2 registered `BubbleLODManager` (225 bound methods) and `debug_stats()`
+  returned a valid empty snapshot. Headless `--script` needed a seeded
+  `.godot/extension_list.cfg`, as on Linux.
 
 
 ## How the API was checked
