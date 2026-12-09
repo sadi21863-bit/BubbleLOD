@@ -66,4 +66,4 @@ Store listing also needs: English name/summary/description, license text with co
 
 `ci.yml` builds `cpp` for Linux, Windows, macOS-universal, Android-arm64, and Web, plus native `cpp`/`hybrid` legs for Linux and Windows, then runs headless T1–T19 on Ubuntu and Windows. `make_build.yml` is the manual all-platform packaging workflow; `release.yml` builds and packages the Asset Store zip on a `v*` tag.
 
-The full matrix passed on GitHub Actions on 2026-12-06 (run 47636506038): seven build legs and both smoke tests green. Windows CI uses MinGW, not MSVC; the MSVC build path is still unverified. Linux smoke writes `.godot/extension_list.cfg` before running because headless `--script` does not scan GDExtension manifests there.
+The full matrix passed on GitHub Actions on 2026-12-09, including the dedicated **MSVC** build-and-test leg (`use_mingw=no`, run `48243993915`); the other Windows legs use MinGW. Linux smoke writes `.godot/extension_list.cfg` before running because headless `--script` does not scan GDExtension manifests there.
