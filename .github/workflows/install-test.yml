@@ -1,0 +1,129 @@
+# Install test: prove that the addon zip attached to a release loads in a
+# brand-new project on a clean machine that never built the extension.
+#
+# ci.yml builds from source and smoke-tests that build output. This workflow
+# starts from the published artifact instead.
+#
+# Releases are created with the repository token, so a `release: published`
+# trigger would not start a workflow. Dispatch it after publishing:
+#
+#   gh workflow run install-test.yml -f tag=v0.1.1
+
+name: Install test
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to install from (empty = latest release)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: install (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    steps:
+      # Only the probe script comes from the repository. The addon itself is
+      # extracted from the release zip, and the project is created from scratch.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/fresh_install_probe.gd
+
+      - name: Resolve the release tag
+        id: tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            tag="$INPUT_TAG"
+          else
+            tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Testing $GITHUB_REPOSITORY@$tag"
+
+      - name: Download the release zip
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          mkdir -p release
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern bubble_lod-addon.zip --dir release
+
+      - name: Extract the zip (Linux)
+        if: ${{ runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          unzip -q release/bubble_lod-addon.zip -d probe
+          find probe -type f | sort
+
+      - name: Extract the zip (Windows)
+        if: ${{ runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          Expand-Archive -Path "release/bubble_lod-addon.zip" -DestinationPath "probe"
+          Get-ChildItem probe -Recurse -File | ForEach-Object { $_.FullName }
+
+      - name: Download Godot 4.7.2-stable (Linux)
+        if: ${{ runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          curl --fail --location --retry 3 --output godot.zip "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip"
+          unzip -o godot.zip -d godot
+          chmod +x godot/Godot_v4.7.2-stable_linux.x86_64
+
+      - name: Download Godot 4.7.2-stable (Windows)
+        if: ${{ runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip" -OutFile "godot.zip"
+          Expand-Archive -Path "godot.zip" -DestinationPath "godot"
+
+      - name: Create a brand-new project
+        shell: bash
+        run: |
+          printf 'config_version=5\n\n[application]\n\nconfig/name="InstallProbe"\nconfig/features=PackedStringArray("4.7")\n' > probe/project.godot
+          mkdir -p probe/.godot
+          # An editor import writes this list; headless --script does not scan
+          # for GDExtension manifests on either platform.
+          printf 'res://addons/bubble_lod/bubble_lod.gdextension\n' > probe/.godot/extension_list.cfg
+          cp scripts/fresh_install_probe.gd probe/probe.gd
+
+      - name: Run the install probe (Linux)
+        if: ${{ runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          if output=$(./godot/Godot_v4.7.2-stable_linux.x86_64 --path probe --headless --script res://probe.gd 2>&1); then
+            status=0
+          else
+            status=$?
+          fi
+          printf '%s\n' "$output"
+          if [ "$status" -ne 0 ] || ! printf '%s\n' "$output" | grep -q '\[install-test\] PASS'; then
+            echo "::error::The install probe did not pass (exit $status)."
+            exit 1
+          fi
+
+      - name: Run the install probe (Windows)
+        if: ${{ runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          $output = & "./godot/Godot_v4.7.2-stable_win64.exe" --path probe --headless --script res://probe.gd 2>&1
+          $status = $LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($status -ne 0 -or -not ($output -match '\[install-test\] PASS')) {
+            Write-Error "The install probe did not pass (exit $status)."
+            exit 1
+          }

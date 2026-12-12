@@ -232,7 +232,7 @@ The packaged README contains only the user-facing part of this file (everything 
 
 ## Running the headless tests
 
-On Linux, headless `--script` does not scan for `.gdextension` manifests. Create the extension list that an editor import would normally write:
+Headless `--script` does not scan for `.gdextension` manifests on Linux or Windows. Create the extension list that an editor import would normally write:
 
 ```shell
 mkdir -p demo/.godot
@@ -245,7 +245,7 @@ Then run the suite:
 godot --path demo --headless --script res://test/run_tests.gd
 ```
 
-The suite prints `[PASS]`/`[FAIL]` per check and exits non-zero on any failure, so it works as a regression gate. It drives transitions explicitly through `debug_set_focus()` + `debug_force_tick()`; T15 awaits real frames to exercise the pause/time-scale gate.
+The suite prints `[PASS]`/`[FAIL]` per check and exits non-zero on any failure, so it works as a regression gate. It drives transitions explicitly through `debug_set_focus()` + `debug_force_tick()`; T15 awaits real frames to exercise the pause/time-scale gate. A script that fails to parse never runs and Godot still exits 0, so CI also asserts the `TESTS PASS` line in the output.
 
 For a scale measurement, run the benchmark (100k entities by default; `--no-far` disables the MultiMesh band):
 

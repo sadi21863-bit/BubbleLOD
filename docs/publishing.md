@@ -70,4 +70,23 @@ Store listing also needs: English name/summary/description, license text with co
 
 `ci.yml` builds `cpp` for Linux, Windows, macOS-universal, Android-arm64, and Web, plus native `cpp`/`hybrid` legs for Linux and Windows, then runs headless T1–T19 on Ubuntu and Windows. `make_build.yml` is the manual all-platform build that uploads per-target artifacts (it does not write a zip); `release.yml` builds and packages the Asset Store zip on a `v*` tag.
 
-The full matrix passed on GitHub Actions on 2026-12-09, including the dedicated **MSVC** build-and-test leg (`use_mingw=no`, run `48243993915`); the other Windows legs use MinGW. Linux smoke writes `.godot/extension_list.cfg` before running because headless `--script` does not scan GDExtension manifests there.
+The full matrix passed on GitHub Actions, including the dedicated **MSVC** build-and-test leg (`use_mingw=no`); the other Windows legs use MinGW. Every smoke leg asserts `TESTS PASS` in the captured output: a GDScript that fails to parse never runs and Godot still exits 0, so the exit code alone is not a test result. Linux smoke writes `.godot/extension_list.cfg` before running because headless `--script` does not scan GDExtension manifests there.
+
+## Install test
+
+`install-test.yml` is a manual workflow that installs a **published** release in a brand-new project on clean Ubuntu and Windows runners — no build tree, no local cache. It is the mechanical version of "can a stranger install this":
+
+```shell
+gh workflow run install-test.yml -f tag=v0.1.1
+```
+
+It downloads `bubble_lod-addon.zip` from the release, extracts it into an empty project, seeds `extension_list.cfg` (headless `--script` does not scan for manifests), copies `scripts/fresh_install_probe.gd`, and fails unless the probe prints `[install-test] PASS`. Releases are created with the repository token, so a `release: published` trigger would not start a workflow; dispatch it after each release.
+
+## Launch gates that need a human
+
+These are the checks CI cannot make. None of them is claimed as done in the README, the release notes or the store copy:
+
+- [ ] Install on a machine the repository has never touched, following only [`install.md`](install.md).
+- [ ] macOS: load the downloaded `.dylib` on real Intel and Apple Silicon hardware (Gatekeeper/quarantine).
+- [ ] Android arm64 and Web: run an exported project; CI only builds the libraries.
+- [ ] Asset Store submission and the live listing URL.

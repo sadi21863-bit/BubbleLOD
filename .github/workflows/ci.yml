@@ -195,10 +195,10 @@ jobs:
         run: |
           find demo/bin -type f
 
-      # Headless `--script` does not scan for GDExtension manifests on Linux;
-      # write the extension list that a project import would normally create.
-      # (The headless editor itself aborts on some runners, so avoid relying on
-      # `--editor --quit` in this smoke job.)
+      # Headless `--script` does not scan for GDExtension manifests on Linux or
+      # Windows; write the extension list that a project import would normally
+      # create. (The headless editor itself aborts on some runners, so avoid
+      # relying on `--editor --quit` in this smoke job.)
       - name: Register extension (Linux)
         if: ${{ runner.os == 'Linux' }}
         shell: bash
@@ -206,17 +206,41 @@ jobs:
           mkdir -p demo/.godot
           printf 'res://bin/bubble_lod.gdextension\n' > demo/.godot/extension_list.cfg
 
+      - name: Register extension (Windows)
+        if: ${{ runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path demo/.godot | Out-Null
+          [System.IO.File]::WriteAllText("demo/.godot/extension_list.cfg", "res://bin/bubble_lod.gdextension`n")
+
+      # A GDScript that fails to parse never runs, and Godot still exits 0.
+      # Assert the suite's own PASS line so a missing extension cannot look green.
       - name: Run headless test suite (Linux)
         if: ${{ runner.os == 'Linux' }}
         shell: bash
         run: |
-          ./godot/Godot_v4.7.2-stable_linux.x86_64 --path demo --headless --script res://test/run_tests.gd
+          if output=$(./godot/Godot_v4.7.2-stable_linux.x86_64 --path demo --headless --script res://test/run_tests.gd 2>&1); then
+            status=0
+          else
+            status=$?
+          fi
+          printf '%s\n' "$output"
+          if [ "$status" -ne 0 ] || ! printf '%s\n' "$output" | grep -q 'TESTS PASS'; then
+            echo "::error::The test suite did not report TESTS PASS (exit $status)."
+            exit 1
+          fi
 
       - name: Run headless test suite (Windows)
         if: ${{ runner.os == 'Windows' }}
         shell: pwsh
         run: |
-          & "./godot/Godot_v4.7.2-stable_win64.exe" --path demo --headless --script res://test/run_tests.gd
+          $output = & "./godot/Godot_v4.7.2-stable_win64.exe" --path demo --headless --script res://test/run_tests.gd 2>&1
+          $status = $LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($status -ne 0 -or -not ($output -match 'TESTS PASS')) {
+            Write-Error "The test suite did not report TESTS PASS (exit $status)."
+            exit 1
+          }
 
   # The Windows legs above use MinGW (the setup action's default). This job
   # compiles the same sources with MSVC, the default toolchain for Windows
@@ -254,7 +278,15 @@ jobs:
       - name: Run headless test suite (MSVC)
         shell: pwsh
         run: |
-          & "./godot/Godot_v4.7.2-stable_win64.exe" --path demo --headless --script res://test/run_tests.gd
+          New-Item -ItemType Directory -Force -Path demo/.godot | Out-Null
+          [System.IO.File]::WriteAllText("demo/.godot/extension_list.cfg", "res://bin/bubble_lod.gdextension`n")
+          $output = & "./godot/Godot_v4.7.2-stable_win64.exe" --path demo --headless --script res://test/run_tests.gd 2>&1
+          $status = $LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($status -ne 0 -or -not ($output -match 'TESTS PASS')) {
+            Write-Error "The test suite did not report TESTS PASS (exit $status)."
+            exit 1
+          }
 
   # Pre-release compatibility gate: the same 4.7-built Linux library must load
   # and pass the headless suite on the imminent 4.8 stable. This catches class-registration
@@ -289,4 +321,13 @@ jobs:
       - name: Run headless test suite on 4.8 RC 2
         shell: bash
         run: |
-          ./godot48/Godot_v4.8-rc2_linux.x86_64 --path demo --headless --script res://test/run_tests.gd
+          if output=$(./godot48/Godot_v4.8-rc2_linux.x86_64 --path demo --headless --script res://test/run_tests.gd 2>&1); then
+            status=0
+          else
+            status=$?
+          fi
+          printf '%s\n' "$output"
+          if [ "$status" -ne 0 ] || ! printf '%s\n' "$output" | grep -q 'TESTS PASS'; then
+            echo "::error::The test suite did not report TESTS PASS (exit $status)."
+            exit 1
+          fi
