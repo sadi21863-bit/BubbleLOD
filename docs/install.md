@@ -4,7 +4,7 @@ BubbleLOD ships as a GDExtension. There is nothing to compile and no editor plug
 
 ## Requirements
 
-- **Godot 4.6 or newer.** Tested on 4.7.2-stable; also passes on 4.8 RC 2.
+- **Godot 4.6 or newer.** Tested on 4.7.2-stable; also verified on 4.6-stable and 4.8-stable.
 - A 3D project (`Node3D`). 2D scenes are not supported.
 - One of the shipped platforms: Windows x86_64, Linux x86_64, macOS universal (x86_64 + arm64), Android arm64, Web wasm32 (single-threaded).
 

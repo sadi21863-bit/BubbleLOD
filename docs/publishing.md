@@ -3,8 +3,8 @@
 ## Version and compatibility
 
 - Engine compatibility floor: **4.6** (`demo/bin/bubble_lod.gdextension`).
-- godot-cpp API baseline: **4.3**, intentionally conservative; the extension only uses 4.3-era APIs and the same library passes on Godot 4.7.2 and 4.8 RC 2. Raise it only when adopting a newer API.
-- Godot **4.8 RC 2** shipped 2026-12-04; the T1–T19 suite passes on 4.8 RC 2 locally and in the dedicated CI smoke leg.
+- godot-cpp API baseline: **4.3**, intentionally conservative; the extension only uses 4.3-era APIs and the same library passes on Godot 4.6, 4.7.2 and 4.8-stable. Raise it only when adopting a newer API.
+- Godot **4.6-stable** (2026-01-26) and **4.8-stable** (2026-12-10) both pass the T1–T19 suite with the shipped libraries; dedicated CI smoke legs cover the floor and the latest release.
 - License: MIT (see `LICENSE.md`). The addon zip also includes `THIRD_PARTY_NOTICES.md` for godot-cpp.
 - Released: **v0.1.1** (2026-12-09), a packaging and documentation update of v0.1.0 — see `CHANGELOG.md` and the GitHub Release for the packaged zip and `SHA256SUMS.txt`.
 
@@ -46,7 +46,7 @@ Bump the version in `rust/Cargo.toml` only when the Rust ABI changes; `sim_core_
    git push origin v0.1.0
    ```
 
-   Release notes must state the supported Godot versions (4.6 floor, 4.7.2 tested, 4.8 RC 2 compatibility) and the known limitations (3D only, no prewarm/fast travel, reserved fields, hybrid source-only). They ship with the tag and are the first thing a downloader reads.
+   Release notes must state the supported Godot versions (4.6 floor, 4.7.2 tested, 4.8-stable compatibility) and the known limitations (3D only, no prewarm/fast travel, reserved fields, hybrid source-only). They ship with the tag and are the first thing a downloader reads.
 
    The packaged manifest is filtered to those five platforms. Add a matrix row to `release.yml` (and the corresponding binary) before advertising another platform in the store listing.
 

@@ -215,3 +215,22 @@ Verified after the fix: CI run `48975256114` on `b821777` is green and all four
 smoke legs print `TESTS PASS (0 failures)` with zero parse errors. Install test
 run `48975278677` passed on both runners against `v0.1.1`:
 `[install-test] PASS: BubbleLODManager registered; debug_stats() returned 9 keys`.
+
+## Godot 4.6/4.8-stable range check (2026-12-12)
+
+4.6-stable (2026-01-26) and 4.8-stable (2026-12-10) were checked with the
+published v0.1.1 zip, superseding the RC 2 line in the M3 section above:
+
+- **4.6-stable** (Windows editor): the zip's library registers
+  (`BubbleLODManager`; `debug_stats()` returned 9 keys), the install probe
+  passes, and the full T1–T19 suite reports `TESTS PASS (0 failures)` with
+  exit 0. The locally built 4.7 library also passes on 4.6 with the demo
+  project unmodified (its `config/features` still says 4.7); that run's DLL
+  hash is `6f272d5d…805e`, versus `82e9ffb4…e499` for the DLL shipped in the
+  zip, so both the shipped and the locally built binaries were exercised.
+- **4.8-stable** (Windows editor): the zip's library registers, the install
+  probe passes, and the full T1–T19 suite reports `TESTS PASS (0 failures)`.
+- **CI run `48994555468`** replaced the RC 2 leg with 4.8-stable and added a
+  4.6-stable leg. Both download the Linux `cpp` artifact, register the
+  extension, and report `TESTS PASS (0 failures)`, alongside the Ubuntu,
+  Windows and MSVC legs (five in total).

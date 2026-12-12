@@ -14,7 +14,7 @@ disclosure are already filled in; confirm both against the live form.
 | Source / support | https://github.com/sadi21863-bit/BubbleLOD |
 | Issue tracker | https://github.com/sadi21863-bit/BubbleLOD/issues |
 | Minimum Godot | 4.6 |
-| Maximum Godot | Max stable **4.7.2**; the same library also passes **4.8 RC 2** |
+| Maximum Godot | **4.8** |
 | Version | 0.1.1 |
 | Price | Free — the Store's pricing tab is free-only during the beta (optional donations link) |
 | Icon | `assets/icon.png` (512×512) |
@@ -128,7 +128,7 @@ every library it advertises is present.
 
 ### Requirements and limits
 
-- Godot **4.6+**; tested on **4.7.2 stable** and **4.8 RC 2**. GDExtension —
+- Godot **4.6+**; tested on **4.6 stable**, **4.7.2 stable** and **4.8 stable**. GDExtension —
   no engine rebuild.
 - 3D only (`Node3D`), single-threaded, main-thread tick.
 - No prewarm or fast-travel pass; activation is limited to the normal budget.
