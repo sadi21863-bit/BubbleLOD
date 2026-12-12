@@ -234,7 +234,9 @@ jobs:
         if: ${{ runner.os == 'Windows' }}
         shell: pwsh
         run: |
-          $output = & "./godot/Godot_v4.7.2-stable_win64.exe" --path demo --headless --script res://test/run_tests.gd 2>&1
+          # The console wrapper waits for the GUI process and sets the exit code;
+          # the plain win64.exe leaves $LASTEXITCODE null in PowerShell.
+          $output = & "./godot/Godot_v4.7.2-stable_win64_console.exe" --path demo --headless --script res://test/run_tests.gd 2>&1
           $status = $LASTEXITCODE
           $output | ForEach-Object { Write-Host $_ }
           if ($status -ne 0 -or -not ($output -match 'TESTS PASS')) {
@@ -280,7 +282,9 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path demo/.godot | Out-Null
           [System.IO.File]::WriteAllText("demo/.godot/extension_list.cfg", "res://bin/bubble_lod.gdextension`n")
-          $output = & "./godot/Godot_v4.7.2-stable_win64.exe" --path demo --headless --script res://test/run_tests.gd 2>&1
+          # The console wrapper waits for the GUI process and sets the exit code;
+          # the plain win64.exe leaves $LASTEXITCODE null in PowerShell.
+          $output = & "./godot/Godot_v4.7.2-stable_win64_console.exe" --path demo --headless --script res://test/run_tests.gd 2>&1
           $status = $LASTEXITCODE
           $output | ForEach-Object { Write-Host $_ }
           if ($status -ne 0 -or -not ($output -match 'TESTS PASS')) {
