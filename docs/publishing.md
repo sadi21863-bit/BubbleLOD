@@ -70,7 +70,7 @@ Store listing also needs: English name/summary/description, license text with co
 
 `ci.yml` builds `cpp` for Linux, Windows, macOS-universal, Android-arm64, and Web, plus native `cpp`/`hybrid` legs for Linux and Windows, then runs headless T1–T19 on Ubuntu and Windows. `make_build.yml` is the manual all-platform build that uploads per-target artifacts (it does not write a zip); `release.yml` builds and packages the Asset Store zip on a `v*` tag.
 
-The full matrix passed on GitHub Actions (run `48975256114`), including the dedicated **MSVC** build-and-test leg (`use_mingw=no`); the other Windows legs use MinGW. Every smoke leg asserts `TESTS PASS` in the captured output: a GDScript that fails to parse never runs and Godot still exits 0, so the exit code alone is not a test result. Linux smoke writes `.godot/extension_list.cfg` before running because headless `--script` does not scan GDExtension manifests there.
+The full matrix passed on GitHub Actions (run `48994555468`), including the dedicated **MSVC** build-and-test leg (`use_mingw=no`) and the **4.6-stable**/**4.8-stable** compatibility legs; the other Windows legs use MinGW. Every smoke leg asserts `TESTS PASS` in the captured output: a GDScript that fails to parse never runs and Godot still exits 0, so the exit code alone is not a test result. Linux smoke writes `.godot/extension_list.cfg` before running because headless `--script` does not scan GDExtension manifests there.
 
 ## Install test
 
