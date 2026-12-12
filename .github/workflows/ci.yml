@@ -292,9 +292,10 @@ jobs:
             exit 1
           }
 
-  # Pre-release compatibility gate: the same 4.7-built Linux library must load
-  # and pass the headless suite on the imminent 4.8 stable. This catches class-registration
-  # and ABI assumptions before the release lands.
+  # Compatibility gates: the same 4.7-built Linux library must load and pass
+  # the headless suite on the oldest supported release (4.6, the manifest's
+  # compatibility_minimum) and on the newest stable (4.8). This catches
+  # class-registration and ABI assumptions at both ends before a release.
   smoke-test-48:
     needs: build
     if: ${{ !cancelled() }}
@@ -303,12 +304,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Download Godot 4.8 RC 2 editor (Linux)
+      - name: Download Godot 4.8-stable editor (Linux)
         shell: bash
         run: |
-          curl --fail --location --retry 3 --output godot48.zip "https://downloads.godotengine.org/?version=4.8&flavor=rc2&slug=linux.x86_64.zip&platform=linux.64"
+          curl --fail --location --retry 3 --output godot48.zip "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
           unzip -o godot48.zip -d godot48
-          chmod +x godot48/Godot_v4.8-rc2_linux.x86_64
+          chmod +x godot48/Godot_v4.8-stable_linux.x86_64
 
       - name: Download the cpp-profile build artifact
         uses: actions/download-artifact@v7
@@ -322,10 +323,53 @@ jobs:
           mkdir -p demo/.godot
           printf 'res://bin/bubble_lod.gdextension\n' > demo/.godot/extension_list.cfg
 
-      - name: Run headless test suite on 4.8 RC 2
+      - name: Run headless test suite on 4.8-stable
         shell: bash
         run: |
-          if output=$(./godot48/Godot_v4.8-rc2_linux.x86_64 --path demo --headless --script res://test/run_tests.gd 2>&1); then
+          if output=$(./godot48/Godot_v4.8-stable_linux.x86_64 --path demo --headless --script res://test/run_tests.gd 2>&1); then
+            status=0
+          else
+            status=$?
+          fi
+          printf '%s\n' "$output"
+          if [ "$status" -ne 0 ] || ! printf '%s\n' "$output" | grep -q 'TESTS PASS'; then
+            echo "::error::The test suite did not report TESTS PASS (exit $status)."
+            exit 1
+          fi
+
+  # Minimum-version gate: `compatibility_minimum = "4.6"` in the extension
+  # manifest, so the same library must load and pass the suite on 4.6-stable.
+  smoke-test-46:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download Godot 4.6-stable editor (Linux)
+        shell: bash
+        run: |
+          curl --fail --location --retry 3 --output godot46.zip "https://github.com/godotengine/godot/releases/download/4.6-stable/Godot_v4.6-stable_linux.x86_64.zip"
+          unzip -o godot46.zip -d godot46
+          chmod +x godot46/Godot_v4.6-stable_linux.x86_64
+
+      - name: Download the cpp-profile build artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: bubble_lod-linux-template_debug-cpp
+          path: demo/bin/linux
+
+      - name: Register extension (Linux)
+        shell: bash
+        run: |
+          mkdir -p demo/.godot
+          printf 'res://bin/bubble_lod.gdextension\n' > demo/.godot/extension_list.cfg
+
+      - name: Run headless test suite on 4.6-stable
+        shell: bash
+        run: |
+          if output=$(./godot46/Godot_v4.6-stable_linux.x86_64 --path demo --headless --script res://test/run_tests.gd 2>&1); then
             status=0
           else
             status=$?
