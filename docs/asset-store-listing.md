@@ -213,3 +213,9 @@ Latest verified pass (2026-12-09, tag `v0.1.1`, run `48263469793`): zip
 `25f92bfd03602f485ec469d0327dcc20a08bff999bb15abd93dd2a4e1b722568`
 matched, and a fresh-project probe registered the class and returned an empty
 `debug_stats()` snapshot with Godot 4.7.2.
+
+Install test (2026-12-12, run `48975278677`): the published zip was extracted
+into a brand-new project on clean Ubuntu and Windows runners, and both reported
+`[install-test] PASS: BubbleLODManager registered; debug_stats() returned 9 keys`.
+This is CI, not a human install; the human gates are listed in
+[`publishing.md`](publishing.md).

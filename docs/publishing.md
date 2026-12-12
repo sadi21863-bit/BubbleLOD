@@ -70,7 +70,7 @@ Store listing also needs: English name/summary/description, license text with co
 
 `ci.yml` builds `cpp` for Linux, Windows, macOS-universal, Android-arm64, and Web, plus native `cpp`/`hybrid` legs for Linux and Windows, then runs headless T1–T19 on Ubuntu and Windows. `make_build.yml` is the manual all-platform build that uploads per-target artifacts (it does not write a zip); `release.yml` builds and packages the Asset Store zip on a `v*` tag.
 
-The full matrix passed on GitHub Actions, including the dedicated **MSVC** build-and-test leg (`use_mingw=no`); the other Windows legs use MinGW. Every smoke leg asserts `TESTS PASS` in the captured output: a GDScript that fails to parse never runs and Godot still exits 0, so the exit code alone is not a test result. Linux smoke writes `.godot/extension_list.cfg` before running because headless `--script` does not scan GDExtension manifests there.
+The full matrix passed on GitHub Actions (run `48975256114`), including the dedicated **MSVC** build-and-test leg (`use_mingw=no`); the other Windows legs use MinGW. Every smoke leg asserts `TESTS PASS` in the captured output: a GDScript that fails to parse never runs and Godot still exits 0, so the exit code alone is not a test result. Linux smoke writes `.godot/extension_list.cfg` before running because headless `--script` does not scan GDExtension manifests there.
 
 ## Install test
 
@@ -82,11 +82,13 @@ gh workflow run install-test.yml -f tag=v0.1.1
 
 It downloads `bubble_lod-addon.zip` from the release, extracts it into an empty project, seeds `extension_list.cfg` (headless `--script` does not scan for manifests), copies `scripts/fresh_install_probe.gd`, and fails unless the probe prints `[install-test] PASS`. Releases are created with the repository token, so a `release: published` trigger would not start a workflow; dispatch it after each release.
 
+The first dispatch against `v0.1.1` passed on both runners (run `48975278677`): `BubbleLODManager` registered and `debug_stats()` returned 9 keys on Ubuntu and Windows. The Windows legs invoke Godot's console wrapper (`*_console.exe`): PowerShell leaves `$LASTEXITCODE` null after the GUI binary, so an assertion against the plain `win64.exe` cannot observe the result.
+
 ## Launch gates that need a human
 
 These are the checks CI cannot make. None of them is claimed as done in the README, the release notes or the store copy:
 
-- [ ] Install on a machine the repository has never touched, following only [`install.md`](install.md).
+- [ ] A human install on a machine the repository has never touched, following only [`install.md`](install.md). The mechanical part is covered on clean Ubuntu and Windows runners by the `install-test` workflow (run `48975278677`, `v0.1.1`: both passed).
 - [ ] macOS: load the downloaded `.dylib` on real Intel and Apple Silicon hardware (Gatekeeper/quarantine).
 - [ ] Android arm64 and Web: run an exported project; CI only builds the libraries.
 - [ ] Asset Store submission and the live listing URL.

@@ -61,8 +61,10 @@ Implemented and tested:
 ### CI (2026-12-06)
 
 The full GitHub Actions matrix is green (run `47636506038`): seven build legs
-(Linux/Windows/macOS/Android/Web `cpp`, Linux/Windows `hybrid`) and both
-Ubuntu/Windows smoke tests passed T1–T18 in the last recorded run; T19 is in the suite for the next run.
+(Linux/Windows/macOS/Android/Web `cpp`, Linux/Windows `hybrid`). The Ubuntu smoke
+test passed T1–T18 in that run; T19 is in the suite for the next run. **Correction
+(2026-12-12):** the Windows and MSVC smoke steps in this era did not run the
+suite at all — see the correction section below.
 
 Two CI-only issues were found and fixed:
 
@@ -72,11 +74,15 @@ Two CI-only issues were found and fixed:
   link list includes MinGW's `synchronization` import library for
   `WaitOnAddress`/`WakeByAddress*`.
 - **Linux extension discovery:** headless `--script` does not scan
-  `.gdextension` manifests on Linux, and the headless editor aborts on the
-  runner. The smoke job writes `demo/.godot/extension_list.cfg` before the
-  test, which loads the library deterministically.
+  `.gdextension` manifests, and the headless editor aborts on the
+  runner. The Linux smoke job writes `demo/.godot/extension_list.cfg` before the
+  test, which loads the library deterministically. The Windows jobs later
+  needed the same step; see the correction below.
 
-MSVC was verified in CI on 2026-12-09: the Windows matrix still links with MinGW, and a dedicated `build-msvc` job builds with the Visual Studio toolchain (`use_mingw=no`) and runs T1–T19 against the resulting DLL (run `48243993915`).
+MSVC builds in CI: the Windows matrix still links with MinGW, and a dedicated
+`build-msvc` job compiles with the Visual Studio toolchain (`use_mingw=no`,
+run `48243993915`). Its test step did not actually run the suite until the
+correction below.
 
 ### Packaging/web/atomic follow-up (2026-12-06)
 
@@ -178,3 +184,34 @@ Fix: the slot's yaw is applied as a delta on the node's current basis (`Basis::r
 - `debug_force_tick()` bypasses `pull_active_positions()` and does not clamp `delta`; documented in `docs/api.md`.
 - No `-Werror`/`/WX` flags, so warnings are not fatal.
 - `godot-cpp/gen` is regenerated locally and is not committed.
+
+## CI smoke-leg correction (2026-12-12)
+
+While building an install test, the Windows and MSVC smoke legs were found to be
+green without running any test. In run `48279095480` the Windows smoke job
+(`148227697813`) and the MSVC job (`148216562486`) both printed
+
+```
+SCRIPT ERROR: Parse Error: Identifier "BubbleLODManager" not declared in the current scope.
+ERROR: Failed to load script "res://test/run_tests.gd" with error "Parse error".
+```
+
+and both concluded `success`. Cause: those jobs never wrote
+`demo/.godot/extension_list.cfg`, so Godot could not load the extension;
+`run_tests.gd` then failed to parse, and the job only checked the process exit
+code. (The plain `win64.exe` is a GUI binary, so PowerShell also leaves
+`$LASTEXITCODE` null.) The Linux legs were real and remained real.
+
+Fix (`688ab50`, `b821777`):
+
+- Windows and MSVC register `res://bin/bubble_lod.gdextension` before running.
+- All four smoke legs fail unless the captured output contains `TESTS PASS`.
+- Windows runs `Godot_v4.7.2-stable_win64_console.exe` so the exit code and
+  output are observable.
+- `install-test.yml` + `scripts/fresh_install_probe.gd` load the **published**
+  zip in a brand-new project on clean Ubuntu and Windows runners.
+
+Verified after the fix: CI run `48975256114` on `b821777` is green and all four
+smoke legs print `TESTS PASS (0 failures)` with zero parse errors. Install test
+run `48975278677` passed on both runners against `v0.1.1`:
+`[install-test] PASS: BubbleLODManager registered; debug_stats() returned 9 keys`.

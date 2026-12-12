@@ -143,7 +143,7 @@ MIT — see [`LICENSE.md`](LICENSE.md). The addon zip also ships `THIRD_PARTY_NO
 | `plan/` | Canonical design: [`plan/bubble_lod_plan_v2.md`](plan/bubble_lod_plan_v2.md) |
 | `godot-cpp/` | Official Godot C++ bindings, as a git submodule |
 | `SConstruct`, `CMakeLists.txt` | SCons build (primary, both profiles) and CMake alternative (C++ profile only) |
-| `.github/workflows/` | `ci.yml` (build matrix + smoke tests), `release.yml` (tagged release build and Asset Store zip), `make_build.yml` (manual all-platform build) |
+| `.github/workflows/` | `ci.yml` (build matrix + smoke tests), `release.yml` (tagged release build and Asset Store zip), `make_build.yml` (manual all-platform build), `install-test.yml` (loads a published zip in a fresh project) |
 
 ## Prerequisites
 
@@ -266,7 +266,7 @@ godot --path demo --headless --script res://test/determinism.gd
 
 **Verified locally (2026-12-05/09):** both profiles built with MinGW-w64 GCC 16.2.0 + SCons 4.11.1 and passed the full T1–T19 suite with **0 failures** under **Godot 4.7.2-stable** headless. The same suite also passes on **Godot 4.8 RC 2** (Windows editor). This includes save/load round-trip, parser fuzzing, corruption rejection, pool-cap, time-scale, velocity-integration, focus-loss, and far-band tests. The hybrid profile linked the Rust 1.99.1 GNU staticlib. The demo scene boots headlessly with 10,000 moving entities.
 
-**CI (2026-12-09):** the GitHub Actions matrix is green — all seven build legs (Linux/Windows/macOS/Android/Web `cpp`, plus Linux/Windows `hybrid`), both Ubuntu/Windows smoke tests, the **Godot 4.8 RC 2** compatibility smoke test, and a dedicated **MSVC** build-and-test leg on `windows-latest`.
+**CI (2026-12-12):** the GitHub Actions matrix is green (run `48975256114`) — all seven build legs (Linux/Windows/macOS/Android/Web `cpp`, plus Linux/Windows `hybrid`), both Ubuntu/Windows smoke tests, the **Godot 4.8 RC 2** compatibility smoke test, and a dedicated **MSVC** build-and-test leg on `windows-latest`. All four smoke legs print `TESTS PASS (0 failures)`. A separate `install-test` workflow loads the published `v0.1.1` zip in a brand-new project on clean Ubuntu and Windows runners.
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds a matrix of platforms (Linux, Windows, macOS, Android, Web) × `simulation_profile` (`cpp`, `hybrid`). `hybrid` is only exercised for native Linux and Windows, because the current SConstruct builds the Rust staticlib for the host triple; Android, web and macOS-universal cross-builds are a later cross-compilation task. The `hybrid` rows are marked `continue-on-error`, but the recorded run had both hybrid legs pass. The `cpp` artifacts are then loaded by a smoke-test job on **Ubuntu and Windows** running **Godot 4.7.2-stable** with the command above. A dedicated leg also runs the suite on **Godot 4.8 RC 2**, and a separate job builds and tests with **MSVC** on `windows-latest`. [`release.yml`](.github/workflows/release.yml) builds `template_debug` and `template_release` libraries for the five shipped platforms, packages the Asset Store zip, and attaches it plus `SHA256SUMS.txt` to the `v0.1.1` GitHub Release. [`make_build.yml`](.github/workflows/make_build.yml) is the manual, all-platform build that uploads per-target artifacts.
 
