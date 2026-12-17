@@ -104,7 +104,7 @@ Headless CPU measurements (Godot 4.7.2, Windows, single precision, 100,000 entit
 
 Spawning 100k entities takes roughly 0.15–0.3 s. The 10k demo scene reports about 0.5–1.5 ms per tick (warm; the first far-visual tick includes MultiMesh setup). The CPU model of the development laptop was not recorded. These are desktop numbers on an old laptop CPU, not mobile ones: 100k is beyond the recommended count for a 60 Hz tick on the target Android hardware.
 
-Run the benchmark yourself with the commands in [Running the headless tests](#running-the-headless-tests); the recorded envelope is in [`docs/architecture.md`](docs/architecture.md#performance-envelope) and the how-to is in [`docs/performance.md`](docs/performance.md).
+Run the benchmark yourself with the commands in [Running the headless tests](#running-the-headless-tests); the recorded envelope is in [`docs/architecture.md`](docs/architecture.md#performance-envelope) and the how-to is in [`docs/performance.md`](docs/performance.md). Results from other devices are collected in issue [#5](https://github.com/sadi21863-bit/BubbleLOD/issues/5).
 
 ## When not to use BubbleLOD
 

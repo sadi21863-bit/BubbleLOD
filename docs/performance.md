@@ -34,3 +34,7 @@ godot --path demo --headless --script res://test/benchmark.gd -- --kinematics-on
 - Set `pool_max_size` when memory matters, and connect `pool_exhausted` to see when the cap is reached.
 - Disable the far band (`far_visual_radius = 0`) if distant entities are not visible in your camera setup.
 - Measure on your target hardware. The benchmark is CPU-side; GPU cost depends on the MultiMesh instance count and your materials.
+
+## Community results
+
+Benchmark reports from other CPUs, operating systems, Godot versions and devices are collected in GitHub issue [#5](https://github.com/sadi21863-bit/BubbleLOD/issues/5).
