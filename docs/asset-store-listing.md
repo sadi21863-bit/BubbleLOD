@@ -1,4 +1,4 @@
-# Asset Store listing — BubbleLOD 0.1.0
+# Asset Store listing — BubbleLOD 0.1.1
 
 Ready-to-paste copy for the Godot Asset Store submission. Pricing and the AI
 disclosure are already filled in; confirm both against the live form.
@@ -156,19 +156,19 @@ limit if needed):
 > assistance. All code is reviewed, built and tested by the publisher; the
 > shipped binaries are built from the public source at the tagged commit.
 
-## Changelog — 0.1.0
+## Changelog — 0.1.1
 
-Initial release.
+Packaging and documentation release. No API or behaviour changes.
 
-- `BubbleLODManager` GDExtension: SoA entity store, fixed tick, bubble
-  activation/deactivation, hysteresis, spawn budget, per-archetype pools and
-  the optional hard cap.
-- External-deletion watchdog, pause/time-scale gating, `focus_lost`.
-- Versioned save/load with atomic writes, checksums and corruption rejection.
-- Optional per-archetype MultiMesh far-visual band.
-- Optional Rust tick core (`simulation_profile=hybrid`).
-- Demo scene (10k wanderers, debug overlay), T1–T19 headless suite,
-  100k benchmark and a C++/Rust determinism check.
+- Added `docs/install.md`, `docs/performance.md` and `docs/README.md`, and
+  shipped install and performance docs inside the addon zip.
+- Restructured the README (problem, overview, supported platforms, Godot
+  versions, performance, limitations, license) and cut the packaged README at
+  an explicit marker so it no longer links to files absent from the zip.
+- Added `CONTRIBUTING.md`, `SECURITY.md`, issue and pull-request templates,
+  and Discussions links.
+- Added a clean-runner install test and Godot 4.6-stable and 4.8-stable
+  compatibility smoke legs.
 
 ## Media checklist
 

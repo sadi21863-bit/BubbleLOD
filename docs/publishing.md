@@ -88,7 +88,7 @@ The first dispatch against `v0.1.1` passed on both runners (run `48975278677`): 
 
 These are the checks CI cannot make. None of them is claimed as done in the README, the release notes or the store copy:
 
-- [ ] A human install on a machine the repository has never touched, following only [`install.md`](install.md). The mechanical part is covered on clean Ubuntu and Windows runners by the `install-test` workflow (run `48975278677`, `v0.1.1`: both passed).
-- [ ] macOS: load the downloaded `.dylib` on real Intel and Apple Silicon hardware (Gatekeeper/quarantine).
-- [ ] Android arm64 and Web: run an exported project; CI only builds the libraries.
-- [ ] Asset Store submission and the live listing URL.
+- [ ] A human install on a machine the repository has never touched, following only [`install.md`](install.md). The mechanical part is covered on clean Ubuntu and Windows runners by the `install-test` workflow (run `48975278677`, `v0.1.1`: both passed). Tracked in #1.
+- [ ] macOS: load the downloaded `.dylib` on real Intel and Apple Silicon hardware (Gatekeeper/quarantine). The maintainer has no Mac device; tracked in #4.
+- [ ] Android arm64 and Web: run an exported project; CI only builds the libraries. Tracked in #2.
+- [ ] Asset Store submission and the live listing URL. Tracked in #3.

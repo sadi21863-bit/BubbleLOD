@@ -122,6 +122,12 @@ Known limitations, copied from [`docs/architecture.md`](docs/architecture.md#kno
 
 Active nodes are authoritative: the manager reads their transforms but never moves them. Frozen entities are integrated from their velocity plane. Save format is version 1; snapshots from older pre-release builds are rejected by the magic check and the version check.
 
+## Community and support
+
+- Questions, usage help and project showcases: [GitHub Discussions](https://github.com/sadi21863-bit/BubbleLOD/discussions)
+- Bug reports and feature requests: [Issues](https://github.com/sadi21863-bit/BubbleLOD/issues)
+- Contributing: [CONTRIBUTING.md](https://github.com/sadi21863-bit/BubbleLOD/blob/main/CONTRIBUTING.md) · Security reports: [SECURITY.md](https://github.com/sadi21863-bit/BubbleLOD/blob/main/SECURITY.md)
+
 ## License
 
 MIT — see [`LICENSE.md`](LICENSE.md). The addon zip also ships `THIRD_PARTY_NOTICES.md` for godot-cpp.
