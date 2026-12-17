@@ -91,4 +91,4 @@ These are the checks CI cannot make. None of them is claimed as done in the READ
 - [ ] A human install on a machine the repository has never touched, following only [`install.md`](install.md). The mechanical part is covered on clean Ubuntu and Windows runners by the `install-test` workflow (run `48975278677`, `v0.1.1`: both passed). Tracked in #1.
 - [ ] macOS: load the downloaded `.dylib` on real Intel and Apple Silicon hardware (Gatekeeper/quarantine). The maintainer has no Mac device; tracked in #4.
 - [ ] Android arm64 and Web: run an exported project; CI only builds the libraries. Tracked in #2.
-- [ ] Asset Store submission and the live listing URL. Tracked in #3.
+- [ ] Asset Store submission and the live listing URL.
