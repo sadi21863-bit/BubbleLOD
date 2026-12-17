@@ -103,7 +103,7 @@ The asymmetric comparisons (`<= activate`, `> deactivate`) plus the 150/180 defa
 
 ## Pooling
 
-Pools are `std::vector<ObjectID>` per archetype. `register_archetype()` validates the scene root with a probe instance, captures the archetype baseline from it (root `Transform3D` and yaw, visibility, `process_mode`, and far-visual mesh/material/scale), pre-instantiates `pool_size` nodes, and parks each immediately. With `pool_size = 0` the probe is freed after capture. `release_node()` reads the slot's `archetype_id` **before** the slot is recycled and pushes the node's `ObjectID` back onto that archetype's vector. `acquire_node()` resolves each ID through `ObjectDB::get_instance()`, discarding stale entries and skipping nodes queued for deletion — a parked node freed externally cannot become a dangling pointer.
+Pools are `std::vector<ObjectID>` per archetype. `register_archetype()` validates the scene root with a probe instance, captures the archetype baseline from it (root `Transform3D` and yaw, visibility, `process_mode`, and far-visual layers: relative transforms, meshes/material rules and mesh AABBs), pre-instantiates `pool_size` nodes, and parks each immediately. With `pool_size = 0` the probe is freed after capture. `release_node()` reads the slot's `archetype_id` **before** the slot is recycled and pushes the node's `ObjectID` back onto that archetype's vector. `acquire_node()` resolves each ID through `ObjectDB::get_instance()`, discarding stale entries and skipping nodes queued for deletion — a parked node freed externally cannot become a dangling pointer.
 
 Archetype scenes are immutable after registration. `register_archetype()` looks up the name first: if it exists with the exact same `PackedScene` resource instance, the call is a no-op (it ignores `pool_size` and does not append nodes or rebuild far visuals); if it exists with a different scene, it logs an error and returns without touching the pool, active nodes, payloads, or far visuals. A fresh registration commits the name only after the probe instantiated successfully.
 
@@ -123,7 +123,7 @@ Activation restores the baseline visibility and `process_mode`.
 
 `BubbleLODManager` extends `Node`, not `Node3D`, so a `Node3D` child would inherit an identity transform and could additionally sit under a transformed ancestor. Active nodes are therefore set `top_level`, making their transforms world-space regardless of where the manager lives in the scene tree.
 
-BubbleLOD owns the slot position and global yaw. Activation builds the root transform from the archetype's baseline basis rotated about world Y by `slot_yaw - baseline_yaw`, placed at the slot position; root pitch/roll/scale come from the archetype baseline, not from the previous entity that used the node. While active, gameplay owns the node's transform; only `global_position` (each physics frame and before save) and global yaw (at deactivation/save) are read back. Per-entity pitch/roll/scale must be restored by `_bubble_lod_restore_state()` and captured by `_bubble_lod_capture_state()` if they need to survive.
+BubbleLOD owns the slot position and global yaw. Activation builds the root transform from the archetype's baseline basis rotated about world Y by `slot_yaw - baseline_yaw`, placed at the slot position; root pitch/roll/scale come from the archetype baseline, not from the previous entity that used the node. While active, gameplay owns the node's transform; only `global_position` (each physics frame and before save) and global yaw (at deactivation/save) are read back. `active_slot_yaw()` keeps the slot yaw unchanged when the root basis still equals the basis applied at activation (avoiding Euler drift when the baseline has non-uniform scale and pitch/roll); if gameplay changed the root basis, it falls back to `Node3D::get_global_rotation().y`. Per-entity pitch/roll/scale must be restored by `_bubble_lod_restore_state()` and captured by `_bubble_lod_capture_state()` if they need to survive.
 
 ## Lifecycle hooks and payloads
 
@@ -164,9 +164,29 @@ Active nodes must not be reparented by gameplay: leaving the tree is treated as 
 
 ## Far-visual band
 
-`far_visual_radius` (default 450 m, 0 disables) adds an optional T1 tier. For each archetype, `register_archetype()` extracts the first `MeshInstance3D` from the scene (including children), remembers its mesh, first active material, and local scale, and lazily creates one `MultiMeshInstance3D` whose instance capacity grows with the band population. The instance is `top_level` so transforms are world-space even when the manager is nested.
+`far_visual_radius` (default 450 m, 0 disables) adds an optional T1 tier. During registration, `collect_far_layers()` walks the fresh probe scene depth-first and gives every visible `MeshInstance3D` with a mesh one `FarLayer` (a hidden mesh or hidden subtree is skipped). A layer stores:
 
-At the end of each tick, `update_far_visuals(focus)` scans frozen slots and writes `Transform3D(yaw * archetype_scale, position)` for those with `activate_radius < dist <= far_visual_radius`. Transforms are packed into a growable `PackedFloat32Array` and uploaded with one `MultiMesh.set_buffer()` per archetype; the instance capacity doubles as needed and `visible_instance_count` hides the unused tail, so a tick uploads one buffer instead of one call per instance. The MultiMesh is one draw call per archetype; band entities remain node-less and have no gameplay logic. Active and unsynced slots are excluded, and a zero/disabled radius hides every far instance. Far instances disable shadows and GI and receive a per-tick `custom_aabb` covering the band, avoiding runtime AABB recalculation and shadow/GI passes.
+- the mesh instance's accumulated `Transform3D` relative to the archetype root through intervening `Node3D`s (the root's own baseline transform is excluded because it is applied per entity; if the root itself is the mesh, this relative transform is identity);
+- the final mesh and its material setup from `prepare_far_mesh()`:
+  - if every `MeshInstance3D.get_active_material(i)` equals the mesh's own surface material, the source mesh is reused unchanged;
+  - if every surface resolves to the same material, the source mesh is reused and the layer node receives that material as `material_override`;
+  - if per-surface active materials differ, the mesh is duplicated once and the active materials are baked onto the copy, leaving the source mesh untouched;
+  - `material_overlay`, if present, is copied to the layer node;
+- the final mesh's `get_aabb()` as local bounds.
+
+The first layer is named `FarVisual_<archetype>`, later layers `FarVisual_<archetype>_2`, `_3`, and so on. Each layer lazily creates its own `MultiMesh`/`MultiMeshInstance3D` whose instance capacity grows with the band population; layer instances are `top_level` so transforms are world-space even when the manager is nested. A skinned mesh instance or one with blend shapes logs a warning: the far band uses its static mesh/base shape.
+
+At the end of each tick, `update_far_visuals(focus)` scans frozen slots and collects those with `activate_radius < dist <= far_visual_radius`. For every layer and band entity it writes
+
+```text
+root_basis      = baseline_basis.rotated(UP, slot_rot_y - baseline_yaw)
+instance_basis  = root_basis * layer.transform.basis
+instance_origin = slot_position + root_basis.xform(layer.transform.origin)
+```
+
+which equals the active `MeshInstance3D.global_transform` when the root is left at its activated state. Transforms are packed into a growable `PackedFloat32Array` and uploaded with one `MultiMesh.set_buffer()` per layer; each layer's capacity doubles as needed and `visible_instance_count` hides the unused tail. Band entities remain node-less and have no gameplay logic. Active and unsynced slots are excluded, and a zero/disabled radius hides every far layer. `debug_stats()["far_visual"]` counts band entities once per entity, not per layer.
+
+Bounds are derived, not fixed: for each band entity and layer, the mesh's local `AABB` center and half-extents are transformed by `instance_basis`/`instance_origin` (per-axis extent = `Σ |basis_row_component| * half_extent_component`), unioned across all band instances of that layer, and grown by a 0.01 floating-point guard before `MultiMesh.set_custom_aabb()`. Offset, tall, or scaled meshes are therefore enclosed by their real extents rather than a 2 m margin around root positions. Far instances disable shadows and GI. The far band reflects the authored baseline scene: runtime child transforms, child visibility, animation, particles/CSG, skinned deformation and blend shapes are not mirrored; non-`MeshInstance3D` visuals are not represented.
 
 ## Tick loop
 
@@ -257,3 +277,4 @@ Spawning 100k entities takes about 0.15–0.3 s. These are desktop numbers on an
 - **Immutable archetypes.** An archetype name is bound to the `PackedScene` resource first registered; replacing it is refused. Register a new name for a different scene.
 - **Game-owned state needs hooks.** Pooled-node reuse resets the root transform (to baseline plus slot position/yaw), visibility, and process mode; script fields, child nodes, animation, and physics state must be reset/restored/captured through the lifecycle hooks and data-only payloads.
 - **Payloads are data-only and share the save-size cap.** Entity payloads cannot contain Objects, Callables, Signals, RIDs, or cyclic containers, and the entire snapshot (including payloads) must stay under the 512 MiB `load_world()` limit; there is no separate per-payload limit.
+- **Far visuals are static meshes.** Every visible static `MeshInstance3D` under the archetype root becomes one MultiMesh layer (hidden meshes are skipped). Skinned/animated deformation, blend shapes, particles/CSG and other non-mesh visuals are not represented, runtime child changes are not mirrored, and far instances cast no shadows or GI.

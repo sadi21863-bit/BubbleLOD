@@ -16,7 +16,7 @@ BubbleLOD moves each entity between two tiers as the focus point moves:
 
 - **Active bubble.** Entities within `activate_radius` (default 150 m) get a pooled `Node3D`, so animation, physics, scripts and signals work normally.
 - **Frozen field.** Everything outside exists only in flat numeric arrays and advances on a fixed tick (default 30 Hz). No nodes, no scene-tree cost.
-- **Far-visual band (optional).** Frozen entities up to `far_visual_radius` are mirrored into one `MultiMeshInstance3D` per entity type, so distant crowds stay visible without per-entity nodes.
+- **Far-visual band (optional).** Frozen entities up to `far_visual_radius` are mirrored into one `MultiMeshInstance3D` per visible static `MeshInstance3D` in the archetype scene, so distant crowds stay visible without per-entity nodes.
 
 A hysteresis pair (`deactivate_radius` above `activate_radius`) prevents churn when the player moves along the boundary, and activation is budgeted per tick.
 
@@ -28,7 +28,7 @@ A hysteresis pair (`deactivate_radius` above `activate_radius`) prevents churn w
 - Per-archetype pools, an optional global `pool_max_size`, and `pool_exhausted` instead of silent allocation.
 - Pooled-node lifecycle hooks and data-only per-entity payloads, so game-owned state can survive pool reuse and save/load.
 - Fixed-rate frozen kinematics with SceneTree-pause and `time_scale == 0` gating.
-- One MultiMesh far band per archetype, uploaded with a single `set_buffer()` per tick.
+- One MultiMesh far-band layer per visible static `MeshInstance3D` (one for the common single-mesh archetype), each uploaded with a single `set_buffer()` per tick.
 - Versioned binary save/load with magic, size and FNV-1a checksum validation, atomic writes, and fuzz-tested rejection of corrupt files.
 - Signals: `entity_activated`, `entity_deactivated`, `pool_exhausted`, `focus_lost`.
 - `get_state()`, `query_radius()` and `debug_stats()` for tooling, plus a demo scene with a debug overlay.
@@ -68,7 +68,7 @@ func _ready() -> void:
 
 5. Run the scene. The manager ticks itself in `_physics_process()`.
 
-Entities inside `activate_radius` receive pooled nodes; entities outside stay in flat arrays and integrate their velocity at `sim_tick_hz`. Active nodes are authoritative — move them from your own gameplay code, or connect `entity_activated` to attach logic. The optional far-visual band mirrors frozen entities up to `far_visual_radius` in one `MultiMeshInstance3D` per archetype, using the first `MeshInstance3D` found in the archetype scene.
+Entities inside `activate_radius` receive pooled nodes; entities outside stay in flat arrays and integrate their velocity at `sim_tick_hz`. Active nodes are authoritative — move them from your own gameplay code, or connect `entity_activated` to attach logic. The optional far-visual band mirrors frozen entities up to `far_visual_radius` with one `MultiMeshInstance3D` per visible static `MeshInstance3D` in the archetype scene, preserving each mesh's accumulated relative transform and surface materials; bounds come from the transformed mesh extents. Hidden meshes are skipped; skinned/animated deformation, blend shapes, and non-mesh visuals are not represented in the far band.
 
 See [`docs/api.md`](docs/api.md) for the full property/method/signal reference and [`docs/architecture.md`](docs/architecture.md) for the tier model and save format. [`docs/quickstart.md`](docs/quickstart.md) is the longer walkthrough: archetypes, handles, tuning and what to expect.
 
@@ -123,6 +123,7 @@ Known limitations, copied from [`docs/architecture.md`](docs/architecture.md#kno
 - **Immutable archetypes.** An archetype name is bound to the `PackedScene` resource first registered; replacing it is refused. Register a new name for a different scene.
 - **Game-owned state needs hooks.** Pooled-node reuse resets the root transform (to baseline plus slot position/yaw), visibility, and process mode; script fields, child nodes, animation, and physics state must be reset/restored/captured through the lifecycle hooks and data-only payloads.
 - **Payloads are data-only and share the save-size cap.** Entity payloads cannot contain Objects, Callables, Signals, RIDs, or cyclic containers, and the entire snapshot (including payloads) must stay under the 512 MiB `load_world()` limit; there is no separate per-payload limit.
+- **Far visuals are static meshes.** Every visible static `MeshInstance3D` in the archetype scene is rendered with its accumulated relative transform and surface materials; hidden meshes are skipped. Skinned/animated deformation, blend shapes, particles/CSG and other non-mesh visuals are not represented, and far instances cast no shadows or GI.
 
 Active nodes are authoritative: the manager reads their transforms and never moves them while they are active. Frozen entities are integrated from their velocity plane. Save format is version 2; version 1 snapshots remain readable, and files with a bad magic or unsupported version are rejected. See [`docs/api.md`](docs/api.md#state-hooks-and-payloads) for the lifecycle hooks, transform ownership, and payload contract.
 
@@ -272,11 +273,17 @@ The script reports spawn cost, p50/p95 tick times, and band counts; the recorded
 godot --path demo --headless --script res://test/determinism.gd
 ```
 
+The far-visual parity check needs a real rendering context (do not pass `--headless`). It renders three archetype cases active and then in the far band and compares layer transforms, mesh-extent custom AABBs, and viewport pixels:
+
+```shell
+godot --path demo --rendering-driver opengl3 --resolution 480x360 --audio-driver Dummy --script res://test/far_visual_parity.gd
+```
+
 ## Verification and CI
 
 **Verified locally (2026-12-05/09 and 2026-12-12):** both profiles built with MinGW-w64 GCC 16.2.0 + SCons 4.11.1 and passed the full T1–T19 suite with **0 failures** under **Godot 4.7.2-stable** headless. The same suite also passes on **Godot 4.6-stable** and **Godot 4.8-stable** (Windows editors); on 4.6 it also passes with the locally built 4.7 library and the demo project unmodified. This includes save/load round-trip, parser fuzzing, corruption rejection, pool-cap, time-scale, velocity-integration, focus-loss, and far-band tests. The hybrid profile linked the Rust 1.99.1 GNU staticlib. The demo scene boots headlessly with 10,000 moving entities.
 
-**Lifecycle hardening verified locally (2026-12-17):** the suite now runs T1–T22 (**144 checks, 0 failures**) under **Godot 4.7.2-stable** headless on Windows x86_64 with a MinGW-w64 `template_debug` build. The same build also passes T1–T22 on **Godot 4.6-stable** and **Godot 4.8-stable**. The new checks cover pooled-node capture/reset/restore hooks, root baseline reset across reuse, the data-only payload API and save/load round trips, version 1 snapshot compatibility, corrupt payload rejection, hook re-entrancy refusal, and immutable archetype re-registration.
+**Lifecycle and far-visual hardening verified locally (2026-12-17):** the suite now runs T1–T23 (**153 checks, 0 failures**) under **Godot 4.7.2-stable** headless on Windows x86_64 with a MinGW-w64 `template_debug` build. The same build also passes T1–T23 on **Godot 4.6-stable** and **Godot 4.8-stable**. The checks cover pooled-node capture/reset/restore hooks, root baseline reset across reuse, the data-only payload API and save/load round trips, version 1 snapshot compatibility, corrupt payload rejection, hook re-entrancy refusal, immutable archetype re-registration, and far-visual layer transforms, baked materials and mesh-extent bounds. The windowed `far_visual_parity.gd` check also passes with zero differing pixels on all three Godot versions for nested offsets/rotations/scales, multiple material surfaces, multiple mesh children and a large offset mesh.
 
 **CI (2026-12-12):** the GitHub Actions matrix is green (run `48994555468`) — all seven build legs (Linux/Windows/macOS/Android/Web `cpp`, plus Linux/Windows `hybrid`), both Ubuntu/Windows smoke tests, the **Godot 4.6-stable** and **Godot 4.8-stable** compatibility smoke legs, and a dedicated **MSVC** build-and-test leg on `windows-latest`. All five smoke legs print `TESTS PASS (0 failures)`. A separate `install-test` workflow loads the published `v0.1.1` zip in a brand-new project on clean Ubuntu and Windows runners.
 
@@ -286,7 +293,7 @@ godot --path demo --headless --script res://test/determinism.gd
 
 - [`docs/quickstart.md`](docs/quickstart.md) — walkthrough: manager, archetypes, spawn, tuning, next steps.
 - [`docs/install.md`](docs/install.md) — install, upgrade, uninstall and troubleshooting for the release zip.
-- [`docs/api.md`](docs/api.md) — GDScript-facing reference: properties, methods, signals, handles, state dictionaries.
+- [`docs/api.md`](docs/api.md) — GDScript-facing reference: properties, methods, signals, handles, state dictionaries, lifecycle hooks/payloads and far-visual contract.
 - [`docs/architecture.md`](docs/architecture.md) — tier model, data layout, lifecycle, pooling, watchdog, tick loop, build profiles, far-visual band, persistence.
 - [`docs/performance.md`](docs/performance.md) — how to run the benchmark and where the recorded numbers come from.
 - [`docs/publishing.md`](docs/publishing.md) — release checklist, addon packaging, CI status.

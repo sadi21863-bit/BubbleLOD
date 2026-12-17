@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <utility>
 
 #include <godot_cpp/classes/global_constants.hpp>
@@ -426,67 +427,150 @@ int BubbleLODManager::live_node_count() const {
 	return total;
 }
 
-MeshInstance3D *BubbleLODManager::find_mesh_instance(Node *p_node) const {
+void BubbleLODManager::collect_far_layers(ArchetypeRuntime &r_archetype, Node *p_node, Node *p_root,
+		const Transform3D &p_parent_transform, bool p_ancestors_visible) {
 	if (p_node == nullptr) {
-		return nullptr;
+		return;
 	}
-	if (MeshInstance3D *mesh_instance = Object::cast_to<MeshInstance3D>(p_node)) {
-		return mesh_instance;
-	}
-	for (int32_t i = 0; i < p_node->get_child_count(); ++i) {
-		MeshInstance3D *found = find_mesh_instance(p_node->get_child(i));
-		if (found != nullptr) {
-			return found;
+
+	bool visible = p_ancestors_visible;
+	Transform3D transform = p_parent_transform;
+	if (Node3D *node3d = Object::cast_to<Node3D>(p_node)) {
+		if (!node3d->is_visible()) {
+			visible = false;
+		}
+		if (p_node != p_root) {
+			transform = p_parent_transform * node3d->get_transform();
 		}
 	}
-	return nullptr;
+	if (!visible) {
+		return;
+	}
+
+	if (MeshInstance3D *mesh_instance = Object::cast_to<MeshInstance3D>(p_node)) {
+		const Ref<Mesh> mesh = mesh_instance->get_mesh();
+		if (!mesh.is_null()) {
+			if (mesh_instance->get_skin().is_valid() || !mesh_instance->get_skeleton_path().is_empty()) {
+				WARN_PRINT("bubble_lod: far-visual band uses the static mesh of a skinned MeshInstance3D; animated deformation is not represented.");
+			}
+			if (mesh_instance->get_blend_shape_count() > 0) {
+				WARN_PRINT("bubble_lod: far-visual band uses the base mesh shape; blend-shape values are not represented.");
+			}
+			ArchetypeRuntime::FarLayer layer;
+			// The root's own baseline transform is applied per entity, so a
+			// mesh that is the archetype root contributes the identity here.
+			layer.transform = transform;
+			layer.mesh = prepare_far_mesh(mesh, mesh_instance, layer.material_override, layer.material_overlay);
+			layer.local_bounds = layer.mesh->get_aabb();
+			r_archetype.far_layers.push_back(std::move(layer));
+		}
+	}
+
+	for (int32_t i = 0; i < p_node->get_child_count(); ++i) {
+		collect_far_layers(r_archetype, p_node->get_child(i), p_root, transform, visible);
+	}
 }
 
-void BubbleLODManager::extract_far_visual(ArchetypeRuntime &r_archetype, Node *p_node) {
-	MeshInstance3D *mesh_instance = find_mesh_instance(p_node);
-	if (mesh_instance == nullptr) {
-		return;
+Ref<Mesh> BubbleLODManager::prepare_far_mesh(const Ref<Mesh> &p_mesh, const MeshInstance3D *p_instance,
+		Ref<Material> &r_material_override, Ref<Material> &r_material_overlay) {
+	r_material_override = Ref<Material>();
+	r_material_overlay = p_instance->get_material_overlay();
+
+	const int32_t surface_count = p_mesh->get_surface_count();
+	if (surface_count <= 0) {
+		return p_mesh;
 	}
-	const Ref<Mesh> mesh = mesh_instance->get_mesh();
-	if (mesh.is_null()) {
-		return;
+
+	std::vector<Ref<Material>> active_materials;
+	active_materials.reserve(static_cast<size_t>(surface_count));
+	bool all_match_mesh = true;
+	for (int32_t i = 0; i < surface_count; ++i) {
+		Ref<Material> active = p_instance->get_active_material(i);
+		active_materials.push_back(active);
+		if (active != p_mesh->surface_get_material(i)) {
+			all_match_mesh = false;
+		}
 	}
-	r_archetype.far_mesh = mesh;
-	r_archetype.far_material = mesh_instance->get_active_material(0);
-	r_archetype.far_scale = mesh_instance->get_scale();
+	if (all_match_mesh) {
+		return p_mesh;
+	}
+
+	// A single material override represents every surface identically, so keep
+	// the shared source mesh instead of duplicating it.
+	bool all_same = true;
+	for (int32_t i = 1; i < surface_count; ++i) {
+		if (active_materials[i] != active_materials[0]) {
+			all_same = false;
+			break;
+		}
+	}
+	if (all_same) {
+		r_material_override = active_materials[0];
+		return p_mesh;
+	}
+
+	// Different active materials per surface cannot be expressed by one
+	// material_override; bake them onto a private copy of the mesh.
+	Ref<Resource> duplicate = p_mesh->duplicate();
+	Ref<Mesh> baked = duplicate;
+	if (baked.is_null()) {
+		ERR_PRINT("bubble_lod: failed to duplicate a far-visual mesh; using the unbaked mesh.");
+		return p_mesh;
+	}
+	for (int32_t i = 0; i < surface_count; ++i) {
+		baked->surface_set_material(i, active_materials[i]);
+	}
+	return baked;
 }
 
-void BubbleLODManager::ensure_far_instance(ArchetypeRuntime &r_archetype) {
-	if (r_archetype.far_instance != nullptr || r_archetype.far_mesh.is_null()) {
-		return;
-	}
+void BubbleLODManager::extract_far_visual(ArchetypeRuntime &r_archetype, Node *p_root) {
+	r_archetype.far_layers.clear();
+	collect_far_layers(r_archetype, p_root, p_root, Transform3D(), true);
+}
 
-	r_archetype.far_multimesh.instantiate();
-	r_archetype.far_multimesh->set_transform_format(MultiMesh::TRANSFORM_3D);
-	r_archetype.far_multimesh->set_mesh(r_archetype.far_mesh);
-	r_archetype.far_multimesh->set_instance_count(0);
+void BubbleLODManager::ensure_far_instances(ArchetypeRuntime &r_archetype) {
+	for (size_t i = 0; i < r_archetype.far_layers.size(); ++i) {
+		ArchetypeRuntime::FarLayer &layer = r_archetype.far_layers[i];
+		if (layer.instance != nullptr || layer.mesh.is_null()) {
+			continue;
+		}
 
-	r_archetype.far_instance = memnew(MultiMeshInstance3D);
-	r_archetype.far_instance->set_name(String("FarVisual_") + String(r_archetype.name));
-	r_archetype.far_instance->set_as_top_level(true);
-	r_archetype.far_instance->set_multimesh(r_archetype.far_multimesh);
-	// The band is a moving background population: shadows and GI would double
-	// the draw cost for no visual benefit at 150-450 m.
-	r_archetype.far_instance->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
-	r_archetype.far_instance->set_gi_mode(GeometryInstance3D::GI_MODE_DISABLED);
-	if (r_archetype.far_material.is_valid()) {
-		r_archetype.far_instance->set_material_override(r_archetype.far_material);
+		layer.multimesh.instantiate();
+		layer.multimesh->set_transform_format(MultiMesh::TRANSFORM_3D);
+		layer.multimesh->set_mesh(layer.mesh);
+		layer.multimesh->set_instance_count(0);
+
+		layer.instance = memnew(MultiMeshInstance3D);
+		String name = String("FarVisual_") + String(r_archetype.name);
+		if (i > 0) {
+			name += String("_") + String::num_int64(static_cast<int64_t>(i + 1));
+		}
+		layer.instance->set_name(name);
+		layer.instance->set_as_top_level(true);
+		layer.instance->set_multimesh(layer.multimesh);
+		// The band is a moving background population: shadows and GI would
+		// double the draw cost for no visual benefit at 150-450 m.
+		layer.instance->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
+		layer.instance->set_gi_mode(GeometryInstance3D::GI_MODE_DISABLED);
+		if (layer.material_override.is_valid()) {
+			layer.instance->set_material_override(layer.material_override);
+		}
+		if (layer.material_overlay.is_valid()) {
+			layer.instance->set_material_overlay(layer.material_overlay);
+		}
+		layer.instance->set_visible(false);
+		add_child(layer.instance);
 	}
-	r_archetype.far_instance->set_visible(false);
-	add_child(r_archetype.far_instance);
 }
 
 void BubbleLODManager::hide_far_visuals() {
 	for (auto &entry : archetypes_) {
 		ArchetypeRuntime &archetype = entry.second;
 		archetype.far_indices.clear();
-		if (archetype.far_instance != nullptr) {
-			archetype.far_instance->set_visible(false);
+		for (auto &layer : archetype.far_layers) {
+			if (layer.instance != nullptr) {
+				layer.instance->set_visible(false);
+			}
 		}
 	}
 }
@@ -510,7 +594,7 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 			continue;
 		}
 		auto it = archetypes_.find(sim_.meta(i).archetype_id);
-		if (it == archetypes_.end() || it->second.far_mesh.is_null()) {
+		if (it == archetypes_.end() || it->second.far_layers.empty()) {
 			continue;
 		}
 		const double dist_sq = distance_squared(sim_.get_position(i), p_focus);
@@ -522,62 +606,102 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 
 	for (auto &entry : archetypes_) {
 		ArchetypeRuntime &archetype = entry.second;
+		if (archetype.far_layers.empty()) {
+			continue;
+		}
 		if (archetype.far_indices.empty()) {
-			if (archetype.far_instance != nullptr) {
-				archetype.far_instance->set_visible(false);
+			for (auto &layer : archetype.far_layers) {
+				if (layer.instance != nullptr) {
+					layer.instance->set_visible(false);
+				}
 			}
 			continue;
 		}
 
-		ensure_far_instance(archetype);
-		if (archetype.far_instance == nullptr || archetype.far_multimesh.is_null()) {
-			continue;
-		}
-
+		ensure_far_instances(archetype);
 		const int32_t count = static_cast<int32_t>(archetype.far_indices.size());
-		uint32_t far_capacity = archetype.far_capacity;
-		if (far_capacity < static_cast<uint32_t>(count)) {
-			uint32_t new_capacity = (far_capacity == 0) ? 1u : far_capacity;
-			while (new_capacity < static_cast<uint32_t>(count)) {
-				new_capacity *= 2u;
-			}
-			if (archetype.far_buffer.resize(static_cast<int64_t>(new_capacity) * 12) != OK) {
-				ERR_PRINT("bubble_lod: failed to resize the far-visual buffer.");
+
+		for (auto &layer : archetype.far_layers) {
+			if (layer.instance == nullptr || layer.multimesh.is_null()) {
 				continue;
 			}
-			archetype.far_multimesh->set_instance_count(static_cast<int32_t>(new_capacity));
-			archetype.far_capacity = new_capacity;
-		}
-		archetype.far_multimesh->set_visible_instance_count(count);
 
-		float *data = archetype.far_buffer.ptrw();
-		AABB bounds(sim_.get_position(archetype.far_indices[0]), Vector3());
-		for (int32_t j = 0; j < count; ++j) {
-			const uint32_t index = archetype.far_indices[static_cast<size_t>(j)];
-			const SimState::ColdMeta &meta = sim_.meta(index);
-			const Vector3 position = sim_.get_position(index);
-			const Basis basis(Vector3::UP, meta.rot_y, archetype.far_scale);
-			const size_t base = static_cast<size_t>(j) * 12u;
-			// MultiMesh 3D buffer layout: three basis rows, each followed by
-			// the matching origin component.
-			data[base + 0] = basis.rows[0][0];
-			data[base + 1] = basis.rows[0][1];
-			data[base + 2] = basis.rows[0][2];
-			data[base + 3] = position.x;
-			data[base + 4] = basis.rows[1][0];
-			data[base + 5] = basis.rows[1][1];
-			data[base + 6] = basis.rows[1][2];
-			data[base + 7] = position.y;
-			data[base + 8] = basis.rows[2][0];
-			data[base + 9] = basis.rows[2][1];
-			data[base + 10] = basis.rows[2][2];
-			data[base + 11] = position.z;
-			bounds.expand_to(position);
+			uint32_t layer_capacity = layer.capacity;
+			if (layer_capacity < static_cast<uint32_t>(count)) {
+				uint32_t new_capacity = (layer_capacity == 0) ? 1u : layer_capacity;
+				while (new_capacity < static_cast<uint32_t>(count)) {
+					new_capacity *= 2u;
+				}
+				if (layer.buffer.resize(static_cast<int64_t>(new_capacity) * 12) != OK) {
+					ERR_PRINT("bubble_lod: failed to resize a far-visual buffer.");
+					layer.instance->set_visible(false);
+					continue;
+				}
+				layer.multimesh->set_instance_count(static_cast<int32_t>(new_capacity));
+				layer.capacity = new_capacity;
+			}
+			layer.multimesh->set_visible_instance_count(count);
+
+			float *data = layer.buffer.ptrw();
+			const Vector3 local_center = layer.local_bounds.position + layer.local_bounds.size * 0.5f;
+			const Vector3 local_half = layer.local_bounds.size * 0.5f;
+			AABB bounds;
+			bool have_bounds = false;
+			for (int32_t j = 0; j < count; ++j) {
+				const uint32_t index = archetype.far_indices[static_cast<size_t>(j)];
+				const SimState::ColdMeta &meta = sim_.meta(index);
+				const Vector3 root_origin = sim_.get_position(index);
+				const Basis root_basis = archetype.baseline_transform.basis.rotated(
+						Vector3::UP, static_cast<real_t>(meta.rot_y) - archetype.baseline_yaw);
+				const Basis instance_basis = root_basis * layer.transform.basis;
+				const Vector3 instance_origin = root_origin + root_basis.xform(layer.transform.origin);
+				const size_t base = static_cast<size_t>(j) * 12u;
+				// MultiMesh 3D buffer layout: three basis rows, each followed
+				// by the matching origin component.
+				data[base + 0] = instance_basis.rows[0][0];
+				data[base + 1] = instance_basis.rows[0][1];
+				data[base + 2] = instance_basis.rows[0][2];
+				data[base + 3] = instance_origin.x;
+				data[base + 4] = instance_basis.rows[1][0];
+				data[base + 5] = instance_basis.rows[1][1];
+				data[base + 6] = instance_basis.rows[1][2];
+				data[base + 7] = instance_origin.y;
+				data[base + 8] = instance_basis.rows[2][0];
+				data[base + 9] = instance_basis.rows[2][1];
+				data[base + 10] = instance_basis.rows[2][2];
+				data[base + 11] = instance_origin.z;
+
+				// Conservative AABB of the transformed mesh AABB for this
+				// instance. No fixed margin is assumed to cover mesh extents.
+				const Vector3 world_center = instance_origin + instance_basis.xform(local_center);
+				const Vector3 world_half(
+						std::abs(instance_basis.rows[0][0]) * local_half.x +
+								std::abs(instance_basis.rows[0][1]) * local_half.y +
+								std::abs(instance_basis.rows[0][2]) * local_half.z,
+						std::abs(instance_basis.rows[1][0]) * local_half.x +
+								std::abs(instance_basis.rows[1][1]) * local_half.y +
+								std::abs(instance_basis.rows[1][2]) * local_half.z,
+						std::abs(instance_basis.rows[2][0]) * local_half.x +
+								std::abs(instance_basis.rows[2][1]) * local_half.y +
+								std::abs(instance_basis.rows[2][2]) * local_half.z);
+				const Vector3 bounds_min = world_center - world_half;
+				const Vector3 bounds_max = world_center + world_half;
+				if (!have_bounds) {
+					bounds = AABB(bounds_min, bounds_max - bounds_min);
+					have_bounds = true;
+				} else {
+					bounds.expand_to(bounds_min);
+					bounds.expand_to(bounds_max);
+				}
+			}
+			layer.multimesh->set_buffer(layer.buffer);
+			if (have_bounds) {
+				// Tiny floating-point guard, not a fixed authoring margin.
+				bounds.grow_by(0.01f);
+				layer.multimesh->set_custom_aabb(bounds);
+			}
+			layer.instance->set_visible(true);
 		}
-		archetype.far_multimesh->set_buffer(archetype.far_buffer);
-		bounds.grow_by(2.0f);
-		archetype.far_multimesh->set_custom_aabb(bounds);
-		archetype.far_instance->set_visible(true);
 	}
 }
 
@@ -693,6 +817,34 @@ void BubbleLODManager::release_node(uint32_t p_index, Node3D *p_node, bool p_cap
 	} else {
 		p_node->set_as_top_level(false);
 	}
+}
+
+real_t BubbleLODManager::active_slot_yaw(uint32_t p_index, const Node3D *p_node) const {
+	const Basis current = p_node->get_global_transform().basis;
+	const auto archetype_it = archetypes_.find(sim_.meta(p_index).archetype_id);
+	if (archetype_it != archetypes_.end()) {
+		const ArchetypeRuntime &archetype = archetype_it->second;
+		const real_t slot_yaw = static_cast<real_t>(sim_.meta(p_index).rot_y);
+		const Basis applied = archetype.baseline_transform.basis.rotated(
+				Vector3::UP, slot_yaw - archetype.baseline_yaw);
+		constexpr real_t BASIS_EPSILON = 0.0001f;
+		bool unchanged = true;
+		for (int row = 0; row < 3; ++row) {
+			if (current.rows[row].distance_to(applied.rows[row]) > BASIS_EPSILON) {
+				unchanged = false;
+				break;
+			}
+		}
+		if (unchanged) {
+			// Untouched root basis: keep the slot yaw. Reading Euler y from
+			// the orthonormalized transform would distort it when the
+			// archetype baseline has non-uniform scale and pitch/roll.
+			return slot_yaw;
+		}
+	}
+	// Gameplay changed the root basis; take the global yaw from the node's
+	// orthonormalized rotation so authored pitch/roll/scale do not leak in.
+	return p_node->get_global_rotation().y;
 }
 
 void BubbleLODManager::connect_watchdog(uint32_t p_index, Node3D *p_node) {
@@ -917,7 +1069,7 @@ void BubbleLODManager::run_tick(float p_delta) {
 
 		// Read back the live node state before parking it.
 		sim_.set_position(index, node->get_global_position());
-		sim_.meta(index).rot_y = static_cast<float>(node->get_global_rotation().y);
+		sim_.meta(index).rot_y = static_cast<float>(active_slot_yaw(index, node));
 
 		disconnect_watchdog(index, node);
 		release_node(index, node, true);
@@ -1420,7 +1572,7 @@ void BubbleLODManager::sync_active_for_save() {
 		}
 		capture_entity_payload(index, node);
 		sim_.set_position(index, node->get_global_position());
-		sim_.meta(index).rot_y = static_cast<float>(node->get_global_rotation().y);
+		sim_.meta(index).rot_y = static_cast<float>(active_slot_yaw(index, node));
 	}
 }
 
@@ -1444,7 +1596,7 @@ void BubbleLODManager::freeze_all_active() {
 		}
 
 		sim_.set_position(index, node->get_global_position());
-		sim_.meta(index).rot_y = static_cast<float>(node->get_global_rotation().y);
+		sim_.meta(index).rot_y = static_cast<float>(active_slot_yaw(index, node));
 		disconnect_watchdog(index, node);
 		release_node(index, node, true);
 		sim_.set_state(index, SimState::STATE_FROZEN);

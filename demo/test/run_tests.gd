@@ -1,12 +1,14 @@
 extends SceneTree
+const FarCases = preload("res://test/far_visual_cases.gd")
 ## Headless test suite for the bubble_lod extension (BubbleLODManager).
 ## Run with:
 ##   godot --path demo --headless --script res://test/run_tests.gd
-## Exits 0 on success, 1 on any failure. Covers T1-T22: spawn/activation,
+## Exits 0 on success, 1 on any failure. Covers T1-T23: spawn/activation,
 ## hysteresis, budget, pooling and the hard cap, watchdog, despawn/reuse,
 ## save/load/corruption/versioning/fuzzing, time-scale gating, velocity
-## integration, focus-loss freeze-all, the far-visual band, the pooled-node
-## lifecycle hooks/payload protocol, and archetype re-registration rules.
+## integration, focus-loss freeze-all, the far-visual band (layers, baked
+## materials, transforms and mesh-extent bounds), the pooled-node lifecycle
+## hooks/payload protocol, and archetype re-registration rules.
 ## The suite waits one process frame so the SceneTree root is inside the tree,
 ## then drives every transition explicitly via debug_set_focus() +
 ## debug_force_tick() (T15 awaits real frames to exercise the time policy).
@@ -16,6 +18,7 @@ extends SceneTree
 var _fail: int = 0
 var _exhausted: bool = false
 var _captured_node: Node3D = null
+var _activated_nodes: Dictionary = {}
 var _focus_lost: bool = false
 
 
@@ -31,8 +34,9 @@ func _on_exhausted(_arch: StringName) -> void:
 	_exhausted = true
 
 
-func _on_activated(_index: int, _gen: int, node: Node3D) -> void:
+func _on_activated(index: int, _gen: int, node: Node3D) -> void:
 	_captured_node = node
+	_activated_nodes[index] = node
 
 
 func _on_focus_lost() -> void:
@@ -70,6 +74,16 @@ func _write_bytes(path: String, data: PackedByteArray) -> void:
 
 func _vec3_close(a: Vector3, b: Vector3, eps: float = 0.001) -> bool:
 	return absf(a.x - b.x) <= eps and absf(a.y - b.y) <= eps and absf(a.z - b.z) <= eps
+
+
+func _point_in_aabb(bounds: AABB, point: Vector3, eps: float = 0.05) -> bool:
+	var minimum := bounds.position - Vector3.ONE * eps
+	var maximum := bounds.position + bounds.size + Vector3.ONE * eps
+	return (
+		point.x >= minimum.x and point.x <= maximum.x
+		and point.y >= minimum.y and point.y <= maximum.y
+		and point.z >= minimum.z and point.z <= maximum.z
+	)
 
 
 func _u32_bytes(value: int) -> PackedByteArray:
@@ -1213,6 +1227,187 @@ func _run_tests() -> void:
 		"T22: same-scene re-registration is an idempotent no-op that ignores pool_size"
 	)
 	am.free()
+
+	# T23: far-visual fidelity and mesh-extent bounds (P1-1/P1-2). Every
+	# visible static MeshInstance3D becomes a layer with its accumulated
+	# relative transform and baked surface materials; hidden meshes are
+	# skipped. Bounds are derived from each mesh's transformed AABB rather
+	# than a fixed 2 m margin around root positions.
+	var far_scene_nested := FarCases.make_nested_transform_scene()
+	var far_scene_multi := FarCases.make_multi_mesh_scene()
+	var far_scene_bounds := FarCases.make_large_offset_scene()
+	var vm := BubbleLODManager.new()
+	root.add_child(vm)
+	vm.activate_radius = 150.0
+	vm.deactivate_radius = 180.0
+	vm.spawn_budget_per_frame = 16
+	vm.far_visual_radius = 450.0
+	vm.pool_allow_grow = false
+	vm.register_archetype("nested", far_scene_nested, 1)
+	vm.register_archetype("multi", far_scene_multi, 1)
+	vm.register_archetype("bounds", far_scene_bounds, 2)
+	vm.connect("entity_activated", Callable(self, "_on_activated"))
+
+	# Nested offset group + rotated/scaled leaf + per-surface override:
+	# the far mesh must be a private baked copy with both active materials.
+	_activated_nodes.clear()
+	_captured_node = null
+	var vn := int(vm.spawn("nested", Vector3(10, 0, 0), 0.7))
+	vm.debug_set_focus(Vector3(10, 0, 0))
+	vm.debug_force_tick(1.0 / 30.0)
+	var nested_active: Variant = _captured_node
+	var nested_expected_corners: Array = []
+	var nested_runtime_mesh: Mesh = null
+	var nested_runtime_mat0: Material = null
+	var nested_runtime_mat1: Material = null
+	if nested_active != null:
+		var nested_active_mesh := nested_active.get_node("OffsetGroup/Surfaces") as MeshInstance3D
+		nested_runtime_mesh = nested_active_mesh.mesh
+		nested_runtime_mat0 = nested_active_mesh.get_active_material(0)
+		nested_runtime_mat1 = nested_active_mesh.get_active_material(1)
+		for corner in FarCases.aabb_corners(nested_runtime_mesh.get_aabb()):
+			nested_expected_corners.append(nested_active_mesh.global_transform * corner)
+	_check(
+		vn != 0 and nested_active != null and vm.get_state(vn).get("state", "") == "active",
+		"T23: nested-transform entity activates"
+	)
+	vm.debug_set_focus(Vector3(310, 0, 0))
+	vm.debug_force_tick(1.0 / 30.0)
+	var nested_far := vm.get_node_or_null("FarVisual_nested") as MultiMeshInstance3D
+	var nested_far_mesh: Mesh = nested_far.multimesh.mesh if nested_far != null and nested_far.multimesh != null else null
+	_check(
+		nested_far != null
+			and vm.get_state(vn).get("state", "") == "frozen"
+			and int(vm.debug_stats().get("far_visual", -1)) == 1,
+		"T23: nested entity appears in one far-visual layer"
+	)
+	_check(
+		nested_far != null
+			and nested_far.material_override == null
+			and nested_far_mesh != null
+			and nested_runtime_mesh != null
+			and nested_far_mesh != nested_runtime_mesh
+			and nested_far_mesh.surface_get_material(0) == nested_runtime_mat0
+			and nested_far_mesh.surface_get_material(1) == nested_runtime_mat1
+			and nested_runtime_mesh.surface_get_material(1) != nested_runtime_mat1,
+		"T23: per-surface overrides bake a private multi-surface far mesh"
+	)
+	var nested_far_aabb: AABB = AABB()
+	if nested_far != null and nested_far.multimesh != null:
+		nested_far_aabb = nested_far.multimesh.get_custom_aabb()
+	var nested_bounds_ok := nested_expected_corners.size() == 8
+	for point in nested_expected_corners:
+		if not _point_in_aabb(nested_far_aabb, point, 0.05):
+			nested_bounds_ok = false
+	_check(
+		nested_bounds_ok and nested_far_aabb.position.y > 2.0,
+		"T23: far bounds enclose the transformed nested mesh extents"
+	)
+
+	# Multiple visible mesh children -> one layer per mesh; hidden mesh skipped.
+	_activated_nodes.clear()
+	_captured_node = null
+	var vmulti := int(vm.spawn("multi", Vector3(1000, 0, 0), -0.4))
+	vm.debug_set_focus(Vector3(1000, 0, 0))
+	vm.debug_force_tick(1.0 / 30.0)
+	var multi_active: Variant = _captured_node
+	var multi_expected: Array = []
+	var multi_sphere_mesh: Mesh = null
+	var multi_sphere_override: Material = null
+	var multi_surfaces_mesh: Mesh = null
+	var multi_surface_mat0: Material = null
+	var multi_surface_mat1: Material = null
+	if multi_active != null:
+		var multi_active_meshes: Array = FarCases.visible_mesh_instances(multi_active)
+		if multi_active_meshes.size() == 2:
+			var multi_sphere := multi_active_meshes[0] as MeshInstance3D
+			var multi_surfaces := multi_active_meshes[1] as MeshInstance3D
+			multi_sphere_mesh = multi_sphere.mesh
+			multi_sphere_override = multi_sphere.get_active_material(0)
+			multi_surfaces_mesh = multi_surfaces.mesh
+			multi_surface_mat0 = multi_surfaces_mesh.surface_get_material(0)
+			multi_surface_mat1 = multi_surfaces_mesh.surface_get_material(1)
+			for node in multi_active_meshes:
+				var mesh_instance := node as MeshInstance3D
+				var corners: Array = []
+				for corner in FarCases.aabb_corners(mesh_instance.mesh.get_aabb()):
+					corners.append(mesh_instance.global_transform * corner)
+				multi_expected.append(corners)
+	vm.debug_set_focus(Vector3(1300, 0, 0))
+	vm.debug_force_tick(1.0 / 30.0)
+	var multi_far_1 := vm.get_node_or_null("FarVisual_multi") as MultiMeshInstance3D
+	var multi_far_2 := vm.get_node_or_null("FarVisual_multi_2") as MultiMeshInstance3D
+	var multi_far_3 := vm.get_node_or_null("FarVisual_multi_3") as MultiMeshInstance3D
+	_check(
+		vmulti != 0 and multi_active != null
+			and multi_far_1 != null and multi_far_2 != null and multi_far_3 == null
+			and vm.get_state(vmulti).get("state", "") == "frozen"
+			and int(vm.debug_stats().get("far_visual", -1)) == 1,
+		"T23: two visible mesh children create two far layers and skip the hidden mesh"
+	)
+	var multi_far_1_mesh: Mesh = multi_far_1.multimesh.mesh if multi_far_1 != null and multi_far_1.multimesh != null else null
+	var multi_far_2_mesh: Mesh = multi_far_2.multimesh.mesh if multi_far_2 != null and multi_far_2.multimesh != null else null
+	_check(
+		multi_far_1_mesh == multi_sphere_mesh
+			and multi_far_1.material_override == multi_sphere_override
+			and multi_far_2_mesh == multi_surfaces_mesh
+			and multi_far_2.material_override == null
+			and multi_surfaces_mesh.surface_get_material(0) == multi_surface_mat0
+			and multi_surfaces_mesh.surface_get_material(1) == multi_surface_mat1,
+		"T23: single override reuses the source mesh; embedded multi-surface materials stay intact"
+	)
+	var multi_bounds_ok := multi_far_1 != null and multi_far_2 != null and multi_expected.size() == 2
+	if multi_bounds_ok:
+		var far_aabb_1: AABB = multi_far_1.multimesh.get_custom_aabb()
+		var far_aabb_2: AABB = multi_far_2.multimesh.get_custom_aabb()
+		for point in multi_expected[0]:
+			if not _point_in_aabb(far_aabb_1, point, 0.05):
+				multi_bounds_ok = false
+		for point in multi_expected[1]:
+			if not _point_in_aabb(far_aabb_2, point, 0.05):
+				multi_bounds_ok = false
+	_check(multi_bounds_ok, "T23: each mesh layer's far bounds enclose its transformed mesh extents")
+
+	# Large offset + large scale mesh on two entities: old fixed 2 m bounds
+	# around root positions would miss the geometry entirely.
+	_activated_nodes.clear()
+	_captured_node = null
+	var vb1 := int(vm.spawn("bounds", Vector3(3000, 0, 0), 0.2))
+	var vb2 := int(vm.spawn("bounds", Vector3(3010, 0, 5), -0.8))
+	vm.debug_set_focus(Vector3(3005, 0, 2.5))
+	vm.debug_force_tick(1.0 / 30.0)
+	var bounds_expected: Array = []
+	for index in _activated_nodes.keys():
+		var bounds_active := _activated_nodes[index] as Node3D
+		for node in FarCases.visible_mesh_instances(bounds_active):
+			var mesh_instance := node as MeshInstance3D
+			for corner in FarCases.aabb_corners(mesh_instance.mesh.get_aabb()):
+				bounds_expected.append(mesh_instance.global_transform * corner)
+	_check(
+		vb1 != 0 and vb2 != 0
+			and vm.get_state(vb1).get("state", "") == "active"
+			and vm.get_state(vb2).get("state", "") == "active"
+			and bounds_expected.size() == 16,
+		"T23: bounds entities activate with two pooled nodes"
+	)
+	vm.debug_set_focus(Vector3(3305, 0, 2.5))
+	vm.debug_force_tick(1.0 / 30.0)
+	var large_far := vm.get_node_or_null("FarVisual_bounds") as MultiMeshInstance3D
+	var large_far_aabb: AABB = AABB()
+	if large_far != null and large_far.multimesh != null:
+		large_far_aabb = large_far.multimesh.get_custom_aabb()
+	var large_bounds_ok := large_far != null and bounds_expected.size() == 16
+	for point in bounds_expected:
+		if not _point_in_aabb(large_far_aabb, point, 0.05):
+			large_bounds_ok = false
+	_check(
+		large_bounds_ok and large_far_aabb.position.y > 2.0
+			and vm.get_state(vb1).get("state", "") == "frozen"
+			and vm.get_state(vb2).get("state", "") == "frozen"
+			and int(vm.debug_stats().get("far_visual", -1)) == 2,
+		"T23: large offset mesh extents drive far bounds for two far entities"
+	)
+	vm.free()
 
 	# Cleanup: freeing the manager also frees its pooled child nodes; this
 	# proves no dangling node issues on teardown.

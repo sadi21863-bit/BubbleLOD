@@ -13,6 +13,8 @@
 		Archetype scenes are immutable once registered: re-registering the same scene resource is a no-op, and a different scene under an existing name is refused.
 
 		Pooled nodes are reused deterministically. BubbleLOD owns slot position and global yaw; activation resets root pitch/roll/scale, visibility, and process mode to the archetype root baseline captured at registration. Optional archetype-root script hooks [code]_bubble_lod_capture_state(handle)[/code], [code]_bubble_lod_reset_state()[/code], and [code]_bubble_lod_restore_state(payload, handle)[/code] carry game-owned state through deactivation, pool reuse, and save/load via opaque data-only payloads ([method set_entity_payload] / [method get_entity_payload]). Hooks must not call mutating manager APIs re-entrantly. Save format version 2 stores these payloads; version 1 snapshots remain readable.
+
+		The optional far-visual band creates one MultiMeshInstance3D layer per visible static MeshInstance3D in the archetype scene (one for the common single-mesh archetype). Each layer bakes the mesh instance's accumulated transform relative to the archetype root and its per-surface materials, skips hidden meshes, and computes custom bounds from the transformed mesh AABB rather than a fixed margin. Skinned/animated deformation, blend shapes, and non-MeshInstance3D visuals are not represented; far instances cast no shadows or GI.
 	</description>
 	<tutorials>
 	</tutorials>
@@ -23,7 +25,7 @@
 			<param index="1" name="scene" type="PackedScene" />
 			<param index="2" name="pool_size" type="int" />
 			<description>
-				Registers an archetype and pre-instantiates [param pool_size] nodes into its pool. Negative sizes are treated as 0. The scene root must be a Node3D; an invalid scene or empty name logs an error and registers nothing. A fresh probe instance captures the archetype baseline (root transform and yaw, visibility, process mode, and far-visual mesh/material/scale) before the name is committed; with pool_size 0 the probe is freed after capture.
+				Registers an archetype and pre-instantiates [param pool_size] nodes into its pool. Negative sizes are treated as 0. The scene root must be a Node3D; an invalid scene or empty name logs an error and registers nothing. A fresh probe instance captures the archetype baseline (root transform and yaw, visibility, process mode, and far-visual layers: relative transforms, meshes/materials and mesh AABBs) before the name is committed; with pool_size 0 the probe is freed after capture.
 
 				Archetype scenes are immutable once registered. Re-registering the exact same [PackedScene] resource instance is an idempotent no-op that ignores [param pool_size]. Passing a different scene under an existing name logs an error and is rejected without changing the existing pool, active nodes, payloads, or far visuals.
 			</description>
@@ -85,7 +87,7 @@
 		<method name="debug_stats">
 			<return type="Dictionary" />
 			<description>
-				Returns [code]active[/code], [code]frozen[/code], [code]unsynced[/code], [code]far_visual[/code], [code]total[/code], [code]activations_last_tick[/code], [code]deactivations_last_tick[/code], [code]sim_ms_last_tick[/code], and [code]pool_free[/code] (per-archetype parked node counts). Counters reset at the start of each tick.
+				Returns [code]active[/code], [code]frozen[/code], [code]unsynced[/code], [code]far_visual[/code] (band entities, counted once per entity regardless of layer count), [code]total[/code], [code]activations_last_tick[/code], [code]deactivations_last_tick[/code], [code]sim_ms_last_tick[/code], and [code]pool_free[/code] (per-archetype parked node counts). Counters reset at the start of each tick.
 			</description>
 		</method>
 		<method name="debug_set_focus">
@@ -125,7 +127,7 @@
 			Distance beyond which an active entity freezes. Clamped to at least [member activate_radius], forming the hysteresis band.
 		</member>
 		<member name="far_visual_radius" type="float" setter="set_far_visual_radius" getter="get_far_visual_radius" default="450.0">
-			Outer radius of the optional MultiMesh far-visual band. Frozen entities with [member activate_radius] &lt; distance &lt;= this value are streamed into one MultiMeshInstance3D per archetype. 0 or a value at/below [member activate_radius] disables the band.
+			Outer radius of the optional MultiMesh far-visual band. Frozen entities with [member activate_radius] &lt; distance &lt;= this value are streamed into one MultiMeshInstance3D per visible static MeshInstance3D in the archetype scene. 0 or a value at/below [member activate_radius] disables the band.
 		</member>
 		<member name="player_path" type="NodePath" setter="set_player_path" getter="get_player_path" default="NodePath(&quot;&quot;)">
 			Path resolved with [method Node.get_node_or_null] relative to the manager. Must resolve to a Node3D; its global position is the focus.

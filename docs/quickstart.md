@@ -17,7 +17,7 @@ func _ready() -> void:
 ```
 
 - The third argument is the pool size for that archetype.
-- For the far-visual band, the archetype scene should contain a `MeshInstance3D`; the band uses the first one it finds, including its mesh and material. Without one, entities are still pooled and simulated, but the far band is not drawn for that archetype.
+- For the far-visual band, every visible static `MeshInstance3D` in the archetype scene gets one far layer using its accumulated relative transform and surface materials; hidden meshes are skipped. Skinned/animated deformation, blend shapes and non-mesh visuals are not represented. Without any visible static mesh, entities are still pooled and simulated, but the far band is not drawn for that archetype.
 - Register every archetype before spawning entities of that type.
 
 ## 2. Spawn entities
@@ -40,7 +40,7 @@ Run the scene. The manager ticks itself in `_physics_process()`:
 
 - Entities inside `activate_radius` (default 150 m) get a pooled node and become active.
 - Entities outside stay in flat arrays and integrate their velocity at `sim_tick_hz` (default 30 Hz).
-- The optional far-visual band mirrors frozen entities up to `far_visual_radius` (default 450 m) into one MultiMesh per archetype.
+- The optional far-visual band mirrors frozen entities up to `far_visual_radius` (default 450 m) into one MultiMesh per visible static `MeshInstance3D` in the archetype scene.
 
 Move the player and watch `debug_stats()` or the demo overlay: `active` should track the number of entities inside the radius, while `frozen` grows with the population.
 

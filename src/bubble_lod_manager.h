@@ -14,6 +14,7 @@
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/classes/packed_scene.hpp>
+#include <godot_cpp/variant/aabb.hpp>
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/callable.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
@@ -79,7 +80,9 @@ public:
 
 	// Optional T1 far-visual band: FROZEN entities with
 	// activate_radius < dist <= far_visual_radius are streamed into one
-	// MultiMeshInstance3D per archetype. 0 (or <= activate_radius) disables it.
+	// MultiMeshInstance3D per visible static MeshInstance3D in the archetype
+	// scene (one layer for the common single-mesh scene). 0 (or <=
+	// activate_radius) disables it.
 	void set_far_visual_radius(double p_radius);
 	double get_far_visual_radius() const { return far_visual_radius_; }
 
@@ -127,16 +130,26 @@ private:
 		bool baseline_visible = true;
 		int32_t baseline_process_mode = 0; // Node::PROCESS_MODE_INHERIT
 
-		// Optional T1 far visual. The mesh/material are extracted from the
-		// first instantiated archetype node; one MultiMesh per archetype.
-		Ref<Mesh> far_mesh;
-		Ref<Material> far_material;
-		Ref<MultiMesh> far_multimesh;
-		MultiMeshInstance3D *far_instance = nullptr;
-		Vector3 far_scale = Vector3(1.0, 1.0, 1.0);
+		// One far-rendering layer per visible static MeshInstance3D in the
+		// archetype scene. The layer transform is the mesh instance's
+		// accumulated transform relative to the archetype root (excluding the
+		// root's own baseline transform, which is applied per entity).
+		struct FarLayer {
+			Transform3D transform;
+			Ref<Mesh> mesh;
+			AABB local_bounds;
+			Ref<Material> material_override;
+			Ref<Material> material_overlay;
+			Ref<MultiMesh> multimesh;
+			MultiMeshInstance3D *instance = nullptr;
+			PackedFloat32Array buffer;
+			uint32_t capacity = 0;
+		};
+
+		// Optional T1 far visual, extracted from the fresh probe instance at
+		// registration. Entities in the band are shared by every layer.
+		std::vector<FarLayer> far_layers;
 		std::vector<uint32_t> far_indices;
-		PackedFloat32Array far_buffer;
-		uint32_t far_capacity = 0;
 	};
 
 	struct ActivationCandidate {
@@ -157,6 +170,7 @@ private:
 	void set_payload_internal(uint32_t p_index, const Variant &p_payload);
 	void clear_payload_internal(uint32_t p_index);
 	void activate_index(uint32_t p_index, Node3D *p_node);
+	real_t active_slot_yaw(uint32_t p_index, const Node3D *p_node) const;
 	void connect_watchdog(uint32_t p_index, Node3D *p_node);
 	void disconnect_watchdog(uint32_t p_index, Node3D *p_node);
 	void mark_unsynced(uint32_t p_index);
@@ -167,9 +181,12 @@ private:
 	void clear_world();
 	void sync_active_for_save();
 	int live_node_count() const;
-	void extract_far_visual(ArchetypeRuntime &r_archetype, Node *p_node);
-	MeshInstance3D *find_mesh_instance(Node *p_node) const;
-	void ensure_far_instance(ArchetypeRuntime &r_archetype);
+	void extract_far_visual(ArchetypeRuntime &r_archetype, Node *p_root);
+	void collect_far_layers(ArchetypeRuntime &r_archetype, Node *p_node, Node *p_root,
+			const Transform3D &p_parent_transform, bool p_ancestors_visible);
+	Ref<Mesh> prepare_far_mesh(const Ref<Mesh> &p_mesh, const MeshInstance3D *p_instance,
+			Ref<Material> &r_material_override, Ref<Material> &r_material_overlay);
+	void ensure_far_instances(ArchetypeRuntime &r_archetype);
 	void update_far_visuals(const Vector3 &p_focus);
 	void hide_far_visuals();
 

@@ -43,8 +43,10 @@ population between three tiers as the player moves:
   planes and advances on a fixed 30 Hz tick, with no nodes. Give entities a
   velocity for cheap drift; `save_world()` persists the whole population.
 - **Far-visual band (optional).** Frozen entities between the activate and far
-  radius stream into one `MultiMeshInstance3D` per entity type, so distant
-  crowds remain visible without per-entity nodes.
+  radius stream into one `MultiMeshInstance3D` per visible static
+  `MeshInstance3D` in the archetype scene, preserving accumulated relative
+  transforms and surface materials, so distant crowds remain visible without
+  per-entity nodes.
 
 A hysteresis pair (`deactivate_radius` above `activate_radius`) prevents churn
 when the player strafes the boundary. Activation is budgeted per tick and
@@ -59,8 +61,9 @@ keeps memory bounded.
   signalling instead of silent allocation.
 - Fixed-rate frozen kinematics (`sim_tick_hz`, default 30) with SceneTree-pause
   and `time_scale == 0` gating.
-- One MultiMesh far band per archetype, uploaded with a single `set_buffer()`
-  per tick; the band uses the first `MeshInstance3D` in the archetype scene.
+- One MultiMesh far-band layer per visible static `MeshInstance3D` (one for
+  the common single-mesh archetype), each uploaded with a single `set_buffer()`
+  per tick and bounded by the transformed mesh extents.
 - Versioned binary save/load with magic, version, size and FNV-1a checksum
   validation, atomic writes, and fuzz-tested rejection of corrupt files.
 - Signals: `entity_activated`, `entity_deactivated`, `pool_exhausted`,
@@ -134,6 +137,9 @@ every library it advertises is present.
 - No prewarm or fast-travel pass; activation is limited to the normal budget.
 - Active nodes are authoritative: the manager reads their transforms but never
   moves them. Frozen entities are integrated from their velocity plane.
+- Far visuals are static meshes: hidden meshes are skipped, while skinned or
+  animated deformation, blend shapes, particles, CSG and other non-mesh visuals
+  are not represented, and far instances cast no shadows or GI.
 - `health` and `target` are reserved fields (`health` is fixed at 100).
 - Save format is version 2; version 1 snapshots remain readable. Files with a
   bad magic or an unsupported version are rejected.

@@ -19,9 +19,11 @@ All notable changes to BubbleLOD are recorded here. The format follows
   containers); non-data values are rejected.
 - Save format version 2 adds an optional per-slot payload section. Version 1
   snapshots remain readable with no payloads.
-- Headless suite coverage T20-T22 (including T21b) for hook order, baseline
+- Headless suite coverage T20-T23 (including T21b) for hook order, baseline
   reset, payload validation and round-trips, version 1 compatibility, hook
-  re-entrancy refusal, and archetype re-registration.
+  re-entrancy refusal, archetype re-registration, far-visual layers, baked
+  surface materials, mesh-extent bounds, and the `far_visual_parity.gd`
+  windowed active-vs-far pixel comparison.
 
 ### Changed
 
@@ -31,8 +33,16 @@ All notable changes to BubbleLOD are recorded here. The format follows
   under an existing name logs an error and leaves the pool, active nodes,
   payloads and far visuals untouched.
 - Registration captures the archetype baseline (root transform and yaw,
-  visibility, process mode, and far-visual mesh/material/scale) from a fresh
-  probe instance before committing the name.
+  visibility, process mode, and far-visual layers: relative transforms,
+  meshes/material rules and mesh AABBs) from a fresh probe instance before
+  committing the name.
+- The far-visual band now creates one `MultiMeshInstance3D` per visible static
+  `MeshInstance3D` in the archetype scene (instead of using only the first mesh
+  and its local scale). Each layer bakes the accumulated relative transform
+  and per-surface materials; matching mesh materials reuse the source mesh, a
+  shared material uses `material_override`, and differing per-surface overrides
+  bake a private mesh copy. Hidden meshes are skipped; skinned meshes and
+  blend shapes log a warning because static geometry is used.
 - While a state hook is executing, mutating manager APIs are refused with an
   error log: `register_archetype()`, `spawn()`, `despawn()`,
   `set_entity_velocity()`, `set_entity_payload()`, `debug_force_tick()`, and
@@ -47,6 +57,13 @@ All notable changes to BubbleLOD are recorded here. The format follows
   serializing. `load_world()` validates payload records (distinct live slots,
   non-null data-only values) before commit, and both return `ERR_BUSY` when
   called from a state hook.
+- Far-visual transforms preserve nested mesh offsets/rotations, root baseline
+  rotation/scale, and multi-mesh scenes. Per-layer bounds are derived from the
+  transformed mesh AABBs instead of a fixed 2 m margin around root positions,
+  so large or offset meshes are not culled incorrectly.
+- An untouched active root preserves its slot yaw even when the archetype
+  baseline has non-uniform scale and pitch/roll; gameplay-changed root bases
+  still read back their global yaw from the node.
 - CMake configuration no longer requires CMake 3.19's
   `COMMAND_ERROR_IS_FATAL`; the declared minimum remains 3.17.
 
