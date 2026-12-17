@@ -288,10 +288,40 @@ int64_t SimState::handle_for(uint32_t p_index) const {
 	return static_cast<int64_t>((generation << 32) | static_cast<uint64_t>(p_index));
 }
 
-PackedByteArray SimState::serialize(bool p_active_as_frozen) const {
+PackedByteArray SimState::serialize(bool p_active_as_frozen,
+		const std::vector<PayloadRecord> &p_payloads) const {
+	std::vector<const PayloadRecord *> payloads;
+	payloads.reserve(p_payloads.size());
+	for (const PayloadRecord &record : p_payloads) {
+		if (record.index >= capacity_ || cold_[record.index].state == STATE_FREE) {
+			continue;
+		}
+		payloads.push_back(&record);
+	}
+	std::sort(payloads.begin(), payloads.end(),
+			[](const PayloadRecord *p_a, const PayloadRecord *p_b) {
+				return p_a->index < p_b->index;
+			});
+	// deserialize() rejects duplicate slot records, so keep only the first
+	// record per slot and stay self-consistent for any caller.
+	if (payloads.size() > 1) {
+		size_t unique_count = 1;
+		for (size_t i = 1; i < payloads.size(); ++i) {
+			if (payloads[i]->index != payloads[unique_count - 1]->index) {
+				payloads[unique_count++] = payloads[i];
+			}
+		}
+		payloads.resize(unique_count);
+	}
+
+	size_t payload_bytes = 4;
+	for (const PayloadRecord *record : payloads) {
+		payload_bytes += 8u + static_cast<size_t>(record->bytes.size());
+	}
+
 	std::vector<uint8_t> payload;
 	payload.reserve(64 + archetypes_.size() * 16 + static_cast<size_t>(capacity_) * 55 +
-			free_indices_.size() * 4);
+			free_indices_.size() * 4 + payload_bytes);
 
 	append_u32(payload, capacity_);
 	append_u32(payload, alive_count_);
@@ -335,6 +365,19 @@ PackedByteArray SimState::serialize(bool p_active_as_frozen) const {
 		append_u32(payload, index);
 	}
 
+	// Version 2 payload tail. Entries are sorted by slot index so the blob is
+	// deterministic regardless of the caller's container order.
+	append_u32(payload, static_cast<uint32_t>(payloads.size()));
+	for (const PayloadRecord *record : payloads) {
+		const PackedByteArray &bytes = record->bytes;
+		append_u32(payload, record->index);
+		append_u32(payload, static_cast<uint32_t>(bytes.size()));
+		if (bytes.size() > 0) {
+			const uint8_t *data = reinterpret_cast<const uint8_t *>(bytes.ptr());
+			payload.insert(payload.end(), data, data + bytes.size());
+		}
+	}
+
 	std::vector<uint8_t> blob;
 	blob.reserve(24 + payload.size());
 	append_u32(blob, SAVE_MAGIC);
@@ -352,7 +395,8 @@ PackedByteArray SimState::serialize(bool p_active_as_frozen) const {
 	return result;
 }
 
-Error SimState::deserialize(const PackedByteArray &p_bytes) {
+Error SimState::deserialize(const PackedByteArray &p_bytes,
+		std::vector<PayloadRecord> *r_payloads) {
 	constexpr size_t HEADER_SIZE = 24;
 	constexpr uint32_t MAX_CAPACITY = 4000000;
 	constexpr uint32_t MAX_ARCHETYPES = 4096;
@@ -370,7 +414,7 @@ Error SimState::deserialize(const PackedByteArray &p_bytes) {
 	if (!cursor.ok) {
 		return ERR_FILE_CORRUPT;
 	}
-	if (magic != SAVE_MAGIC || version != SAVE_VERSION) {
+	if (magic != SAVE_MAGIC || version < SAVE_VERSION_MIN || version > SAVE_VERSION) {
 		return ERR_FILE_UNRECOGNIZED;
 	}
 	if (payload_size != static_cast<uint64_t>(cursor.remaining())) {
@@ -496,6 +540,41 @@ Error SimState::deserialize(const PackedByteArray &p_bytes) {
 		seen[index] = 1;
 		free_indices.push_back(index);
 	}
+
+	std::vector<PayloadRecord> payloads;
+	if (version >= 2) {
+		const uint32_t payload_count = cursor.u32();
+		if (!cursor.ok || payload_count > capacity) {
+			return ERR_FILE_CORRUPT;
+		}
+		payloads.reserve(payload_count);
+		std::vector<uint8_t> payload_seen(capacity, 0);
+		for (uint32_t i = 0; i < payload_count; ++i) {
+			PayloadRecord record;
+			record.index = cursor.u32();
+			const uint32_t length = cursor.u32();
+			if (!cursor.ok || record.index >= capacity || is_free[record.index] ||
+					payload_seen[record.index]) {
+				return ERR_FILE_CORRUPT;
+			}
+			if (static_cast<uint64_t>(length) > cursor.remaining()) {
+				return ERR_FILE_CORRUPT;
+			}
+			const uint8_t *bytes = cursor.bytes(length);
+			if (!cursor.ok) {
+				return ERR_FILE_CORRUPT;
+			}
+			if (record.bytes.resize(static_cast<int64_t>(length)) != OK) {
+				return ERR_FILE_CORRUPT;
+			}
+			if (length > 0) {
+				std::memcpy(record.bytes.ptrw(), bytes, length);
+			}
+			payload_seen[record.index] = 1;
+			payloads.push_back(std::move(record));
+		}
+	}
+
 	if (!cursor.ok || cursor.remaining() != 0 || free_count != capacity - live_count) {
 		return ERR_FILE_CORRUPT;
 	}
@@ -509,6 +588,9 @@ Error SimState::deserialize(const PackedByteArray &p_bytes) {
 	cold_ = std::move(cold);
 	free_indices_ = std::move(free_indices);
 	archetypes_ = std::move(archetypes);
+	if (r_payloads != nullptr) {
+		*r_payloads = std::move(payloads);
+	}
 	return OK;
 }
 

@@ -22,6 +22,8 @@
 #include <godot_cpp/variant/basis.hpp>
 #include <godot_cpp/variant/callable_method_pointer.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
+#include <godot_cpp/variant/transform3d.hpp>
+#include <godot_cpp/variant/utility_functions.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
 namespace godot {
@@ -48,6 +50,101 @@ double distance_squared(const Vector3 &p_a, const Vector3 &p_b) {
 	return dx * dx + dy * dy + dz * dz;
 }
 
+// Entity payloads are persisted with var_to_bytes()/bytes_to_var() and must
+// be data-only Variants. var_to_bytes() turns Objects into EncodedObjectAsID
+// placeholders (never the object), Callable/Signal/RID keep instance
+// references, and cyclic containers fail to encode; none of those are stable
+// saved state. Validate recursively (depth- and node-bounded) so
+// set_entity_payload(), capture hooks, save_world() and load_world() all
+// enforce the same contract.
+constexpr int MAX_PAYLOAD_DEPTH = 64;
+constexpr int MAX_PAYLOAD_VALUES = 1000000;
+
+bool is_data_only_payload(const Variant &p_value, int p_depth, int &r_budget) {
+	if (p_depth > MAX_PAYLOAD_DEPTH || --r_budget < 0) {
+		return false;
+	}
+	switch (p_value.get_type()) {
+		case Variant::NIL:
+		case Variant::BOOL:
+		case Variant::INT:
+		case Variant::FLOAT:
+		case Variant::STRING:
+		case Variant::VECTOR2:
+		case Variant::VECTOR2I:
+		case Variant::RECT2:
+		case Variant::RECT2I:
+		case Variant::VECTOR3:
+		case Variant::VECTOR3I:
+		case Variant::TRANSFORM2D:
+		case Variant::VECTOR4:
+		case Variant::VECTOR4I:
+		case Variant::PLANE:
+		case Variant::QUATERNION:
+		case Variant::AABB:
+		case Variant::BASIS:
+		case Variant::TRANSFORM3D:
+		case Variant::PROJECTION:
+		case Variant::COLOR:
+		case Variant::STRING_NAME:
+		case Variant::NODE_PATH:
+		case Variant::PACKED_BYTE_ARRAY:
+		case Variant::PACKED_INT32_ARRAY:
+		case Variant::PACKED_INT64_ARRAY:
+		case Variant::PACKED_FLOAT32_ARRAY:
+		case Variant::PACKED_FLOAT64_ARRAY:
+		case Variant::PACKED_STRING_ARRAY:
+		case Variant::PACKED_VECTOR2_ARRAY:
+		case Variant::PACKED_VECTOR3_ARRAY:
+		case Variant::PACKED_COLOR_ARRAY:
+		case Variant::PACKED_VECTOR4_ARRAY:
+			return true;
+		case Variant::ARRAY: {
+			const Array array = p_value;
+			const int64_t size = array.size();
+			if (size > r_budget) {
+				return false;
+			}
+			for (int64_t i = 0; i < size; ++i) {
+				if (!is_data_only_payload(array[i], p_depth + 1, r_budget)) {
+					return false;
+				}
+			}
+			return true;
+		}
+		case Variant::DICTIONARY: {
+			const Dictionary dictionary = p_value;
+			const int64_t size = dictionary.size();
+			if (size > r_budget) {
+				return false;
+			}
+			const Array keys = dictionary.keys();
+			if (keys.size() != size) {
+				return false;
+			}
+			for (int64_t i = 0; i < size; ++i) {
+				const Variant &key = keys[i];
+				if (!is_data_only_payload(key, p_depth + 1, r_budget)) {
+					return false;
+				}
+				// const operator[] returns the stored value without inserting.
+				if (!is_data_only_payload(dictionary[key], p_depth + 1, r_budget)) {
+					return false;
+				}
+			}
+			return true;
+		}
+		default:
+			// RID, OBJECT (including EncodedObjectAsID), CALLABLE, SIGNAL.
+			return false;
+	}
+}
+
+bool is_data_only_payload(const Variant &p_value) {
+	int budget = MAX_PAYLOAD_VALUES;
+	return is_data_only_payload(p_value, 0, budget);
+}
+
 // Sanity limit for load_world(); a 4M-slot world is ~250 MB of planes and
 // slabs, so anything larger is almost certainly a corrupt length field.
 constexpr uint64_t MAX_SAVE_BYTES = 512ull * 1024ull * 1024ull;
@@ -64,6 +161,7 @@ BubbleLODManager::~BubbleLODManager() {
 	active_by_index_.clear();
 	watchdog_by_index_.clear();
 	archetypes_.clear();
+	entity_payloads_.clear();
 }
 
 void BubbleLODManager::set_activate_radius(double p_radius) {
@@ -121,6 +219,8 @@ void BubbleLODManager::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("despawn", "handle"), &BubbleLODManager::despawn);
 	ClassDB::bind_method(D_METHOD("get_state", "handle"), &BubbleLODManager::get_state);
 	ClassDB::bind_method(D_METHOD("set_entity_velocity", "handle", "velocity"), &BubbleLODManager::set_entity_velocity);
+	ClassDB::bind_method(D_METHOD("set_entity_payload", "handle", "payload"), &BubbleLODManager::set_entity_payload);
+	ClassDB::bind_method(D_METHOD("get_entity_payload", "handle"), &BubbleLODManager::get_entity_payload);
 	ClassDB::bind_method(D_METHOD("query_radius", "center", "radius"), &BubbleLODManager::query_radius);
 	ClassDB::bind_method(D_METHOD("debug_stats"), &BubbleLODManager::debug_stats);
 	ClassDB::bind_method(D_METHOD("debug_set_focus", "position"), &BubbleLODManager::debug_set_focus);
@@ -201,6 +301,10 @@ Node3D *BubbleLODManager::instantiate_archetype(const ArchetypeRuntime &p_archet
 }
 
 void BubbleLODManager::register_archetype(const StringName &p_name, const Ref<PackedScene> &p_scene, int p_pool_size) {
+	if (hook_call_active_) {
+		ERR_PRINT("bubble_lod: register_archetype() cannot be called from a state hook.");
+		return;
+	}
 	if (p_name.is_empty()) {
 		ERR_PRINT("bubble_lod: register_archetype() called with an empty name.");
 		return;
@@ -210,47 +314,67 @@ void BubbleLODManager::register_archetype(const StringName &p_name, const Ref<Pa
 		return;
 	}
 
-	const int id = sim_.register_archetype_id(p_name);
-	ArchetypeRuntime &archetype = archetypes_[static_cast<uint32_t>(id)];
-	archetype.id = static_cast<uint32_t>(id);
-	archetype.name = p_name;
-	archetype.scene = p_scene;
-
-	// Re-registering an archetype may swap its scene; rebuild the far visual
-	// from the new scene on the next tick.
-	if (archetype.far_instance != nullptr) {
-		archetype.far_instance->queue_free();
-		archetype.far_instance = nullptr;
+	// Archetype scenes are immutable once registered. Re-registering the exact
+	// same scene resource is an explicit idempotent no-op; silently swapping in
+	// a different scene would let old-scene pooled/active nodes coexist with new
+	// instances under one archetype id.
+	const int existing_id = sim_.find_archetype_id(p_name);
+	if (existing_id >= 0) {
+		auto existing = archetypes_.find(static_cast<uint32_t>(existing_id));
+		if (existing != archetypes_.end()) {
+			if (existing->second.scene == p_scene) {
+				return;
+			}
+			ERR_PRINT("bubble_lod: register_archetype() rejected replacing the scene for existing archetype '" +
+					String(p_name) + "'; choose a new archetype name.");
+			return;
+		}
+		ERR_PRINT("bubble_lod: register_archetype() found an archetype name without runtime state.");
+		return;
 	}
-	archetype.far_multimesh = Ref<MultiMesh>();
-	archetype.far_mesh = Ref<Mesh>();
-	archetype.far_material = Ref<Material>();
-	archetype.far_indices.clear();
+
+	// Validate the scene root and capture authored defaults before registering
+	// the name, so a non-Node3D scene leaves no half-registered archetype.
+	ArchetypeRuntime runtime;
+	runtime.name = p_name;
+	runtime.scene = p_scene;
+	Node3D *first = instantiate_archetype(runtime);
+	if (first == nullptr) {
+		return;
+	}
+
+	runtime.baseline_transform = first->get_transform();
+	runtime.baseline_yaw = runtime.baseline_transform.basis.get_euler().y;
+	runtime.baseline_visible = first->is_visible();
+	runtime.baseline_process_mode = static_cast<int32_t>(first->get_process_mode());
+	extract_far_visual(runtime, first);
+
+	const int id = sim_.register_archetype_id(p_name);
+	runtime.id = static_cast<uint32_t>(id);
 
 	ensure_pool_root();
 
 	const int count = (p_pool_size < 0) ? 0 : p_pool_size;
-	for (int i = 0; i < count; ++i) {
-		Node3D *node = instantiate_archetype(archetype);
-		if (node == nullptr) {
-			break;
+	if (count > 0) {
+		park_node(first);
+		reset_parked_transform(first, runtime);
+		runtime.pool.push_back(ObjectID(first->get_instance_id()));
+		for (int i = 1; i < count; ++i) {
+			Node3D *node = instantiate_archetype(runtime);
+			if (node == nullptr) {
+				break;
+			}
+			park_node(node);
+			reset_parked_transform(node, runtime);
+			runtime.pool.push_back(ObjectID(node->get_instance_id()));
 		}
-		if (i == 0) {
-			extract_far_visual(archetype, node);
-		}
-		park_node(node);
-		archetype.pool.push_back(ObjectID(node->get_instance_id()));
+	} else {
+		// With pool_size 0 the probe still captured the baseline transform and
+		// far-visual mesh/material; it is not part of the pool.
+		memdelete(first);
 	}
 
-	// With pool_size 0 there is no pooled node to inspect; instantiate one
-	// probe so far visuals still work for lazily grown pools.
-	if (archetype.far_mesh.is_null()) {
-		Node3D *probe = instantiate_archetype(archetype);
-		if (probe != nullptr) {
-			extract_far_visual(archetype, probe);
-			memdelete(probe);
-		}
-	}
+	archetypes_[static_cast<uint32_t>(id)] = std::move(runtime);
 }
 
 Node3D *BubbleLODManager::acquire_node(uint32_t p_archetype_id, bool &r_exhausted) {
@@ -477,7 +601,74 @@ void BubbleLODManager::park_node(Node3D *p_node) {
 	p_node->set_process_mode(PROCESS_MODE_DISABLED);
 }
 
-void BubbleLODManager::release_node(uint32_t p_index, Node3D *p_node) {
+void BubbleLODManager::reset_parked_transform(Node3D *p_node, const ArchetypeRuntime &p_archetype) {
+	if (p_node == nullptr) {
+		return;
+	}
+	p_node->set_as_top_level(false);
+	p_node->set_transform(p_archetype.baseline_transform);
+}
+
+void BubbleLODManager::set_payload_internal(uint32_t p_index, const Variant &p_payload) {
+	if (p_payload.get_type() == Variant::NIL) {
+		entity_payloads_.erase(p_index);
+	} else {
+		entity_payloads_[p_index] = p_payload;
+	}
+}
+
+void BubbleLODManager::clear_payload_internal(uint32_t p_index) {
+	entity_payloads_.erase(p_index);
+}
+
+void BubbleLODManager::capture_entity_payload(uint32_t p_index, Object *p_node) {
+	if (p_node == nullptr) {
+		return;
+	}
+	const StringName method("_bubble_lod_capture_state");
+	if (!p_node->has_method(method)) {
+		return;
+	}
+	hook_call_active_ = true;
+	const Variant payload = p_node->call(method, sim_.handle_for(p_index));
+	hook_call_active_ = false;
+	if (payload.get_type() != Variant::NIL && !is_data_only_payload(payload)) {
+		ERR_PRINT("bubble_lod: _bubble_lod_capture_state() returned a non-data payload "
+				"(Object/Callable/Signal/RID or cyclic container); clearing stored payload.");
+		clear_payload_internal(p_index);
+		return;
+	}
+	set_payload_internal(p_index, payload);
+}
+
+void BubbleLODManager::reset_entity_hook(Object *p_node) {
+	if (p_node == nullptr) {
+		return;
+	}
+	const StringName method("_bubble_lod_reset_state");
+	if (p_node->has_method(method)) {
+		hook_call_active_ = true;
+		p_node->call(method);
+		hook_call_active_ = false;
+	}
+}
+
+void BubbleLODManager::restore_entity_payload(uint32_t p_index, Object *p_node) {
+	if (p_node == nullptr) {
+		return;
+	}
+	const StringName method("_bubble_lod_restore_state");
+	if (!p_node->has_method(method)) {
+		return;
+	}
+	const auto it = entity_payloads_.find(p_index);
+	const Variant payload = (it == entity_payloads_.end()) ? Variant() : it->second;
+	hook_call_active_ = true;
+	p_node->call(method, payload, sim_.handle_for(p_index));
+	hook_call_active_ = false;
+}
+
+void BubbleLODManager::release_node(uint32_t p_index, Node3D *p_node, bool p_capture_payload) {
 	if (p_node == nullptr) {
 		return;
 	}
@@ -485,11 +676,22 @@ void BubbleLODManager::release_node(uint32_t p_index, Node3D *p_node) {
 	// Read the archetype before the slot is reused; this is what makes the
 	// node available for the next activation of the same archetype.
 	const uint32_t archetype_id = sim_.meta(p_index).archetype_id;
+	if (p_capture_payload) {
+		// The entity still owns p_node here: export script-owned state before
+		// the node is reset and returned to the pool.
+		capture_entity_payload(p_index, p_node);
+	}
+	// Gameplay reset hook runs on every return to the pool (even despawn), so
+	// the next entity never inherits animation/physics/script state.
+	reset_entity_hook(p_node);
 	park_node(p_node);
 
 	auto it = archetypes_.find(archetype_id);
 	if (it != archetypes_.end()) {
+		reset_parked_transform(p_node, it->second);
 		it->second.pool.push_back(ObjectID(p_node->get_instance_id()));
+	} else {
+		p_node->set_as_top_level(false);
 	}
 }
 
@@ -532,27 +734,39 @@ void BubbleLODManager::activate_index(uint32_t p_index, Node3D *p_node) {
 		}
 	}
 
-	p_node->set_process_mode(PROCESS_MODE_INHERIT);
-	p_node->set_visible(true);
+	const auto arch_it = archetypes_.find(sim_.meta(p_index).archetype_id);
+	const ArchetypeRuntime *archetype = (arch_it == archetypes_.end()) ? nullptr : &arch_it->second;
+	p_node->set_process_mode(static_cast<Node::ProcessMode>(
+			archetype != nullptr ? archetype->baseline_process_mode : PROCESS_MODE_INHERIT));
+	p_node->set_visible(archetype != nullptr ? archetype->baseline_visible : true);
 	// The manager is a plain Node, so a Node3D parented under it would inherit
 	// an identity transform and could also be nested under a transformed
 	// Node3D (e.g. a scene root). Top-level makes the node's transform truly
-	// world-space, so set_global_position() is exact regardless of where the
+	// world-space, so set_global_transform() is exact regardless of where the
 	// manager lives in the scene tree.
 	p_node->set_as_top_level(true);
-	p_node->set_global_position(sim_.get_position(p_index));
 
-	// Apply the slot's yaw as a delta so the node's current pitch/roll and
-	// scale survive activation. Only yaw is authoritative in SimState.
-	const Basis current_basis = p_node->get_basis();
-	const real_t current_yaw = p_node->get_rotation().y;
-	const real_t yaw_delta = static_cast<real_t>(sim_.meta(p_index).rot_y) - current_yaw;
-	p_node->set_basis(current_basis.rotated(Vector3::UP, yaw_delta));
+	// BubbleLOD owns slot position and yaw. Pitch/roll/scale reset to the
+	// archetype's authored root basis every activation; entity-specific
+	// pitch/roll/scale or gameplay state must be restored by the script hook.
+	Basis target_basis;
+	real_t baseline_yaw = 0.0;
+	if (archetype != nullptr) {
+		target_basis = archetype->baseline_transform.basis;
+		baseline_yaw = archetype->baseline_yaw;
+	}
+	const real_t yaw_delta = static_cast<real_t>(sim_.meta(p_index).rot_y) - baseline_yaw;
+	p_node->set_global_transform(
+			Transform3D(target_basis.rotated(Vector3::UP, yaw_delta), sim_.get_position(p_index)));
 
 	sim_.meta(p_index).node_oid = ObjectID(p_node->get_instance_id());
 	active_by_index_[p_index] = p_node;
 	sim_.set_state(p_index, SimState::STATE_ACTIVE);
 	connect_watchdog(p_index, p_node);
+
+	// Let the archetype restore entity-owned state before listeners observe
+	// the activation. The node is already active and positioned here.
+	restore_entity_payload(p_index, p_node);
 
 	emit_signal("entity_activated",
 			static_cast<int64_t>(p_index),
@@ -706,7 +920,7 @@ void BubbleLODManager::run_tick(float p_delta) {
 		sim_.meta(index).rot_y = static_cast<float>(node->get_global_rotation().y);
 
 		disconnect_watchdog(index, node);
-		release_node(index, node);
+		release_node(index, node, true);
 
 		sim_.set_state(index, SimState::STATE_FROZEN);
 		active_by_index_.erase(index);
@@ -837,15 +1051,26 @@ void BubbleLODManager::_physics_process(double p_delta) {
 }
 
 int64_t BubbleLODManager::spawn(const StringName &p_archetype, const Vector3 &p_position, double p_rotation_y) {
+	if (hook_call_active_) {
+		ERR_PRINT("bubble_lod: spawn() cannot be called from a state hook.");
+		return 0;
+	}
 	const int archetype_id = sim_.find_archetype_id(p_archetype);
 	if (archetype_id < 0) {
 		ERR_PRINT("bubble_lod: spawn() called with an unregistered archetype.");
 		return 0;
 	}
-	return sim_.spawn(static_cast<uint32_t>(archetype_id), p_position, Vector3(), static_cast<float>(p_rotation_y));
+	const int64_t handle = sim_.spawn(static_cast<uint32_t>(archetype_id), p_position, Vector3(),
+			static_cast<float>(p_rotation_y));
+	clear_payload_internal(static_cast<uint32_t>(static_cast<uint64_t>(handle) & 0xFFFFFFFFull));
+	return handle;
 }
 
 bool BubbleLODManager::despawn(int64_t p_handle) {
+	if (hook_call_active_) {
+		ERR_PRINT("bubble_lod: despawn() cannot be called from a state hook.");
+		return false;
+	}
 	const int index = sim_.validate_handle(p_handle);
 	if (index < 0) {
 		return false;
@@ -857,7 +1082,7 @@ bool BubbleLODManager::despawn(int64_t p_handle) {
 		Node3D *node = Object::cast_to<Node3D>(object);
 		if (node != nullptr) {
 			disconnect_watchdog(i, node);
-			release_node(i, node);
+			release_node(i, node, false);
 		} else {
 			watchdog_by_index_.erase(i);
 		}
@@ -867,6 +1092,7 @@ bool BubbleLODManager::despawn(int64_t p_handle) {
 		active_by_index_.erase(i);
 	}
 
+	clear_payload_internal(i);
 	return sim_.despawn_by_index(i);
 }
 
@@ -892,6 +1118,10 @@ Dictionary BubbleLODManager::get_state(int64_t p_handle) const {
 }
 
 bool BubbleLODManager::set_entity_velocity(int64_t p_handle, const Vector3 &p_velocity) {
+	if (hook_call_active_) {
+		ERR_PRINT("bubble_lod: set_entity_velocity() cannot be called from a state hook.");
+		return false;
+	}
 	const int index = sim_.validate_handle(p_handle);
 	if (index < 0) {
 		return false;
@@ -900,6 +1130,36 @@ bool BubbleLODManager::set_entity_velocity(int64_t p_handle, const Vector3 &p_ve
 	// is not integrated; it takes effect when the entity freezes again.
 	sim_.set_velocity(static_cast<uint32_t>(index), p_velocity);
 	return true;
+}
+
+bool BubbleLODManager::set_entity_payload(int64_t p_handle, const Variant &p_payload) {
+	if (hook_call_active_) {
+		ERR_PRINT("bubble_lod: set_entity_payload() cannot be called from a state hook.");
+		return false;
+	}
+	const int index = sim_.validate_handle(p_handle);
+	if (index < 0) {
+		return false;
+	}
+	if (p_payload.get_type() != Variant::NIL && !is_data_only_payload(p_payload)) {
+		ERR_PRINT("bubble_lod: set_entity_payload() requires a data-only Variant payload "
+				"(no Object, Callable, Signal, RID, or cyclic container).");
+		return false;
+	}
+	set_payload_internal(static_cast<uint32_t>(index), p_payload);
+	return true;
+}
+
+Variant BubbleLODManager::get_entity_payload(int64_t p_handle) const {
+	const int index = sim_.validate_handle(p_handle);
+	if (index < 0) {
+		return Variant();
+	}
+	const auto it = entity_payloads_.find(static_cast<uint32_t>(index));
+	if (it == entity_payloads_.end()) {
+		return Variant();
+	}
+	return it->second;
 }
 
 Array BubbleLODManager::query_radius(const Vector3 &p_center, double p_radius) const {
@@ -972,18 +1232,55 @@ void BubbleLODManager::debug_set_focus(const Vector3 &p_position) {
 }
 
 void BubbleLODManager::debug_force_tick(double p_delta) {
+	if (hook_call_active_) {
+		ERR_PRINT("bubble_lod: debug_force_tick() cannot be called from a state hook.");
+		return;
+	}
 	run_tick(static_cast<float>(p_delta));
 }
 
 Error BubbleLODManager::save_world(const String &p_path) {
+	if (hook_call_active_) {
+		ERR_PRINT("bubble_lod: save_world() cannot be called from a state hook.");
+		return ERR_BUSY;
+	}
 	if (p_path.is_empty()) {
 		return ERR_INVALID_PARAMETER;
 	}
 
-	// Active node transforms are authoritative; write them back before the
-	// snapshot so a save taken mid-bubble preserves the visible positions.
+	// Active node transforms and script payloads are authoritative; capture
+	// them before the snapshot so a save taken mid-bubble preserves both.
 	sync_active_for_save();
-	const PackedByteArray blob = sim_.serialize(true);
+	std::vector<uint32_t> payload_indices;
+	payload_indices.reserve(entity_payloads_.size());
+	for (const auto &entry : entity_payloads_) {
+		const uint32_t index = entry.first;
+		if (index >= sim_.capacity() || sim_.state(index) == SimState::STATE_FREE ||
+				entry.second.get_type() == Variant::NIL) {
+			continue;
+		}
+		payload_indices.push_back(index);
+	}
+	std::sort(payload_indices.begin(), payload_indices.end());
+	std::vector<SimState::PayloadRecord> payload_records;
+	payload_records.reserve(payload_indices.size());
+	for (uint32_t index : payload_indices) {
+		const auto it = entity_payloads_.find(index);
+		// All write paths validate data-only payloads; keep this guard so a
+		// future path cannot emit a snapshot that load_world() rejects.
+		if (!is_data_only_payload(it->second)) {
+			continue;
+		}
+		PackedByteArray encoded = UtilityFunctions::var_to_bytes(it->second);
+		if (encoded.is_empty()) {
+			return ERR_OUT_OF_MEMORY;
+		}
+		SimState::PayloadRecord record;
+		record.index = index;
+		record.bytes = std::move(encoded);
+		payload_records.push_back(std::move(record));
+	}
+	const PackedByteArray blob = sim_.serialize(true, payload_records);
 	if (blob.is_empty()) {
 		return ERR_OUT_OF_MEMORY;
 	}
@@ -1017,6 +1314,10 @@ Error BubbleLODManager::save_world(const String &p_path) {
 }
 
 Error BubbleLODManager::load_world(const String &p_path) {
+	if (hook_call_active_) {
+		ERR_PRINT("bubble_lod: load_world() cannot be called from a state hook.");
+		return ERR_BUSY;
+	}
 	if (p_path.is_empty()) {
 		return ERR_INVALID_PARAMETER;
 	}
@@ -1048,10 +1349,27 @@ Error BubbleLODManager::load_world(const String &p_path) {
 	// Parse into a scratch world first: a corrupt file must not destroy the
 	// currently running simulation.
 	SimState loaded;
-	const Error parse_error = loaded.deserialize(bytes);
+	std::vector<SimState::PayloadRecord> loaded_records;
+	const Error parse_error = loaded.deserialize(bytes, &loaded_records);
 	if (parse_error != OK) {
 		ERR_PRINT("bubble_lod: load_world() rejected the snapshot.");
 		return parse_error;
+	}
+
+	// Decode payload blobs before committing so a bad payload cannot leave a
+	// half-loaded world. Only non-NIL data-only Variants are valid payloads;
+	// save_world() never emits anything else, so a NIL record, a non-data
+	// value (including an EncodedObjectAsID placeholder), or an over-deep /
+	// cyclic container marks the snapshot corrupt.
+	std::unordered_map<uint32_t, Variant> loaded_payloads;
+	loaded_payloads.reserve(loaded_records.size());
+	for (const SimState::PayloadRecord &record : loaded_records) {
+		Variant payload = UtilityFunctions::bytes_to_var(record.bytes);
+		if (payload.get_type() == Variant::NIL || !is_data_only_payload(payload)) {
+			ERR_PRINT("bubble_lod: load_world() rejected a snapshot with an invalid entity payload.");
+			return ERR_FILE_CORRUPT;
+		}
+		loaded_payloads[record.index] = payload;
 	}
 
 	// The runtime archetype set must match exactly: every registered scene is
@@ -1088,6 +1406,7 @@ Error BubbleLODManager::load_world(const String &p_path) {
 		remapped[runtime.id] = std::move(runtime);
 	}
 	archetypes_ = std::move(remapped);
+	entity_payloads_ = std::move(loaded_payloads);
 	return OK;
 }
 
@@ -1099,6 +1418,7 @@ void BubbleLODManager::sync_active_for_save() {
 		if (node == nullptr) {
 			continue;
 		}
+		capture_entity_payload(index, node);
 		sim_.set_position(index, node->get_global_position());
 		sim_.meta(index).rot_y = static_cast<float>(node->get_global_rotation().y);
 	}
@@ -1126,7 +1446,7 @@ void BubbleLODManager::freeze_all_active() {
 		sim_.set_position(index, node->get_global_position());
 		sim_.meta(index).rot_y = static_cast<float>(node->get_global_rotation().y);
 		disconnect_watchdog(index, node);
-		release_node(index, node);
+		release_node(index, node, true);
 		sim_.set_state(index, SimState::STATE_FROZEN);
 		active_by_index_.erase(index);
 		emit_signal("entity_deactivated",
@@ -1145,11 +1465,12 @@ void BubbleLODManager::clear_world() {
 		Node3D *node = Object::cast_to<Node3D>(object);
 		if (node != nullptr) {
 			disconnect_watchdog(index, node);
-			release_node(index, node);
+			release_node(index, node, false);
 		}
 	}
 	active_by_index_.clear();
 	watchdog_by_index_.clear();
+	entity_payloads_.clear();
 	sim_.reset();
 	accumulator_ = 0.0;
 	activations_last_tick_ = 0;

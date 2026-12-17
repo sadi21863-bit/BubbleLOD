@@ -55,7 +55,54 @@ Move the player and watch `debug_stats()` or the demo overlay: `active` should t
 | Hide distant entities entirely | `far_visual_radius = 0` |
 | Keep simulating while paused | `simulate_when_paused` |
 
-## 5. Next steps
+## 5. Keep state across pool reuse and saves
+
+Pooled nodes are reused. BubbleLOD resets the root transform (to the archetype
+baseline plus slot position/yaw), visibility and process mode before each
+activation, but it cannot know your script fields, child nodes, animation
+players or physics state. Add the optional lifecycle hooks to the archetype
+root script:
+
+```gdscript
+extends Node3D
+
+var heat := 0.0
+
+func _bubble_lod_capture_state(_handle: int) -> Variant:
+    return {"heat": heat}
+
+func _bubble_lod_reset_state() -> void:
+    heat = 0.0
+    $AnimationPlayer.stop()
+
+func _bubble_lod_restore_state(payload: Variant, _handle: int) -> void:
+    if payload is Dictionary:
+        heat = float(payload.get("heat", 0.0))
+```
+
+- `_bubble_lod_capture_state(handle)` runs when the entity leaves the bubble
+  and during `save_world()`; return a data-only payload, or `null` for none.
+- `_bubble_lod_reset_state()` runs every time a node returns to the pool
+  (including `despawn()`); reset all game-owned state to fresh-scene defaults.
+- `_bubble_lod_restore_state(payload, handle)` runs on activation, after the
+  node is positioned, before `entity_activated`.
+- Per-entity pitch/roll/scale and any other state not owned by BubbleLOD must
+  be captured and restored in the hooks.
+- Payloads must be data-only (no Objects, Callables, Signals, RIDs or cyclic
+  containers), and the whole snapshot must fit the 512 MiB load limit.
+  `set_entity_payload(handle, payload)` / `get_entity_payload(handle)` store
+  and read payloads directly; `null` clears.
+- Hooks must not call mutating manager methods re-entrantly.
+- An archetype's scene is fixed once registered: re-registering the same
+  `PackedScene` resource is a no-op; use a new archetype name for a different
+  scene.
+- Save format is version 2; version 1 snapshots remain readable with no
+  payloads.
+
+See [State hooks and payloads](api.md#state-hooks-and-payloads) for the full
+contract.
+
+## 6. Next steps
 
 - [API reference](api.md) — every property, method and signal.
 - [Architecture](architecture.md) — tier model, pooling, save format and known limitations.

@@ -16,7 +16,7 @@ If that page is unavailable, open a minimal issue that says only "security repor
 
 BubbleLOD is a native extension loaded into the Godot process. The parts that touch untrusted input are:
 
-- **Save files.** `load_world()` parses a binary blob with a magic value, a version, a payload size and an FNV-1a checksum. The parser is fuzzed by test T19 and rejects truncated, mutated and oversized inputs, but a malformed file is still the most likely attack surface. Do not load save files from untrusted sources.
+- **Save files.** `load_world()` parses a binary blob with a magic value, a version, a payload size and an FNV-1a checksum. The parser is fuzzed by test T19 and rejects truncated, mutated and oversized inputs; version 2 payload records are decoded and validated as non-null data-only Variants before any state is committed. A malformed file is still the most likely attack surface. Do not load save files from untrusted sources.
 - **Archetype scenes.** Pooled nodes come from `PackedScene`s your project registers; the addon does not load files by path.
 - **Build scripts.** `scripts/*.ps1` run locally with your user account. They do not download executables.
 

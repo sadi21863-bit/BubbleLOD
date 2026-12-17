@@ -4,6 +4,52 @@ All notable changes to BubbleLOD are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Optional pooled-node lifecycle hooks on the archetype root script:
+  `_bubble_lod_capture_state(handle)`, `_bubble_lod_reset_state()` and
+  `_bubble_lod_restore_state(payload, handle)`, so game-owned state survives
+  pool reuse and save/load. Activation now resets the root transform (to the
+  archetype baseline plus slot position/yaw), visibility and process mode.
+- `set_entity_payload(handle, payload)` / `get_entity_payload(handle)`:
+  opaque, sparse, per-entity payloads keyed by generational handle. Payloads
+  must be data-only Variants (no Objects, Callables, Signals, RIDs, or cyclic
+  containers); non-data values are rejected.
+- Save format version 2 adds an optional per-slot payload section. Version 1
+  snapshots remain readable with no payloads.
+- Headless suite coverage T20-T22 (including T21b) for hook order, baseline
+  reset, payload validation and round-trips, version 1 compatibility, hook
+  re-entrancy refusal, and archetype re-registration.
+
+### Changed
+
+- `register_archetype()` no longer replaces or appends to an existing
+  archetype. Re-registering the exact same `PackedScene` resource is an
+  idempotent no-op (its `pool_size` is ignored); passing a different scene
+  under an existing name logs an error and leaves the pool, active nodes,
+  payloads and far visuals untouched.
+- Registration captures the archetype baseline (root transform and yaw,
+  visibility, process mode, and far-visual mesh/material/scale) from a fresh
+  probe instance before committing the name.
+- While a state hook is executing, mutating manager APIs are refused with an
+  error log: `register_archetype()`, `spawn()`, `despawn()`,
+  `set_entity_velocity()`, `set_entity_payload()`, `debug_force_tick()`, and
+  `save_world()`/`load_world()` (which return `ERR_BUSY`).
+
+### Fixed
+
+- Pooled nodes can no longer leak the previous entity's pitch/roll/scale,
+  visibility, process mode, or game-owned state: nodes reset to the archetype
+  baseline before reuse, and optional state hooks carry per-entity data.
+- `save_world()` captures active-node transforms and hook payloads before
+  serializing. `load_world()` validates payload records (distinct live slots,
+  non-null data-only values) before commit, and both return `ERR_BUSY` when
+  called from a state hook.
+- CMake configuration no longer requires CMake 3.19's
+  `COMMAND_ERROR_IS_FATAL`; the declared minimum remains 3.17.
+
 ## [0.1.1] — 2026-12-09
 
 Packaging and documentation release. No API or behaviour changes.
@@ -55,5 +101,6 @@ First public build.
   single-threaded Web (wasm32).
 - The packaged manifest lists only libraries present in the zip.
 
+[Unreleased]: https://github.com/sadi21863-bit/BubbleLOD/compare/v0.1.1...HEAD
 [0.1.0]: https://github.com/sadi21863-bit/BubbleLOD/releases/tag/v0.1.0
 [0.1.1]: https://github.com/sadi21863-bit/BubbleLOD/releases/tag/v0.1.1

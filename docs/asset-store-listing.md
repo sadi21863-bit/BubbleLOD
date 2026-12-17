@@ -135,8 +135,8 @@ every library it advertises is present.
 - Active nodes are authoritative: the manager reads their transforms but never
   moves them. Frozen entities are integrated from their velocity plane.
 - `health` and `target` are reserved fields (`health` is fixed at 100).
-- Save format is version 1; snapshots from older pre-release builds are
-  rejected by the magic check and the version check.
+- Save format is version 2; version 1 snapshots remain readable. Files with a
+  bad magic or an unsupported version are rejected.
 - The shipped libraries are the default `cpp` profile. The optional Rust core
   is a source build (`scons simulation_profile=hybrid`, Rust 1.85+).
 

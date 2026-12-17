@@ -20,6 +20,8 @@
 #include <godot_cpp/variant/node_path.hpp>
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/string_name.hpp>
+#include <godot_cpp/variant/transform3d.hpp>
+#include <godot_cpp/variant/variant.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
 #include "sim_state.h"
@@ -87,6 +89,13 @@ public:
 	bool despawn(int64_t p_handle);
 	Dictionary get_state(int64_t p_handle) const;
 	bool set_entity_velocity(int64_t p_handle, const Vector3 &p_velocity);
+	// Optional opaque per-entity payload, keyed by generational handle. It is
+	// captured/restored by optional archetype script hooks and serialized as
+	// data-only Variants in save_world(). set_entity_payload() rejects
+	// non-data payloads (Object, Callable, Signal, RID, cyclic containers) and
+	// returns false; null erases the payload. Cleared on spawn/despawn.
+	bool set_entity_payload(int64_t p_handle, const Variant &p_payload);
+	Variant get_entity_payload(int64_t p_handle) const;
 	Array query_radius(const Vector3 &p_center, double p_radius) const;
 	Dictionary debug_stats() const;
 	void debug_set_focus(const Vector3 &p_position);
@@ -110,6 +119,14 @@ private:
 		Ref<PackedScene> scene;
 		std::vector<ObjectID> pool;
 
+		// Authored root-node defaults captured from a fresh scene instance.
+		// BubbleLOD owns slot position/yaw at activation; pitch/roll/scale,
+		// visibility and process mode reset to these defaults for every reuse.
+		Transform3D baseline_transform;
+		real_t baseline_yaw = 0.0;
+		bool baseline_visible = true;
+		int32_t baseline_process_mode = 0; // Node::PROCESS_MODE_INHERIT
+
 		// Optional T1 far visual. The mesh/material are extracted from the
 		// first instantiated archetype node; one MultiMesh per archetype.
 		Ref<Mesh> far_mesh;
@@ -132,7 +149,13 @@ private:
 	Node3D *instantiate_archetype(const ArchetypeRuntime &p_archetype);
 	Node3D *acquire_node(uint32_t p_archetype_id, bool &r_exhausted);
 	void park_node(Node3D *p_node);
-	void release_node(uint32_t p_index, Node3D *p_node);
+	void release_node(uint32_t p_index, Node3D *p_node, bool p_capture_payload);
+	void reset_parked_transform(Node3D *p_node, const ArchetypeRuntime &p_archetype);
+	void capture_entity_payload(uint32_t p_index, Object *p_node);
+	void reset_entity_hook(Object *p_node);
+	void restore_entity_payload(uint32_t p_index, Object *p_node);
+	void set_payload_internal(uint32_t p_index, const Variant &p_payload);
+	void clear_payload_internal(uint32_t p_index);
 	void activate_index(uint32_t p_index, Node3D *p_node);
 	void connect_watchdog(uint32_t p_index, Node3D *p_node);
 	void disconnect_watchdog(uint32_t p_index, Node3D *p_node);
@@ -170,6 +193,7 @@ private:
 	std::unordered_map<uint32_t, ArchetypeRuntime> archetypes_;
 	std::unordered_map<uint32_t, Node3D *> active_by_index_;
 	std::unordered_map<uint32_t, Callable> watchdog_by_index_;
+	std::unordered_map<uint32_t, Variant> entity_payloads_;
 	Node *pool_root_ = nullptr;
 
 	// Focus / tick bookkeeping.
@@ -183,6 +207,10 @@ private:
 	bool despawn_in_progress_ = false;
 	bool shutting_down_ = false;
 	bool ticking_ = false;
+	// True while a _bubble_lod_* state hook is executing. Hooks are state-only;
+	// mutating manager APIs are refused re-entrantly so a hook cannot recycle
+	// the slot or node whose transition is in progress.
+	bool hook_call_active_ = false;
 
 	// Reused scratch buffers (no per-tick allocations once warmed up).
 	std::vector<uint32_t> deactivate_scratch_;

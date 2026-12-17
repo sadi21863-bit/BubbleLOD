@@ -36,8 +36,19 @@ public:
 
 	// Versioned world snapshot. SAVE_MAGIC is "HYSM" in little-endian byte
 	// order; SAVE_VERSION is bumped whenever the payload layout changes.
+	// Version 2 adds an optional per-slot opaque payload section; version 1
+	// blobs remain readable (their payload map is empty).
 	static constexpr uint32_t SAVE_MAGIC = 0x4D535948;
-	static constexpr uint32_t SAVE_VERSION = 1;
+	static constexpr uint32_t SAVE_VERSION = 2;
+	static constexpr uint32_t SAVE_VERSION_MIN = 1;
+
+	// One serialized entity payload entry. The manager converts Variant
+	// payloads to/from these opaque bytes; SimState only validates that each
+	// entry names a distinct live slot and fits the blob.
+	struct PayloadRecord {
+		uint32_t index = 0;
+		PackedByteArray bytes;
+	};
 
 	struct ColdMeta {
 		uint64_t generation = 1;
@@ -88,17 +99,22 @@ public:
 	uint64_t generation_for(uint32_t p_index) const { return cold_[p_index].generation & GENERATION_MASK; }
 	uint64_t spawn_serial_for(uint32_t p_index) const { return cold_[p_index].spawn_serial; }
 
-	// Serialize the whole world (archetypes, cold slab, planes, free list) into
-	// a self-describing versioned blob: magic, version, payload size, FNV-1a
-	// checksum, then the payload. ACTIVE slots can be written as FROZEN so a
-	// save/load/save cycle is byte-identical (nodes are not serialized).
-	PackedByteArray serialize(bool p_active_as_frozen = true) const;
+	// Serialize the whole world (archetypes, cold slab, planes, free list,
+	// optional per-slot payloads) into a self-describing versioned blob:
+	// magic, version, payload size, FNV-1a checksum, then the payload. ACTIVE
+	// slots can be written as FROZEN so a save/load/save cycle is
+	// byte-identical (nodes are not serialized).
+	PackedByteArray serialize(bool p_active_as_frozen = true,
+			const std::vector<PayloadRecord> &p_payloads = {}) const;
 
 	// Validate and replace this world from a blob produced by serialize().
 	// Returns OK, ERR_FILE_UNRECOGNIZED (magic/version), or ERR_FILE_CORRUPT
 	// (truncated payload, checksum mismatch, inconsistent slot metadata).
-	// This object is left untouched on any error.
-	Error deserialize(const PackedByteArray &p_bytes);
+	// Version 1 blobs are accepted with no payload records. On success,
+	// r_payloads (when non-null) receives the validated payload entries;
+	// on any error this object and r_payloads are left untouched.
+	Error deserialize(const PackedByteArray &p_bytes,
+			std::vector<PayloadRecord> *r_payloads = nullptr);
 
 private:
 	void grow();

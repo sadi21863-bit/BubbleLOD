@@ -54,7 +54,7 @@ Generation is always `>= 1` and masked with `0x7FFFFFFF`, so the sign bit of the
 
 ### Spawn
 
-`spawn()` looks up the archetype id, then `SimState::spawn()` takes a slot from the free list (growing if empty), writes position and yaw, zeroes velocity, resets health/target, assigns a fresh `spawn_serial`, sets `FROZEN`, and returns the handle.
+`spawn()` looks up the archetype id, then `SimState::spawn()` takes a slot from the free list (growing if empty), writes position and yaw, zeroes velocity, resets health/target, assigns a fresh `spawn_serial`, sets `FROZEN`, and returns the handle. The manager clears any payload stored for the slot.
 
 Spawn never acquires a pool node. Ten thousand spawns cost ten thousand slot writes, not ten thousand instantiations. Whether an entity is inside the bubble is irrelevant at spawn time; activation is a tick-time decision.
 
@@ -82,38 +82,64 @@ The spawn serial is what makes activation order stable when recycled slots produ
 Candidates are consumed until `spawn_budget_per_frame` activations succeed. For each, `acquire_node()` pops the back of that archetype's pool (skipping stale or queued-for-deletion entries), or instantiates a new node when `pool_allow_grow` is `true`. The candidate's state is re-checked first, because a synchronous signal handler from an earlier activation may have despawned or deactivated it. The node is then:
 
 - reparented to the manager (from `PoolRoot` or wherever it currently is),
-- set to `PROCESS_MODE_INHERIT` and made visible,
+- set to the archetype's baseline `process_mode` and visibility (captured from a fresh scene instance at registration),
 - marked `top_level`,
-- positioned with `set_global_position(sim position)`,
-- rotated by the slot's yaw **as a delta** on its current basis, preserving the node's pitch/roll and scale,
+- set to the global transform `Transform3D(baseline_basis.rotated(UP, slot_yaw - baseline_yaw), slot_position)`. This applies the slot position and yaw and resets root pitch/roll/scale to the archetype baseline,
 - recorded in `active_by_index_` and in `node_oid`,
 - marked `ACTIVE`,
 - connected to the `tree_exiting` watchdog,
+- passed to `_bubble_lod_restore_state(payload, handle)` if the node defines that hook,
 - announced with `entity_activated(index, generation, node)`.
 
 ### Deactivation
 
 The deactivation pass iterates a snapshot of `active_by_index_`. A missing `ObjectID` target is treated as external deletion (`mark_unsynced`, drop from the map). Otherwise the entity is kept if `distance_sq <= deactivate_radius²`.
 
-For an entity beyond the exit radius, the manager writes `global_position` and global yaw back into the slot, disconnects the watchdog, parks the node (returning it to the archetype pool), sets the slot `FROZEN`, removes it from the active map, and emits `entity_deactivated(index, generation)`.
+For an entity beyond the exit radius, the manager writes `global_position` and global yaw back into the slot, disconnects the watchdog, runs `_bubble_lod_capture_state(handle)` (if defined) and stores the returned payload, runs `_bubble_lod_reset_state()` (if defined), parks the node back into the archetype pool, sets the slot `FROZEN`, removes it from the active map, and emits `entity_deactivated(index, generation)`. Parking reparents the node under `PoolRoot`, hides it, disables processing, clears `top_level`, and restores the archetype baseline transform. `focus_lost` and freeze-all use the same path.
+
+`despawn()` of an active entity parks the node through the same reset/park path but skips payload capture, clears the slot's payload, and does not emit `entity_deactivated`. Despawning a frozen/unsynced entity only clears its payload and recycles the slot.
 
 The asymmetric comparisons (`<= activate`, `> deactivate`) plus the 150/180 defaults implement the hysteresis band.
 
 ## Pooling
 
-Pools are `std::vector<ObjectID>` per archetype. `register_archetype()` pre-instantiates `pool_size` nodes, parking each immediately. `release_node()` reads the slot's `archetype_id` **before** the slot is recycled and pushes the node's `ObjectID` back onto that archetype's vector. `acquire_node()` resolves each ID through `ObjectDB::get_instance()`, discarding stale entries and skipping nodes queued for deletion — a parked node freed externally cannot become a dangling pointer.
+Pools are `std::vector<ObjectID>` per archetype. `register_archetype()` validates the scene root with a probe instance, captures the archetype baseline from it (root `Transform3D` and yaw, visibility, `process_mode`, and far-visual mesh/material/scale), pre-instantiates `pool_size` nodes, and parks each immediately. With `pool_size = 0` the probe is freed after capture. `release_node()` reads the slot's `archetype_id` **before** the slot is recycled and pushes the node's `ObjectID` back onto that archetype's vector. `acquire_node()` resolves each ID through `ObjectDB::get_instance()`, discarding stale entries and skipping nodes queued for deletion — a parked node freed externally cannot become a dangling pointer.
+
+Archetype scenes are immutable after registration. `register_archetype()` looks up the name first: if it exists with the exact same `PackedScene` resource instance, the call is a no-op (it ignores `pool_size` and does not append nodes or rebuild far visuals); if it exists with a different scene, it logs an error and returns without touching the pool, active nodes, payloads, or far visuals. A fresh registration commits the name only after the probe instantiated successfully.
 
 Parked nodes are:
 
 - parented under a manager-owned `Node` child named `PoolRoot` (created lazily),
 - hidden (`set_visible(false)`),
-- `PROCESS_MODE_DISABLED`.
+- `PROCESS_MODE_DISABLED`,
+- not `top_level`,
+- reset to the archetype baseline transform.
+
+Activation restores the baseline visibility and `process_mode`.
 
 `pool_allow_grow = false` turns an empty pool into a failed activation: `pool_exhausted(archetype)` is emitted at most once per archetype per tick, deduplicated through `exhausted_scratch_`, and the candidate is skipped. With growth enabled there is no hard cap — the manager instantiates as needed. Instantiation failure (null scene, non-`Node3D` root) is also reported as exhaustion.
 
 ### World-space active transforms
 
-`BubbleLODManager` extends `Node`, not `Node3D`, so a `Node3D` child would inherit an identity transform and could additionally sit under a transformed ancestor. Active nodes are therefore set `top_level`, making their transforms world-space regardless of where the manager lives in the scene tree. Yaw is applied as a delta on the node's current basis, so the node's pitch/roll and scale survive activation.
+`BubbleLODManager` extends `Node`, not `Node3D`, so a `Node3D` child would inherit an identity transform and could additionally sit under a transformed ancestor. Active nodes are therefore set `top_level`, making their transforms world-space regardless of where the manager lives in the scene tree.
+
+BubbleLOD owns the slot position and global yaw. Activation builds the root transform from the archetype's baseline basis rotated about world Y by `slot_yaw - baseline_yaw`, placed at the slot position; root pitch/roll/scale come from the archetype baseline, not from the previous entity that used the node. While active, gameplay owns the node's transform; only `global_position` (each physics frame and before save) and global yaw (at deactivation/save) are read back. Per-entity pitch/roll/scale must be restored by `_bubble_lod_restore_state()` and captured by `_bubble_lod_capture_state()` if they need to survive.
+
+## Lifecycle hooks and payloads
+
+The manager keeps a sparse `std::unordered_map<uint32_t, Variant> entity_payloads_`, keyed by slot index and holding only non-nil payloads. The public `set_entity_payload()` / `get_entity_payload()` API validates the generational handle and the data-only contract; `set_entity_payload(handle, null)` erases the entry. `spawn()`, `despawn()`, and `clear_world()` clear entries; `load_world()` replaces the whole map.
+
+Hooks are duck-typed methods on the archetype root script:
+
+- `_bubble_lod_capture_state(handle) -> Variant` runs during `release_node(..., true)` (deactivation, freeze, focus loss) after position/yaw write-back and before the reset hook, and from `sync_active_for_save()` for every active node during `save_world()`. The return value replaces the stored payload; `null` clears it; a non-data result logs an error and clears it. If the method is absent, the stored payload is unchanged.
+- `_bubble_lod_reset_state()` runs on every return to the pool, including despawn, and when `clear_world()` parks active nodes during `load_world()`. It runs before the node is hidden/disabled and reset to the baseline transform.
+- `_bubble_lod_restore_state(payload, handle)` runs after the node is marked `ACTIVE` and connected to the watchdog, immediately before `entity_activated` is emitted. There is no reset/restore hook on fresh instantiation before first activation; a freshly instantiated node already has scene-default state.
+
+Payloads are restricted to data-only Variants: primitives, strings/paths, math and geometry built-ins, packed arrays, and arrays/dictionaries whose elements (and dictionary keys) are themselves data-only. Objects (`Node`, `Resource`, `RefCounted`, ...), `Callable`, `Signal`, `RID`, and cyclic containers are rejected. Validation is recursive with a 64-level depth limit and a 1,000,000-value total budget. `set_entity_payload()` returns `false` on violation and leaves the existing payload untouched; `load_world()` rejects a record that decodes to `null` or a non-data value as `ERR_FILE_CORRUPT` before commit.
+
+While a hook is running (`hook_call_active_`), re-entrant mutating manager calls are refused with `ERR_PRINT`: `register_archetype()`, `spawn()`, `despawn()`, `set_entity_velocity()`, `set_entity_payload()`, `debug_force_tick()`, `save_world()` (`ERR_BUSY`), and `load_world()` (`ERR_BUSY`). This prevents a hook from recycling the slot or node whose transition is in progress.
+
+`clear_world()` is used by `load_world()` to park current active nodes (with `capture = false`, so reset hooks run but no payload is captured), drop the active/watchdog maps, clear payloads, and reset `SimState`.
 
 ## Watchdog
 
@@ -123,7 +149,9 @@ If the signal fires without the manager initiating it:
 
 - the slot is marked `UNSYNCED` and its `ObjectID` cleared,
 - the entry is erased from `active_by_index_` and `watchdog_by_index_`,
-- **no position is written back** and **no `entity_deactivated` is emitted**.
+- **no position is written back**, no capture/reset hook runs, and **no `entity_deactivated` is emitted**.
+
+The entity's stored payload (if any) is retained for the unsynced slot and is still saved and delivered to the restore hook when the entity next activates with a node.
 
 Two guards keep teardown safe:
 
@@ -179,23 +207,29 @@ extern "C" uint32_t sim_core_version(); // returns 1
 
 ## Persistence
 
-`save_world()` / `load_world()` use a single little-endian blob produced by `SimState::serialize()`:
+`save_world()` / `load_world()` use a single little-endian blob produced by `SimState::serialize()` (format version 2):
 
 ```text
-u32 magic "HYSM" | u32 version | u64 payload_size | u64 FNV-1a payload checksum
+u32 magic "HYSM" | u32 version (= 2) | u64 payload_size | u64 FNV-1a payload checksum
 u32 capacity | u32 alive_count | u64 next_spawn_serial
 u32 archetype_count | (u32 utf8_len, bytes)*
 u32 slot_count (= capacity)
   per slot: u64 generation | u64 spawn_serial | u32 archetype_id | u32 target
             u16 health | u8 state | f32 rot_y | 3x f32 position | 3x f32 velocity
 u32 free_count | u32 free_index*
+u32 payload_count
+  per payload: u32 slot_index | u32 byte_len | byte_len bytes
 ```
 
-The payload is validated in full before anything is committed. Checks run on magic/version, payload size, checksum, slot count, generation range, state codes, archetype ids, `alive_count`, and the free-list set. A claimed capacity must also fit its minimum 55-byte slots in the remaining payload, so a tiny crafted file cannot trigger large allocations. A corrupt snapshot returns `ERR_FILE_CORRUPT` and leaves the running world untouched; an unknown magic/version returns `ERR_FILE_UNRECOGNIZED`. T19 fuzzes the parser with truncations, bit flips, byte overwrites, and a crafted capacity bomb.
+The payload tail is version 2 only. `payload_count` is followed by that many records (`save_world()` emits them sorted by `slot_index`), each belonging to a distinct live (non-free) slot; each `bytes` blob is Godot's binary Variant encoding (`var_to_bytes()`) of a data-only payload. A save with no payloads ends with `u32 0` (four zero bytes). Version 1 snapshots have no tail and remain readable: `SimState::deserialize()` accepts versions `1..2`, and a version 1 load yields an empty payload map.
 
-ACTIVE slots are serialized as FROZEN after active node transforms are read back, so nodes are never part of a save and `save -> load -> save` is byte-identical. On load, existing active nodes are parked into their old archetype pools, the loaded `SimState` is moved in, and runtime archetype ids are remapped by name. All loaded entities therefore start in the frozen/unsynced tiers and re-activate through the normal bubble logic.
+The header and payload are validated in full before anything is committed. Checks run on magic/version, payload size, checksum, slot count, generation range, state codes, archetype ids, `alive_count`, and the free-list set. A claimed capacity must also fit its minimum 55-byte slots in the remaining payload, so a tiny crafted file cannot trigger large allocations. For version 2, the payload tail is checked for: `payload_count <= capacity`, in-range non-free slot indices, no duplicate slot records, each byte length fitting the remaining bytes, and no trailing bytes. `BubbleLODManager::load_world()` then decodes every payload record with `bytes_to_var()` before commit and rejects `null` or any non-data Variant (including an encoded Object placeholder or cyclic/over-deep container) as `ERR_FILE_CORRUPT`. A corrupt snapshot returns `ERR_FILE_CORRUPT` and leaves the running world untouched; an unknown magic/version returns `ERR_FILE_UNRECOGNIZED`. T19 fuzzes the parser with truncations, bit flips, byte overwrites, and a crafted capacity bomb; T21 adds version 2 payload round trips plus corrupt NIL, object-encoded, and duplicate-slot payload records; T21b verifies version 1 compatibility.
 
-`save_world()` writes a sibling `<path>.tmp`, flushes and closes it, then renames it over the target. A crash or full disk leaves the previous save intact; `DirAccess::rename_absolute` provides atomic replacement on the same filesystem (not guaranteed durability across power loss).
+ACTIVE slots are serialized as FROZEN after active node transforms and payloads are captured: `save_world()` calls `sync_active_for_save()`, which runs `_bubble_lod_capture_state()` on every active node and writes back its `global_position` and global yaw, then collects the data-only payload map (sorted by slot index) and encodes each entry with `var_to_bytes()`. Nodes are never part of a save, and save -> load -> save is byte-identical when active-node captures and payloads are unchanged. On load, `clear_world()` parks existing active nodes into their old archetype pools (running reset hooks), the loaded `SimState` is moved in, runtime archetype ids are remapped by name, and the loaded payload map replaces the old one. All loaded entities therefore start in the frozen/unsynced tiers and re-activate through the normal bubble logic, receiving their payload in the restore hook.
+
+`save_world()` writes a sibling `<path>.tmp`, flushes and closes it, then renames it over the target. A crash or full disk leaves the previous save intact; `DirAccess::rename_absolute` provides atomic replacement on the same filesystem (not guaranteed durability across power loss). `save_world()` / `load_world()` called from inside a state hook return `ERR_BUSY`.
+
+There is no separate per-payload size cap. The whole file, including the payload tail, shares the existing 512 MiB `load_world()` limit; `load_world()` rejects a snapshot larger than that as `ERR_FILE_CORRUPT`.
 
 ## Threading
 
@@ -220,3 +254,6 @@ Spawning 100k entities takes about 0.15–0.3 s. These are desktop numbers on an
 - **`pool_max_size` counts parked nodes on demand.** Stale `ObjectID`s for externally freed parked nodes are discarded on acquisition; the cap itself is checked only when a pool is empty and growth is allowed.
 - **Reserved fields.** `health` is fixed at 100 and `target` is unused.
 - **Budget naming.** `spawn_budget_per_frame` is enforced per simulation tick; up to 4 ticks per physics frame means up to 4× the budget in one frame.
+- **Immutable archetypes.** An archetype name is bound to the `PackedScene` resource first registered; replacing it is refused. Register a new name for a different scene.
+- **Game-owned state needs hooks.** Pooled-node reuse resets the root transform (to baseline plus slot position/yaw), visibility, and process mode; script fields, child nodes, animation, and physics state must be reset/restored/captured through the lifecycle hooks and data-only payloads.
+- **Payloads are data-only and share the save-size cap.** Entity payloads cannot contain Objects, Callables, Signals, RIDs, or cyclic containers, and the entire snapshot (including payloads) must stay under the 512 MiB `load_world()` limit; there is no separate per-payload limit.

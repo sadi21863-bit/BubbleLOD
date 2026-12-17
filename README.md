@@ -26,6 +26,7 @@ A hysteresis pair (`deactivate_radius` above `activate_radius`) prevents churn w
 
 - Focus-driven swaps between pooled nodes and flat arrays, with configurable hysteresis and a per-tick activation budget.
 - Per-archetype pools, an optional global `pool_max_size`, and `pool_exhausted` instead of silent allocation.
+- Pooled-node lifecycle hooks and data-only per-entity payloads, so game-owned state can survive pool reuse and save/load.
 - Fixed-rate frozen kinematics with SceneTree-pause and `time_scale == 0` gating.
 - One MultiMesh far band per archetype, uploaded with a single `set_buffer()` per tick.
 - Versioned binary save/load with magic, size and FNV-1a checksum validation, atomic writes, and fuzz-tested rejection of corrupt files.
@@ -119,8 +120,11 @@ Known limitations, copied from [`docs/architecture.md`](docs/architecture.md#kno
 - **`pool_max_size` counts parked nodes on demand.** Stale `ObjectID`s for externally freed parked nodes are discarded on acquisition; the cap itself is checked only when a pool is empty and growth is allowed.
 - **Reserved fields.** `health` is fixed at 100 and `target` is unused.
 - **Budget naming.** `spawn_budget_per_frame` is enforced per simulation tick; up to 4 ticks per physics frame means up to 4× the budget in one frame.
+- **Immutable archetypes.** An archetype name is bound to the `PackedScene` resource first registered; replacing it is refused. Register a new name for a different scene.
+- **Game-owned state needs hooks.** Pooled-node reuse resets the root transform (to baseline plus slot position/yaw), visibility, and process mode; script fields, child nodes, animation, and physics state must be reset/restored/captured through the lifecycle hooks and data-only payloads.
+- **Payloads are data-only and share the save-size cap.** Entity payloads cannot contain Objects, Callables, Signals, RIDs, or cyclic containers, and the entire snapshot (including payloads) must stay under the 512 MiB `load_world()` limit; there is no separate per-payload limit.
 
-Active nodes are authoritative: the manager reads their transforms but never moves them. Frozen entities are integrated from their velocity plane. Save format is version 1; snapshots from older pre-release builds are rejected by the magic check and the version check.
+Active nodes are authoritative: the manager reads their transforms and never moves them while they are active. Frozen entities are integrated from their velocity plane. Save format is version 2; version 1 snapshots remain readable, and files with a bad magic or unsupported version are rejected. See [`docs/api.md`](docs/api.md#state-hooks-and-payloads) for the lifecycle hooks, transform ownership, and payload contract.
 
 ## Community and support
 
@@ -271,6 +275,8 @@ godot --path demo --headless --script res://test/determinism.gd
 ## Verification and CI
 
 **Verified locally (2026-12-05/09 and 2026-12-12):** both profiles built with MinGW-w64 GCC 16.2.0 + SCons 4.11.1 and passed the full T1–T19 suite with **0 failures** under **Godot 4.7.2-stable** headless. The same suite also passes on **Godot 4.6-stable** and **Godot 4.8-stable** (Windows editors); on 4.6 it also passes with the locally built 4.7 library and the demo project unmodified. This includes save/load round-trip, parser fuzzing, corruption rejection, pool-cap, time-scale, velocity-integration, focus-loss, and far-band tests. The hybrid profile linked the Rust 1.99.1 GNU staticlib. The demo scene boots headlessly with 10,000 moving entities.
+
+**Lifecycle hardening verified locally (2026-12-17):** the suite now runs T1–T22 (**144 checks, 0 failures**) under **Godot 4.7.2-stable** headless on Windows x86_64 with a MinGW-w64 `template_debug` build. The same build also passes T1–T22 on **Godot 4.6-stable** and **Godot 4.8-stable**. The new checks cover pooled-node capture/reset/restore hooks, root baseline reset across reuse, the data-only payload API and save/load round trips, version 1 snapshot compatibility, corrupt payload rejection, hook re-entrancy refusal, and immutable archetype re-registration.
 
 **CI (2026-12-12):** the GitHub Actions matrix is green (run `48994555468`) — all seven build legs (Linux/Windows/macOS/Android/Web `cpp`, plus Linux/Windows `hybrid`), both Ubuntu/Windows smoke tests, the **Godot 4.6-stable** and **Godot 4.8-stable** compatibility smoke legs, and a dedicated **MSVC** build-and-test leg on `windows-latest`. All five smoke legs print `TESTS PASS (0 failures)`. A separate `install-test` workflow loads the published `v0.1.1` zip in a brand-new project on clean Ubuntu and Windows runners.
 

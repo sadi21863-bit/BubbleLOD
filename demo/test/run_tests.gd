@@ -2,10 +2,11 @@ extends SceneTree
 ## Headless test suite for the bubble_lod extension (BubbleLODManager).
 ## Run with:
 ##   godot --path demo --headless --script res://test/run_tests.gd
-## Exits 0 on success, 1 on any failure. Covers T1–T19: spawn/activation,
+## Exits 0 on success, 1 on any failure. Covers T1-T22: spawn/activation,
 ## hysteresis, budget, pooling and the hard cap, watchdog, despawn/reuse,
 ## save/load/corruption/versioning/fuzzing, time-scale gating, velocity
-## integration, focus-loss freeze-all, and the far-visual band.
+## integration, focus-loss freeze-all, the far-visual band, the pooled-node
+## lifecycle hooks/payload protocol, and archetype re-registration rules.
 ## The suite waits one process frame so the SceneTree root is inside the tree,
 ## then drives every transition explicitly via debug_set_focus() +
 ## debug_force_tick() (T15 awaits real frames to exercise the time policy).
@@ -65,6 +66,58 @@ func _write_bytes(path: String, data: PackedByteArray) -> void:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_buffer(data)
 	file.close()
+
+
+func _vec3_close(a: Vector3, b: Vector3, eps: float = 0.001) -> bool:
+	return absf(a.x - b.x) <= eps and absf(a.y - b.y) <= eps and absf(a.z - b.z) <= eps
+
+
+func _u32_bytes(value: int) -> PackedByteArray:
+	var bytes := PackedByteArray()
+	bytes.resize(4)
+	bytes.encode_u32(0, value)
+	return bytes
+
+
+# Walks the version 2 snapshot body up to and through the payload section so
+# tests can inspect and craft payload records. Returns absolute byte offsets.
+func _snapshot_payload_info(bytes: PackedByteArray) -> Dictionary:
+	var pos := 24
+	pos += 4  # capacity
+	pos += 4  # alive_count
+	pos += 8  # next_spawn_serial
+	var archetype_count := bytes.decode_u32(pos)
+	pos += 4
+	for _i in range(archetype_count):
+		var name_length := bytes.decode_u32(pos)
+		pos += 4 + name_length
+	var slot_count := bytes.decode_u32(pos)
+	pos += 4
+	pos += slot_count * 55  # serialized ColdMeta + position + velocity bytes
+	var free_count := bytes.decode_u32(pos)
+	pos += 4 + free_count * 4
+	var payload_count_pos := pos
+	var payload_count := bytes.decode_u32(pos)
+	pos += 4
+	var entries: Array = []
+	for _i in range(payload_count):
+		var entry_start := pos
+		var index := bytes.decode_u32(pos)
+		var length := bytes.decode_u32(pos + 4)
+		var data_start := pos + 8
+		entries.append({
+			"start": entry_start,
+			"index": index,
+			"length": length,
+			"data_start": data_start,
+		})
+		pos = data_start + length
+	return {
+		"payload_count_pos": payload_count_pos,
+		"payload_count": payload_count,
+		"entries": entries,
+		"end": pos,
+	}
 
 
 func _initialize() -> void:
@@ -452,6 +505,714 @@ func _run_tests() -> void:
 
 	for path in [fuzz_base, fuzz_mutated, fuzz_bomb]:
 		DirAccess.remove_absolute(path)
+
+	# T20: pooled-node lifecycle (P0-1). A fresh archetype root captures its
+	# authored baseline. Activating entity A applies slot position/yaw and the
+	# baseline pitch/roll/scale; mutating the live node and deactivating it
+	# exports a payload through _bubble_lod_capture_state and resets game state
+	# through _bubble_lod_reset_state. Reusing the node for B must start clean;
+	# reactivating A must restore its payload.
+	var probe_scene := load("res://test/lifecycle_probe.tscn") as PackedScene
+	var probe_baseline_node := probe_scene.instantiate() as Node3D
+	var probe_base_transform := probe_baseline_node.transform
+	var probe_base_rotation := probe_baseline_node.rotation
+	var probe_base_scale := probe_baseline_node.scale
+	probe_baseline_node.free()
+
+	var pm := BubbleLODManager.new()
+	root.add_child(pm)
+	pm.activate_radius = 150.0
+	pm.deactivate_radius = 180.0
+	pm.spawn_budget_per_frame = 4
+	pm.far_visual_radius = 0.0
+	pm.pool_allow_grow = false
+	pm.register_archetype("probe", probe_scene, 1)
+	pm.connect("entity_activated", Callable(self, "_on_activated"))
+
+	_captured_node = null
+	var probe_ha := int(pm.spawn("probe", Vector3(10, 0, 0), 0.5))
+	pm.debug_set_focus(Vector3(10, 0, 0))
+	pm.debug_force_tick(1.0 / 30.0)
+	var probe_node_a: Variant = _captured_node
+	_check(
+		probe_node_a != null and pm.get_state(probe_ha).get("state", "") == "active",
+		"T20: A activates on the sole pooled probe node"
+	)
+	_check(
+		probe_node_a != null
+			and _vec3_close(probe_node_a.global_position, Vector3(10, 0, 0))
+			and _vec3_close(
+				probe_node_a.rotation,
+				Vector3(probe_base_rotation.x, 0.5, probe_base_rotation.z)
+			)
+			and _vec3_close(probe_node_a.scale, probe_base_scale),
+		"T20: activation applies slot position/yaw and authored baseline pitch/roll/scale"
+	)
+	_check(
+		probe_node_a != null
+			and probe_node_a.restore_calls == 1
+			and probe_node_a.last_restore_handle == probe_ha
+			and probe_node_a.last_restored_payload == null,
+		"T20: first activation calls restore with a null payload"
+	)
+
+	# Mutate A's node-owned channels (transform + script state).
+	if probe_node_a != null:
+		probe_node_a.rotation = Vector3(0.9, 0.5, -0.4)
+		probe_node_a.scale = Vector3(2.0, 2.0, 2.0)
+		probe_node_a.visible = false
+		probe_node_a.process_mode = Node.PROCESS_MODE_ALWAYS
+		probe_node_a.health = 37
+		probe_node_a.inventory = {"key": 2}
+		probe_node_a.animation_state = "run"
+		probe_node_a.animation_position = 1.25
+		probe_node_a.physics_velocity = Vector3(1, 2, 3)
+		# A reentrant mutating call from the reset hook must be refused.
+		probe_node_a.manager = pm
+		probe_node_a.reentrant_enabled = true
+
+	var total_t20 := int(pm.debug_stats().get("total", -1))
+	pm.debug_set_focus(Vector3(1000, 0, 0))
+	pm.debug_force_tick(1.0 / 30.0)
+	_check(
+		pm.get_state(probe_ha).get("state", "") == "frozen" and _pool_free(pm, &"probe") == 1,
+		"T20: A deactivates and returns its node to the pool"
+	)
+	_check(
+		probe_node_a != null
+			and probe_node_a.capture_calls == 1
+			and probe_node_a.last_capture_handle == probe_ha
+			and probe_node_a.reset_calls == 1,
+		"T20: deactivation captures A before running the reset hook"
+	)
+	_check(
+		probe_node_a != null
+			and probe_node_a.reentrant_spawn_result == 0
+			and int(pm.debug_stats().get("total", -1)) == total_t20,
+		"T20: mutating manager APIs are refused while a state hook is running"
+	)
+	var saved_a_raw = pm.get_entity_payload(probe_ha)
+	_check(saved_a_raw is Dictionary, "T20: capture hook stores a dictionary payload")
+	var saved_a: Dictionary = saved_a_raw if saved_a_raw is Dictionary else {}
+	var saved_velocity: Vector3 = saved_a.get("physics_velocity", Vector3.ZERO)
+	var saved_scale: Vector3 = saved_a.get("scale", Vector3.ZERO)
+	_check(
+		saved_a_raw is Dictionary
+			and int(saved_a.get("health", -1)) == 37
+			and saved_a.get("inventory", {}) == {"key": 2}
+			and saved_a.get("animation_state", "") == "run"
+			and is_equal_approx(float(saved_a.get("animation_position", -1.0)), 1.25)
+			and saved_velocity.is_equal_approx(Vector3(1, 2, 3))
+			and is_equal_approx(float(saved_a.get("pitch", -1.0)), 0.9)
+			and is_equal_approx(float(saved_a.get("roll", -1.0)), -0.4)
+			and saved_scale.is_equal_approx(Vector3(2, 2, 2)),
+		"T20: capture hook exports A's transform channels and script state"
+	)
+	_check(
+		probe_node_a != null
+			and not probe_node_a.visible
+			and probe_node_a.process_mode == Node.PROCESS_MODE_DISABLED
+			and not probe_node_a.top_level
+			and probe_node_a.get_parent().name == &"PoolRoot"
+			and probe_node_a.transform.is_equal_approx(probe_base_transform),
+		"T20: parked node is hidden, disabled, not top-level, and reset to baseline transform"
+	)
+	_check(
+		probe_node_a != null
+			and probe_node_a.health == 100
+			and probe_node_a.inventory.is_empty()
+			and probe_node_a.animation_state == ""
+			and is_equal_approx(probe_node_a.animation_position, 0.0)
+			and probe_node_a.physics_velocity.is_equal_approx(Vector3.ZERO),
+		"T20: reset hook clears game-owned state on deactivation"
+	)
+
+	_captured_node = null
+	var probe_hb := int(pm.spawn("probe", Vector3(400, 0, 0), -0.3))
+	pm.debug_set_focus(Vector3(400, 0, 0))
+	pm.debug_force_tick(1.0 / 30.0)
+	var probe_node_b: Variant = _captured_node
+	_check(
+		probe_node_b == probe_node_a
+			and pm.get_state(probe_hb).get("state", "") == "active"
+			and pm.get_state(probe_ha).get("state", "") == "frozen",
+		"T20: B reuses A's pooled node instance"
+	)
+	_check(
+		probe_node_b != null
+			and probe_node_b.health == 100
+			and probe_node_b.inventory.is_empty()
+			and probe_node_b.animation_state == ""
+			and is_equal_approx(probe_node_b.animation_position, 0.0)
+			and probe_node_b.physics_velocity.is_equal_approx(Vector3.ZERO)
+			and probe_node_b.visible
+			and probe_node_b.process_mode == Node.PROCESS_MODE_INHERIT
+			and _vec3_close(probe_node_b.global_position, Vector3(400, 0, 0))
+			and _vec3_close(
+				probe_node_b.rotation,
+				Vector3(probe_base_rotation.x, -0.3, probe_base_rotation.z)
+			)
+			and _vec3_close(probe_node_b.scale, probe_base_scale),
+		"T20: B starts from a clean archetype baseline with none of A's state"
+	)
+	_check(
+		probe_node_b != null
+			and probe_node_b.restore_calls == 2
+			and probe_node_b.last_restore_handle == probe_hb
+			and probe_node_b.last_restored_payload == null,
+		"T20: B's restore hook receives a null payload"
+	)
+
+	_captured_node = null
+	pm.debug_set_focus(Vector3(10, 0, 0))
+	pm.debug_force_tick(1.0 / 30.0)
+	var probe_node_a2: Variant = _captured_node
+	_check(
+		pm.get_state(probe_ha).get("state", "") == "active"
+			and pm.get_state(probe_hb).get("state", "") == "frozen"
+			and probe_node_a2 == probe_node_a,
+		"T20: moving focus back reactivates A on the same pooled node"
+	)
+	_check(
+		probe_node_a2 != null
+			and probe_node_a2.restore_calls == 3
+			and probe_node_a2.last_restore_handle == probe_ha
+			and probe_node_a2.health == 37
+			and probe_node_a2.inventory == {"key": 2}
+			and probe_node_a2.animation_state == "run"
+			and is_equal_approx(probe_node_a2.animation_position, 1.25)
+			and probe_node_a2.physics_velocity.is_equal_approx(Vector3(1, 2, 3))
+			and _vec3_close(probe_node_a2.global_position, Vector3(10, 0, 0))
+			and _vec3_close(probe_node_a2.rotation, Vector3(0.9, 0.5, -0.4))
+			and _vec3_close(probe_node_a2.scale, Vector3(2, 2, 2)),
+		"T20: reactivating A restores its payload and transform channels"
+	)
+
+	# Despawning an active entity also runs the reset hook and clears its
+	# payload; the recycled slot and pooled node start clean for C.
+	if probe_node_a2 != null:
+		probe_node_a2.health = 55
+	_check(pm.despawn(probe_ha), "T20: despawn(active probe) succeeds")
+	_check(
+		probe_node_a2 != null
+			and probe_node_a2.reset_calls == 3
+			and probe_node_a2.health == 100
+			and pm.get_entity_payload(probe_ha) == null
+			and _pool_free(pm, &"probe") == 1,
+		"T20: despawn runs the reset hook, clears payload, and parks the node"
+	)
+	_captured_node = null
+	var probe_hc := int(pm.spawn("probe", Vector3(10, 0, 0), 0.25))
+	pm.debug_force_tick(1.0 / 30.0)
+	var probe_node_c: Variant = _captured_node
+	_check(
+		probe_hc != probe_ha
+			and probe_node_c == probe_node_a2
+			and probe_node_c != null
+			and probe_node_c.health == 100
+			and probe_node_c.restore_calls == 4
+			and probe_node_c.last_restore_handle == probe_hc
+			and probe_node_c.last_restored_payload == null
+			and _vec3_close(
+				probe_node_c.rotation,
+				Vector3(probe_base_rotation.x, 0.25, probe_base_rotation.z)
+			)
+			and _vec3_close(probe_node_c.scale, probe_base_scale),
+		"T20: recycled slot gets a fresh handle, null payload, and archetype baseline"
+	)
+	# A capture hook returning a non-data payload is rejected and clears the
+	# stored payload instead of persisting an Object placeholder.
+	if probe_node_c != null:
+		probe_node_c.capture_returns_object = true
+	pm.debug_set_focus(Vector3(1000, 0, 0))
+	pm.debug_force_tick(1.0 / 30.0)
+	_check(
+		pm.get_state(probe_hc).get("state", "") == "frozen"
+			and probe_node_c != null
+			and probe_node_c.capture_calls == 3
+			and probe_node_c.reset_calls == 4
+			and pm.get_entity_payload(probe_hc) == null
+			and _pool_free(pm, &"probe") == 1,
+		"T20: non-data capture hook result is rejected and clears the stored payload"
+	)
+	if probe_node_c != null:
+		probe_node_c.capture_returns_object = false
+	_captured_node = null
+	pm.debug_set_focus(Vector3(10, 0, 0))
+	pm.debug_force_tick(1.0 / 30.0)
+	var probe_node_c2: Variant = _captured_node
+	_check(
+		probe_node_c2 != null
+			and probe_node_c2.restore_calls == 5
+			and probe_node_c2.last_restore_handle == probe_hc
+			and probe_node_c2.last_restored_payload == null
+			and probe_node_c2.health == 100
+			and _vec3_close(
+				probe_node_c2.rotation,
+				Vector3(probe_base_rotation.x, 0.25, probe_base_rotation.z)
+			)
+			and _vec3_close(probe_node_c2.scale, probe_base_scale),
+		"T20: after a rejected capture the entity reactivates with a null payload baseline"
+	)
+	pm.free()
+
+	# T21: opaque per-entity payload API and persistence (P0-1 part 2).
+	# Payloads are keyed by generational handle, cleared on spawn/despawn,
+	# restored before entity_activated, and serialized as a versioned data-only
+	# section (save format 2; version 1 snapshots remain readable).
+	var sm := BubbleLODManager.new()
+	root.add_child(sm)
+	sm.activate_radius = 150.0
+	sm.deactivate_radius = 180.0
+	sm.spawn_budget_per_frame = 4
+	sm.far_visual_radius = 0.0
+	sm.pool_allow_grow = false
+	sm.register_archetype("probe", probe_scene, 1)
+	sm.register_archetype("plain", load("res://Wanderer.tscn") as PackedScene, 1)
+	sm.connect("entity_activated", Callable(self, "_on_activated"))
+
+	_check(not sm.set_entity_payload(0, {"x": 1}), "T21: set_entity_payload rejects handle 0")
+	_check(not sm.set_entity_payload(-7, {"x": 1}), "T21: set_entity_payload rejects negative handle")
+	_check(sm.get_entity_payload(0) == null, "T21: get_entity_payload on invalid handle is null")
+	var plain1 := int(sm.spawn("plain", Vector3(40, 0, 0), 0.0))
+	var api_payload := {
+		"hp": 5,
+		"tags": ["a", "b"],
+		"v": Vector3(1, 2, 3),
+		"nested": {"ok": true},
+	}
+	_check(sm.set_entity_payload(plain1, api_payload), "T21: set_entity_payload accepts a live handle")
+	_check(sm.get_entity_payload(plain1) == api_payload, "T21: get_entity_payload round-trips data types")
+	_check(
+		sm.set_entity_payload(plain1, false)
+			and typeof(sm.get_entity_payload(plain1)) == TYPE_BOOL
+			and sm.get_entity_payload(plain1) == false,
+		"T21: falsy non-nil payloads stay stored instead of clearing"
+	)
+	_check(
+		sm.set_entity_payload(plain1, null) and sm.get_entity_payload(plain1) == null,
+		"T21: setting null erases a payload"
+	)
+	_check(sm.set_entity_payload(plain1, {"keep": 1}), "T21: payload set again before despawn")
+	_check(sm.despawn(plain1), "T21: payload test entity despawns")
+	_check(sm.get_entity_payload(plain1) == null, "T21: despawn clears payload for stale handle")
+	var plain2 := int(sm.spawn("plain", Vector3(4000, 0, 0), 0.0))
+	_check(
+		plain2 != plain1 and sm.get_entity_payload(plain2) == null,
+		"T21: recycled slot starts without the old slot's payload"
+	)
+	_check(not sm.set_entity_payload(plain1, {"stale": true}), "T21: stale handle rejected on set_entity_payload")
+	_check(sm.get_entity_payload(plain1) == null, "T21: stale handle reads as null payload")
+
+	# Seed a pre-activation payload on a frozen probe entity; activation's
+	# restore hook must apply it before the entity_activated signal.
+	var initial_restore := {
+		"health": 12,
+		"inventory": {"gem": 3},
+		"animation_state": "idle",
+		"animation_position": 0.5,
+		"physics_velocity": Vector3(0, 1, 0),
+		"pitch": 0.25,
+		"roll": -0.1,
+		"scale": Vector3(1.5, 1.5, 1.5),
+	}
+	var ha21 := int(sm.spawn("probe", Vector3(20, 0, 0), 0.7))
+	_check(sm.set_entity_payload(ha21, initial_restore), "T21: pre-activation payload stored")
+	_captured_node = null
+	sm.debug_set_focus(Vector3(20, 0, 0))
+	sm.debug_force_tick(1.0 / 30.0)
+	var pnode: Variant = _captured_node
+	_check(
+		pnode != null
+			and sm.get_state(ha21).get("state", "") == "active"
+			and pnode.restore_calls == 1
+			and pnode.last_restore_handle == ha21
+			and pnode.health == 12
+			and pnode.inventory == {"gem": 3}
+			and pnode.animation_state == "idle"
+			and is_equal_approx(pnode.animation_position, 0.5)
+			and pnode.physics_velocity.is_equal_approx(Vector3(0, 1, 0)),
+		"T21: set_entity_payload is delivered to the restore hook on activation"
+	)
+	_check(
+		pnode != null
+			and _vec3_close(pnode.global_position, Vector3(20, 0, 0))
+			and _vec3_close(pnode.rotation, Vector3(0.25, 0.7, -0.1))
+			and _vec3_close(pnode.scale, Vector3(1.5, 1.5, 1.5)),
+		"T21: restore hook re-applies game-owned pitch/roll/scale while slot owns position/yaw"
+	)
+
+	if pnode != null:
+		pnode.health = 77
+		pnode.inventory = {"gem": 9}
+		pnode.animation_state = "run"
+		pnode.animation_position = 2.5
+		pnode.physics_velocity = Vector3(3, 4, 5)
+		pnode.rotation = Vector3(0.4, 0.7, -0.2)
+		pnode.scale = Vector3(1.8, 1.8, 1.8)
+	sm.debug_set_focus(Vector3(5000, 0, 0))
+	sm.debug_force_tick(1.0 / 30.0)
+	var captured_a_raw = sm.get_entity_payload(ha21)
+	var captured_a: Dictionary = captured_a_raw if captured_a_raw is Dictionary else {}
+	var captured_a_velocity: Vector3 = captured_a.get("physics_velocity", Vector3.ZERO)
+	var captured_a_scale: Vector3 = captured_a.get("scale", Vector3.ZERO)
+	_check(
+		captured_a_raw is Dictionary
+			and int(captured_a.get("health", -1)) == 77
+			and captured_a.get("inventory", {}) == {"gem": 9}
+			and captured_a.get("animation_state", "") == "run"
+			and is_equal_approx(float(captured_a.get("animation_position", -1.0)), 2.5)
+			and captured_a_velocity.is_equal_approx(Vector3(3, 4, 5))
+			and is_equal_approx(float(captured_a.get("pitch", -1.0)), 0.4)
+			and is_equal_approx(float(captured_a.get("roll", -1.0)), -0.2)
+			and captured_a_scale.is_equal_approx(Vector3(1.8, 1.8, 1.8))
+			and pnode != null
+			and pnode.health == 100,
+		"T21: deactivation capture replaces the stored payload and resets the node"
+	)
+
+	# Frozen entities with explicit payloads, a probe entity made active again
+	# (so save_world() exercises live-node capture), and a plain entity with no
+	# payload. Non-data payloads are rejected by set_entity_payload() and never
+	# reach the snapshot.
+	var hb21 := int(sm.spawn("probe", Vector3(30, 0, 0), -0.4))
+	var frozen_payload := {"frozen": true, "value": 7, "list": [1, "x", Vector3(0, 2, 0)]}
+	_check(sm.set_entity_payload(hb21, frozen_payload), "T21: frozen probe payload stored")
+	_check(sm.set_entity_payload(plain2, api_payload), "T21: plain archetype payload stored")
+	var cyclic_payload: Array = []
+	cyclic_payload.append(cyclic_payload)
+	_check(
+		not sm.set_entity_payload(plain2, RefCounted.new())
+			and not sm.set_entity_payload(plain2, Callable(self, "_on_activated"))
+			and not sm.set_entity_payload(plain2, RID())
+			and not sm.set_entity_payload(plain2, {"nested": RefCounted.new()})
+			and not sm.set_entity_payload(plain2, [RefCounted.new()])
+			and not sm.set_entity_payload(plain2, cyclic_payload)
+			and sm.get_entity_payload(plain2) == api_payload,
+		"T21: non-data payloads are rejected and leave the stored payload unchanged"
+	)
+	var hobj := int(sm.spawn("plain", Vector3(4100, 0, 0), 0.0))
+	_check(sm.get_entity_payload(hobj) == null, "T21: new entity starts without a payload")
+
+	_captured_node = null
+	sm.debug_set_focus(Vector3(20, 0, 0))
+	sm.debug_force_tick(1.0 / 30.0)
+	_check(
+		sm.get_state(ha21).get("state", "") == "active" and _captured_node == pnode,
+		"T21: probe entity reactivates from its captured payload"
+	)
+	if _captured_node != null:
+		_captured_node.health = 88
+
+	var payload_save := "user://bubble_lod_test_payload.bin"
+	var payload_save2 := "user://bubble_lod_test_payload2.bin"
+	var payload_corrupt := "user://bubble_lod_test_payload_corrupt.bin"
+	var payload_non_data := "user://bubble_lod_test_payload_non_data.bin"
+	var payload_dup := "user://bubble_lod_test_payload_dup.bin"
+	_check(sm.save_world(payload_save) == OK, "T21: save_world with payloads returns OK")
+	var saved_total := int(sm.debug_stats().get("total", -1))
+	var payload_bytes := FileAccess.get_file_as_bytes(payload_save)
+	_check(payload_bytes.size() > 24, "T21: payload snapshot has header and body")
+	var saved_a_after_raw = sm.get_entity_payload(ha21)
+	var saved_a_after: Dictionary = saved_a_after_raw if saved_a_after_raw is Dictionary else {}
+	_check(
+		int(saved_a_after.get("health", -1)) == 88,
+		"T21: save_world captures the active node payload before serializing"
+	)
+	var info := _snapshot_payload_info(payload_bytes)
+	_check(
+		int(info.get("payload_count", -1)) == 3
+			and int(info.get("end", -1)) == payload_bytes.size(),
+		"T21: snapshot stores the three data-only payloads"
+	)
+
+	# Craft a valid-checksum snapshot whose last payload record decodes to NIL:
+	# load_world() must reject it instead of silently accepting a NIL payload.
+	var entries: Array = info.get("entries", [])
+	var last_entry: Dictionary = entries[entries.size() - 1] if entries.size() > 0 else {}
+	var nil_bytes := var_to_bytes(null)
+	var corrupt_full := payload_bytes.slice(0, int(last_entry.get("start", 0)))
+	corrupt_full.append_array(_u32_bytes(int(last_entry.get("index", 0))))
+	corrupt_full.append_array(_u32_bytes(nil_bytes.size()))
+	corrupt_full.append_array(nil_bytes)
+	var corrupt_payload := corrupt_full.slice(24)
+	corrupt_full.encode_u64(8, corrupt_payload.size())
+	corrupt_full.encode_u64(16, _fnv1a(corrupt_payload))
+	_write_bytes(payload_corrupt, corrupt_full)
+	var still_a_raw = sm.get_entity_payload(ha21)
+	var still_a: Dictionary = still_a_raw if still_a_raw is Dictionary else {}
+	_check(
+		sm.load_world(payload_corrupt) == ERR_FILE_CORRUPT
+			and int(sm.debug_stats().get("total", -1)) == saved_total
+			and sm.get_state(ha21).get("state", "") == "active"
+			and int(still_a.get("health", -1)) == 88,
+		"T21: corrupt NIL payload record is rejected before commit"
+	)
+
+	# A payload record encoding an Object decodes as EncodedObjectAsID, not the
+	# object. load_world() must reject that non-data payload as corrupt too.
+	var ref_holder := RefCounted.new()
+	var obj_bytes: PackedByteArray = var_to_bytes(ref_holder)
+	var non_data_full := payload_bytes.slice(0, int(last_entry.get("start", 0)))
+	non_data_full.append_array(_u32_bytes(int(last_entry.get("index", 0))))
+	non_data_full.append_array(_u32_bytes(obj_bytes.size()))
+	non_data_full.append_array(obj_bytes)
+	var non_data_payload := non_data_full.slice(24)
+	non_data_full.encode_u64(8, non_data_payload.size())
+	non_data_full.encode_u64(16, _fnv1a(non_data_payload))
+	_write_bytes(payload_non_data, non_data_full)
+	_check(
+		sm.load_world(payload_non_data) == ERR_FILE_CORRUPT
+			and int(sm.debug_stats().get("total", -1)) == saved_total
+			and sm.get_state(ha21).get("state", "") == "active"
+			and sm.get_entity_payload(ha21) == saved_a_after_raw,
+		"T21: object-encoded payload record is rejected before commit"
+	)
+
+	# Craft a valid-checksum snapshot with duplicate payload records for one
+	# slot: SimState validation must reject it before commit as well.
+	var dup_payload := payload_bytes.slice(24)
+	dup_payload.append_array(payload_bytes.slice(int(last_entry.get("start", 0)) - 24))
+	if entries.size() > 0:
+		dup_payload.encode_u32(
+			int(info.get("payload_count_pos", 0)) - 24,
+			int(info.get("payload_count", 0)) + 1
+		)
+	var dup_full := payload_bytes.slice(0, 24)
+	dup_full.append_array(dup_payload)
+	dup_full.encode_u64(8, dup_payload.size())
+	dup_full.encode_u64(16, _fnv1a(dup_payload))
+	_write_bytes(payload_dup, dup_full)
+	_check(
+		sm.load_world(payload_dup) == ERR_FILE_CORRUPT
+			and int(sm.debug_stats().get("total", -1)) == saved_total
+			and sm.get_state(ha21).get("state", "") == "active",
+		"T21: duplicate payload slot records are rejected before commit"
+	)
+
+	# Mutate the live world before loading: despawn hobj and spawn an extra
+	# entity; the valid snapshot must restore hobj and drop the extra entity.
+	_check(sm.despawn(hobj), "T21: post-save despawn succeeds")
+	var extra := int(sm.spawn("plain", Vector3(9999, 0, 0), 0.0))
+	_check(extra != 0, "T21: post-save spawn succeeds")
+	_check(sm.load_world(payload_save) == OK, "T21: load_world restores the payload snapshot")
+	_check(
+		int(sm.debug_stats().get("total", -1)) == saved_total
+			and not sm.get_state(hobj).is_empty()
+			and sm.get_state(ha21).get("state", "") == "frozen"
+			and sm.get_state(extra).is_empty(),
+		"T21: load restores the saved world and drops post-save entities"
+	)
+	var loaded_a_raw = sm.get_entity_payload(ha21)
+	var loaded_a: Dictionary = loaded_a_raw if loaded_a_raw is Dictionary else {}
+	var loaded_hb_raw = sm.get_entity_payload(hb21)
+	var loaded_hb: Dictionary = loaded_hb_raw if loaded_hb_raw is Dictionary else {}
+	var hb_list: Array = loaded_hb.get("list", [])
+	var hb_list_vec: Vector3 = hb_list[2] if hb_list.size() > 2 else Vector3.ZERO
+	var loaded_plain_raw = sm.get_entity_payload(plain2)
+	var loaded_plain: Dictionary = loaded_plain_raw if loaded_plain_raw is Dictionary else {}
+	var loaded_plain_tags: Array = loaded_plain.get("tags", [])
+	var loaded_plain_vec: Vector3 = loaded_plain.get("v", Vector3.ZERO)
+	var loaded_plain_nested: Dictionary = loaded_plain.get("nested", {})
+	_check(
+		loaded_a_raw is Dictionary
+			and int(loaded_a.get("health", -1)) == 88
+			and int(loaded_a.get("animation_position", -1.0) * 10.0) == 25
+			and loaded_hb_raw is Dictionary
+			and loaded_hb.get("frozen", false) == true
+			and int(loaded_hb.get("value", -1)) == 7
+			and hb_list.size() == 3
+			and int(hb_list[0]) == 1
+			and String(hb_list[1]) == "x"
+			and hb_list_vec.is_equal_approx(Vector3(0, 2, 0))
+			and loaded_plain_raw is Dictionary
+			and int(loaded_plain.get("hp", -1)) == 5
+			and loaded_plain_tags.size() == 2
+			and String(loaded_plain_tags[0]) == "a"
+			and String(loaded_plain_tags[1]) == "b"
+			and loaded_plain_vec.is_equal_approx(Vector3(1, 2, 3))
+			and loaded_plain_nested.get("ok", false) == true
+			and sm.get_entity_payload(hobj) == null,
+		"T21: load restores captured, explicit, and no-hook payloads"
+	)
+	_check(sm.save_world(payload_save2) == OK, "T21: second save with payloads returns OK")
+	_check(
+		FileAccess.get_file_as_bytes(payload_save2) == payload_bytes,
+		"T21: payload save -> load -> save is byte-identical"
+	)
+
+	_captured_node = null
+	sm.debug_set_focus(Vector3(20, 0, 0))
+	sm.debug_force_tick(1.0 / 30.0)
+	var reloaded_node: Variant = _captured_node
+	_check(
+		reloaded_node != null
+			and sm.get_state(ha21).get("state", "") == "active"
+			and reloaded_node.health == 88
+			and reloaded_node.animation_state == "run"
+			and reloaded_node.inventory == {"gem": 9}
+			and is_equal_approx(reloaded_node.animation_position, 2.5)
+			and reloaded_node.physics_velocity.is_equal_approx(Vector3(3, 4, 5))
+			and _vec3_close(reloaded_node.global_position, Vector3(20, 0, 0))
+			and _vec3_close(reloaded_node.rotation, Vector3(0.4, 0.7, -0.2))
+			and _vec3_close(reloaded_node.scale, Vector3(1.8, 1.8, 1.8)),
+		"T21: post-load activation restores the saved payload through the hook"
+	)
+
+	# T21b: version 1 snapshots (no payload section) remain loadable and
+	# reserialize to the same version 2 bytes when there are no payloads.
+	var v1m := BubbleLODManager.new()
+	root.add_child(v1m)
+	v1m.activate_radius = 150.0
+	v1m.deactivate_radius = 180.0
+	v1m.spawn_budget_per_frame = 4
+	v1m.far_visual_radius = 0.0
+	v1m.register_archetype("plain", load("res://Wanderer.tscn") as PackedScene, 1)
+	var vh := int(v1m.spawn("plain", Vector3(5, 0, 0), 0.2))
+	var v2_path := "user://bubble_lod_test_v2.bin"
+	var v1_path := "user://bubble_lod_test_v1.bin"
+	var v2_path_b := "user://bubble_lod_test_v2b.bin"
+	_check(v1m.save_world(v2_path) == OK, "T21b: v2 baseline save returns OK")
+	var v2_bytes := FileAccess.get_file_as_bytes(v2_path)
+	_check(
+		v2_bytes.decode_u32(4) == 2
+			and v2_bytes.slice(v2_bytes.size() - 4).decode_u32(0) == 0,
+		"T21b: v2 snapshot carries an empty payload count tail"
+	)
+	var v1_bytes := v2_bytes.slice(0, v2_bytes.size() - 4)
+	var v1_payload := v1_bytes.slice(24)
+	v1_bytes.encode_u32(4, 1)
+	v1_bytes.encode_u64(8, v1_payload.size())
+	v1_bytes.encode_u64(16, _fnv1a(v1_payload))
+	_write_bytes(v1_path, v1_bytes)
+	_check(v1m.despawn(vh), "T21b: despawn before v1 load")
+	_check(
+		v1m.load_world(v1_path) == OK
+			and not v1m.get_state(vh).is_empty()
+			and v1m.get_state(vh).get("state", "") == "frozen"
+			and v1m.get_entity_payload(vh) == null,
+		"T21b: version 1 snapshot loads with an empty payload map"
+	)
+	_check(v1m.save_world(v2_path_b) == OK, "T21b: save after v1 load returns OK")
+	_check(
+		FileAccess.get_file_as_bytes(v2_path_b) == v2_bytes,
+		"T21b: v1-loaded world reserializes byte-identically to the v2 baseline"
+	)
+
+	for path in [
+		payload_save,
+		payload_save2,
+		payload_corrupt,
+		payload_non_data,
+		payload_dup,
+		v2_path,
+		v1_path,
+		v2_path_b,
+	]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	sm.free()
+	v1m.free()
+
+	# T22: archetype re-registration rules (P0-2). A registered archetype scene
+	# is immutable. Re-registering the same PackedScene resource is an
+	# idempotent no-op (pool_size ignored); a different scene under an existing
+	# name is rejected with pools, active nodes, and far visuals untouched.
+	var am := BubbleLODManager.new()
+	root.add_child(am)
+	am.activate_radius = 150.0
+	am.deactivate_radius = 180.0
+	am.spawn_budget_per_frame = 4
+	am.far_visual_radius = 450.0
+	am.pool_allow_grow = false
+	var scene_a := load("res://Wanderer.tscn") as PackedScene
+	var scene_a_probe := scene_a.instantiate() as MeshInstance3D
+	var scene_a_mesh: Mesh = scene_a_probe.mesh if scene_a_probe != null else null
+	if scene_a_probe != null:
+		scene_a_probe.free()
+	am.register_archetype("slot_a", scene_a, 2)
+	am.connect("entity_activated", Callable(self, "_on_activated"))
+	_captured_node = null
+	var a_active := int(am.spawn("slot_a", Vector3(15, 0, 0), 0.0))
+	var a_far := int(am.spawn("slot_a", Vector3(300, 0, 0), 0.0))
+	am.debug_set_focus(Vector3(15, 0, 0))
+	am.debug_force_tick(1.0 / 30.0)
+	var active_node_a: Variant = _captured_node
+	var stats_a := am.debug_stats()
+	_check(
+		active_node_a != null
+			and am.get_state(a_active).get("state", "") == "active"
+			and _pool_free(am, &"slot_a") == 1
+			and int(stats_a.get("far_visual", -1)) == 1,
+		"T22: baseline archetype has one active node, one parked node, and one far visual"
+	)
+	_check(
+		active_node_a != null and active_node_a.get_script() == null,
+		"T22: active node is an instance of scene A"
+	)
+	var active_instance_id: int = active_node_a.get_instance_id() if active_node_a != null else 0
+
+	# Different scene under the same name must be rejected.
+	am.register_archetype("slot_a", probe_scene, 2)
+	var stats_after_reject := am.debug_stats()
+	_check(
+		int(stats_after_reject.get("total", -1)) == 2
+			and int(stats_after_reject.get("active", -1)) == 1
+			and _pool_free(am, &"slot_a") == 1
+			and am.get_state(a_active).get("state", "") == "active"
+			and active_node_a != null
+			and is_instance_valid(active_node_a)
+			and active_node_a.get_instance_id() == active_instance_id
+			and am.get_state(a_far).get("state", "") == "frozen",
+		"T22: different-scene re-registration is rejected with pool and active node intact"
+	)
+
+	# A tick keeps the far visual on the original scene A mesh and does not
+	# rebuild or append pools.
+	am.debug_force_tick(1.0 / 30.0)
+	var far_visual_node := am.get_node_or_null("FarVisual_slot_a") as MultiMeshInstance3D
+	_check(
+		int(am.debug_stats().get("far_visual", -1)) == 1
+			and _pool_free(am, &"slot_a") == 1
+			and active_node_a != null
+			and active_node_a.get_instance_id() == active_instance_id
+			and far_visual_node != null
+			and far_visual_node.multimesh != null
+			and far_visual_node.multimesh.mesh == scene_a_mesh,
+		"T22: far visuals and active node survive the rejected replacement tick"
+	)
+
+	# New activations after rejection still come from scene A's remaining node.
+	_captured_node = null
+	var a_new := int(am.spawn("slot_a", Vector3(20, 0, 0), 0.0))
+	am.debug_force_tick(1.0 / 30.0)
+	var active_node_new: Variant = _captured_node
+	_check(
+		active_node_new != null
+			and active_node_new != active_node_a
+			and active_node_new.get_script() == null
+			and not active_node_new.has_method("_bubble_lod_capture_state")
+			and am.get_state(a_new).get("state", "") == "active"
+			and _pool_free(am, &"slot_a") == 0,
+		"T22: activations after rejection still use scene A nodes only"
+	)
+
+	# Same PackedScene resource re-register is an explicit no-op; pool_size is
+	# ignored and active/pooled state is untouched.
+	var active_node_new_id: int = active_node_new.get_instance_id() if active_node_new != null else 0
+	am.register_archetype("slot_a", scene_a, 5)
+	_check(
+		int(am.debug_stats().get("total", -1)) == 3
+			and int(am.debug_stats().get("active", -1)) == 2
+			and _pool_free(am, &"slot_a") == 0
+			and active_node_a != null
+			and active_node_a.get_instance_id() == active_instance_id
+			and active_node_new != null
+			and active_node_new.get_instance_id() == active_node_new_id
+			and am.get_state(a_active).get("state", "") == "active"
+			and am.get_state(a_new).get("state", "") == "active",
+		"T22: same-scene re-registration is an idempotent no-op that ignores pool_size"
+	)
+	am.free()
 
 	# Cleanup: freeing the manager also frees its pooled child nodes; this
 	# proves no dangling node issues on teardown.

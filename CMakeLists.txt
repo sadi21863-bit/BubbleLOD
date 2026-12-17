@@ -23,11 +23,20 @@ if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/godot-cpp/src")
     message(NOTICE "initializing/updating the godot-cpp submodule...")
 
     # update the c++ bindings submodule to populate it with the necessary source for the library
+    # RESULT_VARIABLE is used instead of COMMAND_ERROR_IS_FATAL (CMake 3.19+)
+    # so this file keeps the CMake 3.17 floor shared with godot-cpp.
     execute_process(
         COMMAND git submodule update --init godot-cpp
         WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
-        COMMAND_ERROR_IS_FATAL ANY
+        RESULT_VARIABLE GIT_SUBMODULE_RESULT
+        OUTPUT_VARIABLE GIT_SUBMODULE_OUTPUT
+        ERROR_VARIABLE GIT_SUBMODULE_ERROR
     )
+    if(NOT "${GIT_SUBMODULE_RESULT}" STREQUAL "0")
+        message(FATAL_ERROR
+            "Failed to initialize the godot-cpp submodule (git result: ${GIT_SUBMODULE_RESULT}).\n"
+            "${GIT_SUBMODULE_OUTPUT}${GIT_SUBMODULE_ERROR}")
+    endif()
 endif()
 add_subdirectory(godot-cpp SYSTEM)
 
