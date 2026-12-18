@@ -10,7 +10,7 @@ BubbleLOD is measured with a headless benchmark that drives the same ticks the m
 - **Stage profile (optional)** — per-tick timings for integration, activation scan/sort, node acquisition/activation, deactivation, far collection, far transform/bounds generation, and MultiMesh upload, enabled with `--profile` (`set_profiling_enabled(true)`).
 - **Multi-mesh and registration** — `--archetype=multi` runs the two-visible-mesh test archetype; `benchmark_registration.gd` measures `pool=0` and `pool=512` registration with far visuals on/off.
 
-The far band is optional. Run with `--no-far` to measure the tier swap without the MultiMesh upload. The headless benchmark is CPU-only; it does not measure rendered FPS, GPU time, or draw calls.
+The far band is optional. Run with `--no-far` to measure the tier swap without the MultiMesh upload. The headless benchmark is CPU-only; it does not measure rendered FPS, GPU time, or draw calls. Use the windowed rendered benchmark below for rendered frame/GPU/draw-call measurements.
 
 ## Running it
 
@@ -26,6 +26,31 @@ godot --path demo --headless --script res://test/benchmark_registration.gd
 `--count` sets the entity count (default 100,000), `--no-far` disables the far-visual band, `--kinematics-only` measures frozen integration alone, `--archetype=multi` swaps in the multi-mesh test scene, and `--profile` enables stage timings. The script needs a built library; see the [Building section](https://github.com/sadi21863-bit/BubbleLOD#building) in the repository README.
 
 The 2026-12-18 multi-count CPU baseline, before/after profiler comparison, stage breakdown and registration measurements are in [`benchmark-baseline-2026-12-18.md`](benchmark-baseline-2026-12-18.md). It records environment, method, raw medians, and the shared-laptop noise caveat.
+
+## Rendered benchmark (windowed)
+
+The rendered benchmark runs with a real rendering context (do not pass `--headless`) and leaves the existing headless CPU benchmark unchanged. It compares active-only, invisible frozen, far-visual-only and mixed populations on a fixed camera/field for single- and multi-mesh archetypes. It reports frame-time distribution (mean/p50/p95/p99/max), average FPS, 1% low FPS, CPU frame time (simulation + viewport CPU render time), GPU viewport time where the backend exposes it (Vulkan; Compatibility reports unavailable as JSON `null`, not zero), draw calls, validated active/rendered instances, visible MultiMesh layers/instances, tier counts and memory.
+
+Run built-in pixel/transform/transition verification (needs a window):
+
+```shell
+godot --path demo --rendering-method forward_plus --resolution 1280x720 --audio-driver Dummy --script res://test/rendered_benchmark.gd -- --verify-only
+```
+
+Run one measured scenario:
+
+```shell
+godot --path demo --rendering-method forward_plus --resolution 1280x720 --audio-driver Dummy --script res://test/rendered_benchmark.gd -- --scenario=mixed --archetype=single --count=50000 --warmup=1.5 --duration=3.0 --min-samples=5 --max-duration=15.0 --commit=<sha> --trial=1
+```
+
+Run an independent-trial matrix (fresh process per trial, raw logs + JSONL) and summarize it:
+
+```shell
+python tools/run_rendered_benchmark.py --godot "<godot-console-executable>" --backend forward_plus --counts 10000,25000,50000,100000 --archetypes single,multi --scenarios active_only,frozen_no_far,frozen_far,mixed --trials 3 --warmup 1.5 --duration 3.0 --min-samples 5 --max-duration 15.0 --out-dir rendered-benchmark-output/forward_plus
+python tools/summarize_rendered_benchmark.py rendered-benchmark-output/forward_plus --json-out rendered-benchmark-output/summary.json --md-out rendered-benchmark-output/summary.md
+```
+
+The 2026-12-18 Forward+ multi-count matrix, Mobile/Compatibility 10k cross-checks, failure notes, bottleneck analysis and raw evidence links are in [`rendered-benchmark-2026-12-18.md`](rendered-benchmark-2026-12-18.md). Notes: rendered frame times are desktop numbers on an AMD A9-9420 / Radeon R5 M330 and are not comparable to headless CPU tick times. Raw draw-call counters differ by backend (Forward+ batches identical meshes; a MultiMesh layer count is not equal to a draw-call count), and the engine's raw object counter can include hidden child meshes, so the benchmark reports validated visible instances separately. Verification and every measurement also check active-vs-far parity, nested transforms/materials, bounds, transitions, hidden meshes/parked nodes and exact visible primitive counts.
 
 ## Reading the numbers
 

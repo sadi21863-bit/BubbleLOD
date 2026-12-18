@@ -107,6 +107,8 @@ Spawning 100k entities takes roughly 0.15–0.3 s. The 10k demo scene reports ab
 
 Run the benchmark yourself with the commands in [Running the headless tests](#running-the-headless-tests); the recorded envelope is in [`docs/architecture.md`](docs/architecture.md#performance-envelope) and the how-to is in [`docs/performance.md`](docs/performance.md). Results from other devices are collected in issue [#5](https://github.com/sadi21863-bit/BubbleLOD/issues/5).
 
+A separate windowed rendered benchmark measures actual frame pacing, CPU/GPU split, draw calls, validated rendered instances, MultiMesh layers and memory on a controlled scene. The 2026-12-18 Forward+ matrix and Mobile/Compatibility cross-checks are in [`docs/rendered-benchmark-2026-12-18.md`](docs/rendered-benchmark-2026-12-18.md); raw logs and summaries are in [`docs/evidence/2026-12-18-rendered-benchmark/summary.md`](docs/evidence/2026-12-18-rendered-benchmark/summary.md).
+
 ## When not to use BubbleLOD
 
 - **2D games.** The manager works on `Node3D` only.
@@ -146,9 +148,10 @@ MIT — see [`LICENSE.md`](LICENSE.md). The addon zip also ships `THIRD_PARTY_NO
 | `src/` | C++ GDExtension sources: registration, `BubbleLODManager`, `SimState` (SoA + cold slab), `bubble_lod_config.h` profile seam |
 | `doc_classes/` | `BubbleLODManager.xml` class reference, compiled into the extension for the editor help |
 | `scripts/` | `build_and_test.ps1` (build + headless suite), `package_addon.ps1` (Asset Store zip), and `generate_brand_assets.py` |
+| `tools/` | `run_rendered_benchmark.py` (sequential fresh-trial windowed benchmark runner) and `summarize_rendered_benchmark.py` (trial medians/ranges and Markdown/JSON tables) |
 | `assets/` | `thumbnail.png` (1280×720, 16:9) and `icon.png` (512×512) for the Asset Store listing |
 | `rust/` | `bubble_lod_core` static library (Rust edition 2024); used only by `simulation_profile=hybrid` |
-| `demo/` | Godot demo project: 10k-wanderer driver (`main.tscn`, `performance_tracker.gd`), debug overlay (`debug_overlay.gd`), `Wanderer.tscn`, headless suite in `demo/test/` |
+| `demo/` | Godot demo project: 10k-wanderer driver (`main.tscn`, `performance_tracker.gd`), debug overlay (`debug_overlay.gd`), `Wanderer.tscn`, headless suite and windowed `rendered_benchmark.gd` in `demo/test/` |
 | `demo/bin/bubble_lod.gdextension` | Extension manifest; libraries are copied to `demo/bin/<platform>/` |
 | `docs/` | User and contributor documentation: [`quickstart.md`](docs/quickstart.md), [`api.md`](docs/api.md), [`architecture.md`](docs/architecture.md), [`install.md`](docs/install.md), [`performance.md`](docs/performance.md), [`publishing.md`](docs/publishing.md), [`asset-store-listing.md`](docs/asset-store-listing.md) |
 | `plan/` | Canonical design: [`plan/bubble_lod_plan_v2.md`](plan/bubble_lod_plan_v2.md) |

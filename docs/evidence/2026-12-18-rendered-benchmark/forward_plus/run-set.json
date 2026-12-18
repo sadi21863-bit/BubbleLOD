@@ -1,0 +1,42 @@
+{
+  "runner": "tools/run_rendered_benchmark.py",
+  "started_utc": "2026-12-18T09:40:02.403640+00:00",
+  "backend": "forward_plus",
+  "render_method": "forward_plus",
+  "godot": "C:\\Users\\aditya\\AppData\\Local\\Temp\\opencode\\toolchains\\godot\\Godot_v4.7.2-stable_win64_console.exe",
+  "commit": "3d2cb5bac781c9557216572e8ec275a92dc2696d",
+  "runner_head": "6bb8d203e4503aed9cf196682e9d1383bdca092a",
+  "worktree_dirty_at_start": false,
+  "worktree_status": "",
+  "counts": [
+    10000,
+    25000,
+    50000,
+    100000
+  ],
+  "archetypes": [
+    "single",
+    "multi"
+  ],
+  "scenarios": [
+    "active_only",
+    "frozen_no_far",
+    "frozen_far",
+    "mixed"
+  ],
+  "trials": 3,
+  "trial_start": 1,
+  "warmup_s": 1.5,
+  "duration_s": 3.0,
+  "min_samples": 5,
+  "max_duration_s": 15.0,
+  "resolution": "1280x720",
+  "resumed_utc": "2026-12-18T11:20:22.023033+00:00",
+  "resumed_after_existing_runs": 29,
+  "resume": true,
+  "finished_utc": "2026-12-18T12:00:24.960778+00:00",
+  "runs": 96,
+  "failures": 7,
+  "skipped_existing_ok": 29,
+  "reused_verify": true
+}

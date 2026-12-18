@@ -37,6 +37,17 @@ All notable changes to BubbleLOD are recorded here. The format follows
   `far_visual_parity.gd` windowed active-vs-far pixel comparison.
 - CI checks the CMake alternative with CMake 3.17.5 and compares the
   `cpp`-profile and `hybrid`-profile determinism hashes.
+- Windowed rendered benchmark (`demo/test/rendered_benchmark.gd`) plus
+  reproducible runner/summarizer tools (`tools/run_rendered_benchmark.py`,
+  `tools/summarize_rendered_benchmark.py`) for active-only, invisible frozen,
+  far-visual-only and mixed single-/multi-mesh scenarios: frame-time
+  distribution, 1% low FPS, CPU simulation + render submission time, GPU
+  viewport time where exposed, raw draw calls, validated rendered instances,
+  MultiMesh layers/instances, memory and tier counts, with built-in
+  pixel/transform/transition verification and hidden/invalid-instance checks.
+  The 2026-12-18 Forward+ matrix, Mobile/Compatibility cross-checks and raw
+  evidence are in `docs/rendered-benchmark-2026-12-18.md` and
+  `docs/evidence/2026-12-18-rendered-benchmark/`.
 
 ### Changed
 
