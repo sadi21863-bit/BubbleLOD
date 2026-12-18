@@ -73,6 +73,8 @@ Store listing also needs: English name/summary/description, license text with co
 
 The full matrix passed on GitHub Actions (run `48994555468`, v0.1.1 suite T1–T19), including the dedicated **MSVC** build-and-test leg (`use_mingw=no`) and the **4.6-stable**/**4.8-stable** compatibility legs; the other Windows legs use MinGW. The lifecycle hardening commit `9e814bf` (suite T1–T22) also passed the full matrix in run `50088263971` after rerunning the macOS job that the first attempt left queued without a runner. Every smoke leg asserts `TESTS PASS` in the captured output: a GDScript that fails to parse never runs and Godot still exits 0, so the exit code alone is not a test result. Linux smoke writes `.godot/extension_list.cfg` before running because headless `--script` does not scan GDExtension manifests there.
 
+The Phase 1 baseline/profiler commit `f9667d0` (suite T1–T26) passed the full matrix in run `50254080304`, including the new CMake 3.17.5 configure/build job and the `cpp`-vs-`hybrid` determinism hash comparison, after rerunning the macOS job that the first attempt left queued without a hosted runner.
+
 ## Install test
 
 `install-test.yml` is a manual workflow that installs a **published** release in a brand-new project on clean Ubuntu and Windows runners — no build tree, no local cache. It is the mechanical version of "can a stranger install this":
