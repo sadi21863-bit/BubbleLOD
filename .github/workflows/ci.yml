@@ -139,6 +139,16 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+      - name: Upload hybrid build artifact (Linux x86_64)
+        if: ${{ matrix.simulation_profile == 'hybrid' && matrix.target.platform == 'linux' && matrix.target.arch == 'x86_64' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: bubble_lod-linux-template_debug-hybrid
+          path: |
+            ${{ github.workspace }}/demo/bin/linux/**
+          if-no-files-found: error
+          retention-days: 3
+
   # Smoke tests: boot the demo project headlessly with a real Godot editor build
   # and run the test suite, using the library that the build job for the same OS
   # just produced. A non-zero exit code from the test script fails the job.
@@ -377,6 +387,82 @@ jobs:
           printf '%s\n' "$output"
           if [ "$status" -ne 0 ] || ! printf '%s\n' "$output" | grep -q 'TESTS PASS'; then
             echo "::error::The test suite did not report TESTS PASS (exit $status)."
+            exit 1
+          fi
+
+  # C++/Rust equivalence gate: run the same determinism script against the
+  # cpp-profile and hybrid-profile Linux libraries and require the final
+  # position/velocity hash to match.
+  determinism:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download Godot 4.7.2-stable editor (Linux)
+        shell: bash
+        run: |
+          curl --fail --location --retry 3 --output godot.zip "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip"
+          unzip -o godot.zip -d godot
+          chmod +x godot/Godot_v4.7.2-stable_linux.x86_64
+
+      - name: Register extension (Linux)
+        shell: bash
+        run: |
+          mkdir -p demo/.godot
+          printf 'res://bin/bubble_lod.gdextension\n' > demo/.godot/extension_list.cfg
+
+      - name: Download cpp build artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: bubble_lod-linux-template_debug-cpp
+          path: demo/bin/linux
+
+      - name: Run determinism (cpp profile)
+        shell: bash
+        run: |
+          if output=$(./godot/Godot_v4.7.2-stable_linux.x86_64 --path demo --headless --script res://test/determinism.gd 2>&1); then
+            status=0
+          else
+            status=$?
+          fi
+          printf '%s\n' "$output" | tee determinism-cpp.txt
+          if [ "$status" -ne 0 ] || ! grep -Eq '^\[determinism\] entities=1000 ticks=10000 hash=-?[0-9]+$' determinism-cpp.txt; then
+            echo "::error::C++ determinism check failed (exit $status)."
+            exit 1
+          fi
+
+      - name: Replace cpp library with hybrid artifact
+        shell: bash
+        run: rm -f demo/bin/linux/*
+
+      - name: Download hybrid build artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: bubble_lod-linux-template_debug-hybrid
+          path: demo/bin/linux
+
+      - name: Run determinism and compare hashes (hybrid profile)
+        shell: bash
+        run: |
+          if output=$(./godot/Godot_v4.7.2-stable_linux.x86_64 --path demo --headless --script res://test/determinism.gd 2>&1); then
+            status=0
+          else
+            status=$?
+          fi
+          printf '%s\n' "$output" | tee determinism-hybrid.txt
+          if [ "$status" -ne 0 ] || ! grep -Eq '^\[determinism\] entities=1000 ticks=10000 hash=-?[0-9]+$' determinism-hybrid.txt; then
+            echo "::error::Hybrid determinism check failed (exit $status)."
+            exit 1
+          fi
+          cpp_hash=$(sed -n 's/^\[determinism\].* hash=//p' determinism-cpp.txt | tail -n 1)
+          hybrid_hash=$(sed -n 's/^\[determinism\].* hash=//p' determinism-hybrid.txt | tail -n 1)
+          echo "cpp hash: $cpp_hash"
+          echo "hybrid hash: $hybrid_hash"
+          if [ -z "$cpp_hash" ] || [ "$cpp_hash" != "$hybrid_hash" ]; then
+            echo "::error::C++ and hybrid determinism hashes differ."
             exit 1
           fi
 
