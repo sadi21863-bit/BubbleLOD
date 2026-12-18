@@ -33,6 +33,7 @@ func _run() -> void:
 	var far_enabled := true
 	var kinematics_only := false
 	var archetype_kind := "single"
+	var profile_enabled := false
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--count="):
 			count = maxi(1, int(arg.trim_prefix("--count=")))
@@ -42,6 +43,8 @@ func _run() -> void:
 			kinematics_only = true
 		elif arg.begins_with("--archetype="):
 			archetype_kind = arg.trim_prefix("--archetype=")
+		elif arg == "--profile":
+			profile_enabled = true
 	if archetype_kind != "single" and archetype_kind != "multi":
 		printerr("[bench] unknown --archetype=%s (expected single or multi)" % archetype_kind)
 		quit(1)
@@ -87,6 +90,24 @@ func _run() -> void:
 		mgr.debug_set_focus(Vector3.ZERO)
 		mgr.debug_force_tick(1.0 / 30.0)
 
+	var stage_keys := [
+		"total_ms",
+		"integration_ms",
+		"activation_scan_ms",
+		"activation_sort_ms",
+		"node_acquire_ms",
+		"activation_ms",
+		"deactivation_ms",
+		"far_collect_ms",
+		"far_transform_bounds_ms",
+		"far_upload_ms",
+	]
+	var stage_samples: Dictionary = {}
+	if profile_enabled:
+		mgr.set_profiling_enabled(true)
+		for key in stage_keys:
+			stage_samples[key] = []
+
 	var samples: Array[float] = []
 	for i in TICK_COUNT:
 		var angle := float(i) / float(TICK_COUNT) * TAU
@@ -96,6 +117,11 @@ func _run() -> void:
 			mgr.debug_set_focus(focus)
 		mgr.debug_force_tick(1.0 / 30.0)
 		samples.append(float(Time.get_ticks_usec() - start) / 1000.0)
+		if profile_enabled:
+			var stage_profile: Dictionary = mgr.get_stage_profile()
+			for key in stage_keys:
+				var key_samples: Array = stage_samples[key]
+				key_samples.append(float(stage_profile.get(key, 0.0)))
 
 	samples.sort()
 	var total := 0.0
@@ -140,6 +166,27 @@ func _run() -> void:
 			stats["sim_ms_last_tick"],
 		]
 	)
+	if profile_enabled:
+		var median_parts := PackedStringArray()
+		var p95_parts := PackedStringArray()
+		for key in stage_keys:
+			var values: Array = stage_samples[key]
+			var sorted_values: Array = values.duplicate()
+			sorted_values.sort()
+			var median_value: float = float(sorted_values[sorted_values.size() / 2])
+			var p95_value: float = float(sorted_values[int(sorted_values.size() * 0.95)])
+			median_parts.append("%s=%.4f" % [key, median_value])
+			p95_parts.append("%s=%.4f" % [key, p95_value])
+		print("[bench-stages-median] " + " ".join(median_parts))
+		print("[bench-stages-p95] " + " ".join(p95_parts))
+		var last_profile: Dictionary = mgr.get_stage_profile()
+		print(
+			"[bench-profile] enabled=%s far_layers=%d far_entities=%d" % [
+				str(last_profile.get("enabled", false)),
+				int(last_profile.get("far_layers", 0)),
+				int(last_profile.get("far_entities", 0)),
+			]
+		)
 
 	mgr.free()
 	quit(0)

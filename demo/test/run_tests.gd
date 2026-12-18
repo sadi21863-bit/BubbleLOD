@@ -3,12 +3,14 @@ const FarCases = preload("res://test/far_visual_cases.gd")
 ## Headless test suite for the bubble_lod extension (BubbleLODManager).
 ## Run with:
 ##   godot --path demo --headless --script res://test/run_tests.gd
-## Exits 0 on success, 1 on any failure. Covers T1-T23: spawn/activation,
+## Exits 0 on success, 1 on any failure. Covers T1-T26: spawn/activation,
 ## hysteresis, budget, pooling and the hard cap, watchdog, despawn/reuse,
 ## save/load/corruption/versioning/fuzzing, time-scale gating, velocity
 ## integration, focus-loss freeze-all, the far-visual band (layers, baked
 ## materials, transforms and mesh-extent bounds), the pooled-node lifecycle
-## hooks/payload protocol, and archetype re-registration rules.
+## hooks/payload protocol, archetype re-registration rules, external deletion
+## of manager helper nodes, non-uniform-baseline yaw preservation, and
+## optional stage profiling.
 ## The suite waits one process frame so the SceneTree root is inside the tree,
 ## then drives every transition explicitly via debug_set_focus() +
 ## debug_force_tick() (T15 awaits real frames to exercise the time policy).
@@ -1487,7 +1489,6 @@ func _run_tests() -> void:
 	)
 	fm_pool.free()
 
-
 	# T25: non-uniform baseline scale combined with gameplay-modified pitch/
 	# roll and per-entity scale. Slot yaw stays 0.7 across deactivation and
 	# reactivation while the hook restores the entity's own rotation/scale.
@@ -1529,6 +1530,59 @@ func _run_tests() -> void:
 		"T25: reactivation restores pitch/roll/scale while preserving slot yaw"
 	)
 	yaw_mgr.free()
+
+	# T26: optional stage profiling. Disabled by default with zeroed values;
+	# enabling exposes per-stage timings for the latest tick and far counts.
+	var prof_mgr := BubbleLODManager.new()
+	root.add_child(prof_mgr)
+	prof_mgr.activate_radius = 150.0
+	prof_mgr.deactivate_radius = 180.0
+	prof_mgr.spawn_budget_per_frame = 4
+	prof_mgr.far_visual_radius = 450.0
+	prof_mgr.pool_allow_grow = false
+	prof_mgr.register_archetype("prof", load("res://Wanderer.tscn") as PackedScene, 2)
+	var default_profile: Dictionary = prof_mgr.get_stage_profile()
+	_check(
+		default_profile.get("enabled", true) == false
+			and float(default_profile.get("total_ms", -1.0)) == 0.0
+			and float(default_profile.get("far_collect_ms", -1.0)) == 0.0
+			and int(default_profile.get("far_layers", -1)) == 0,
+		"T26: stage profiling is disabled and zeroed by default"
+	)
+	var prof_active_handle := int(prof_mgr.spawn("prof", Vector3(10, 0, 0), 0.0))
+	var prof_far_handle := int(prof_mgr.spawn("prof", Vector3(300, 0, 0), 0.0))
+	prof_mgr.set_profiling_enabled(true)
+	prof_mgr.debug_set_focus(Vector3.ZERO)
+	prof_mgr.debug_force_tick(1.0 / 30.0)
+	var profile: Dictionary = prof_mgr.get_stage_profile()
+	var profile_keys := [
+		"total_ms", "integration_ms", "activation_scan_ms", "activation_sort_ms",
+		"node_acquire_ms", "activation_ms", "deactivation_ms", "far_collect_ms",
+		"far_transform_bounds_ms", "far_upload_ms",
+	]
+	var profile_nonnegative := true
+	for key in profile_keys:
+		if not profile.has(key) or float(profile[key]) < 0.0:
+			profile_nonnegative = false
+	_check(
+		profile.get("enabled", false) == true and profile_nonnegative
+			and float(profile.get("total_ms", 0.0)) > 0.0
+			and int(profile.get("far_entities", -1)) == 1
+			and int(profile.get("far_layers", -1)) == 1
+			and prof_active_handle != 0 and prof_far_handle != 0
+			and prof_mgr.get_state(prof_active_handle).get("state", "") == "active"
+			and prof_mgr.get_state(prof_far_handle).get("state", "") == "frozen",
+		"T26: enabled stage profile reports the latest tick and far layer counts"
+	)
+	prof_mgr.set_profiling_enabled(false)
+	var cleared_profile: Dictionary = prof_mgr.get_stage_profile()
+	_check(
+		cleared_profile.get("enabled", true) == false
+			and float(cleared_profile.get("total_ms", -1.0)) == 0.0
+			and int(cleared_profile.get("far_layers", -1)) == 0,
+		"T26: disabling stage profiling clears the recorded values"
+	)
+	prof_mgr.free()
 
 	# Cleanup: freeing the manager also frees its pooled child nodes; this
 	# proves no dangling node issues on teardown.

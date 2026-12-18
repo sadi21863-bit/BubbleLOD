@@ -98,6 +98,36 @@ Sets a manual focus point and marks it valid. A resolvable `player_path` takes p
 
 Runs one full simulation tick immediately with the given `delta`, bypassing the accumulator and the 4-tick cap. It does **not** call `pull_active_positions()` first, so active-node transforms are not sampled before the tick. Intended for tests and tooling. Refused with an error log while a state hook is running.
 
+### `set_profiling_enabled(enabled: bool) -> void`
+
+Enables or disables optional stage profiling for the latest simulation tick. Enabling or disabling clears all recorded stage values. Disabled by default; while disabled, ticks perform no stage timing. Hooks may not call mutating manager APIs, but profiling toggles are diagnostic and are not guarded.
+
+### `is_profiling_enabled() -> bool`
+
+Returns whether stage profiling is currently enabled.
+
+### `get_stage_profile() -> Dictionary`
+
+Returns the latest tick's stage timings when profiling is enabled, or zeroed values when disabled:
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `enabled` | `bool` | Whether stage profiling is enabled. |
+| `total_ms` | `float` | Whole-tick wall time (the same tick duration reported as `debug_stats()["sim_ms_last_tick"]`). |
+| `integration_ms` | `float` | Frozen-slot integration pass. |
+| `activation_scan_ms` | `float` | Full-capacity activation candidate scan. |
+| `activation_sort_ms` | `float` | Candidate sort. |
+| `node_acquire_ms` | `float` | Pool lookup/instantiation (`acquire_node()`) for attempted activations. |
+| `activation_ms` | `float` | `activate_index()` calls: acquire-to-activate transition, watchdog, restore hook, `entity_activated`. |
+| `deactivation_ms` | `float` | Deactivation pass: write-back, capture/reset hooks, parking, `entity_deactivated` (and `freeze_all_active()` on focus loss). |
+| `far_collect_ms` | `float` | Clearing band lists and scanning capacity for frozen far-band entities. |
+| `far_transform_bounds_ms` | `float` | Per-layer multi-instance transform buffer generation and custom-AABB calculation. |
+| `far_upload_ms` | `float` | Layer capacity growth/setup, `set_visible_instance_count()`, `set_buffer()`, `set_custom_aabb()`, and visibility update. |
+| `far_layers` | `int` | Far-visual layers updated during the latest tick. |
+| `far_entities` | `int` | Frozen band entities counted during the latest tick (same entity count as `debug_stats()["far_visual"]` after a tick). |
+
+Stage timings are per-tick values overwritten each tick; the stages exclude focus resolution and small bookkeeping, so their sum is normally at most `total_ms`. Hooks and signals run inside the activation/deactivation stages. See [Stage profiling](architecture.md#stage-profiling) for measurement notes.
+
 ### `save_world(path: String) -> Error`
 
 Writes a version 2 snapshot of the whole world: archetypes, slot metadata, position/velocity planes, free list, and an optional per-entity payload section. Before serializing, `_bubble_lod_capture_state(handle)` runs on each active node that defines it and the active nodes' global positions and global yaw are written back, so a save taken mid-bubble preserves both transform and gameplay state. Active nodes stay active in the live world. Nodes themselves are not serialized: ACTIVE slots become FROZEN in the file, so a successful `load_world()` always resumes with zero active nodes. Stored payloads are encoded with Godot's binary Variant serializer (`var_to_bytes()`) in slot-index order, with at most one record per live slot.
@@ -234,6 +264,7 @@ func _on_pool_exhausted(archetype: StringName) -> void:
 - **Pause policy.** `simulate_when_paused = false` (default) skips `_physics_process()` while paused or at `time_scale == 0`; `debug_force_tick()` ignores both.
 - **Focus loss.** If `player_path` resolved on an earlier tick and the node is later freed/removed, the next tick parks every active node (capturing and resetting state), freezes those entities, emits `entity_deactivated` per entity, then emits `focus_lost`. A path that was never valid only skips transitions.
 - **Far-visual band.** See [Far-visual band](#far-visual-band) below. The band is visual only: band entities still have no nodes or gameplay logic. Active and unsynced slots are excluded, and a zero/disabled radius hides every far layer.
+- **Stage profiling.** Disabled by default; `set_profiling_enabled(true)` records the stages listed under [`get_stage_profile()`](#get_stage_profile---dictionary) for the latest tick. Disabled builds pay only boolean flag checks.
 
 ## Far-visual band
 

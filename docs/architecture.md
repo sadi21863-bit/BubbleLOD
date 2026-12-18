@@ -202,6 +202,18 @@ The tick delta is always the exact period, not the frame delta, so simulation ti
 
 `run_tick()` also tracks whether the configured `player_path` was ever resolvable. If it was valid and then disappears, the tick advances far-field kinematics, parks every active node, freezes those slots, emits `entity_deactivated` for each, then emits `focus_lost` and returns without running the activation pass. A path that has never resolved only skips transitions (it does not emit the signal on startup).
 
+## Stage profiling
+
+`set_profiling_enabled(true)` enables optional stage timing for the latest `run_tick()` invocation; it is disabled by default and clears all recorded values on either transition. Normal ticks execute only boolean flag checks and no profiling clock calls. `get_stage_profile()` returns `total_ms`, `integration_ms`, `activation_scan_ms`, `activation_sort_ms`, `node_acquire_ms`, `activation_ms`, `deactivation_ms`, `far_collect_ms`, `far_transform_bounds_ms`, `far_upload_ms`, `far_layers`, `far_entities`, and `enabled`.
+
+- `integration_ms`: frozen-position integration loop (C++ or hybrid Rust call).
+- `activation_scan_ms`: full-capacity scan collecting activation candidates; `activation_sort_ms`: candidate sort; `node_acquire_ms`: `acquire_node()` calls; `activation_ms`: `activate_index()` including watchdog, restore hook and `entity_activated` signal.
+- `deactivation_ms`: deactivation pass including write-back, capture/reset hooks, parking and `entity_deactivated`; on focus loss it includes `freeze_all_active()`.
+- `far_collect_ms`: clearing band lists and scanning capacity for frozen band entities. `far_transform_bounds_ms`: filling per-layer transform buffers and computing each layer's custom AABB. `far_upload_ms`: capacity growth/`set_instance_count`/`set_visible_instance_count`, `set_buffer()`, `set_custom_aabb()` and visibility updates. `far_layers` counts updated layer buffers and `far_entities` counts entities collected for the band.
+- `total_ms` is whole-tick wall time (the same tick duration stored in `sim_ms_last_tick_`). Focus resolution, `pull_active_positions()` (outside the tick) and small bookkeeping are not assigned to a stage, so stage sums are normally at most `total_ms`.
+
+Timing uses `std::chrono::steady_clock`; clock calls happen only inside enabled branches. Profiling is main-thread diagnostic instrumentation, not GPU timing.
+
 ## Build profiles
 
 `src/bubble_lod_config.h` defines `BUBBLE_LOD_PROFILE_CPP` (1) and `BUBBLE_LOD_PROFILE_RUSTCORE` (2). `BUBBLE_LOD_ACTIVE_PROFILE` defaults to `1` under an `#ifndef` guard, so plain builds and IDE tooling need no extra defines.

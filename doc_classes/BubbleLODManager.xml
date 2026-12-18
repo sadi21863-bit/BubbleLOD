@@ -104,6 +104,25 @@
 				Runs one simulation tick immediately, bypassing the accumulator, the 4-tick cap, and the pause/time-scale gate. Does not pull active-node transforms first. Refused while a state hook is running.
 			</description>
 		</method>
+		<method name="set_profiling_enabled">
+			<return type="void" />
+			<param index="0" name="enabled" type="bool" />
+			<description>
+				Enables or disables optional stage profiling for the latest simulation tick. Enabling or disabling clears all recorded stage values. Profiling is disabled by default; when disabled, ticks only check the flag and perform no stage timing.
+			</description>
+		</method>
+		<method name="is_profiling_enabled">
+			<return type="bool" />
+			<description>
+				Returns whether optional stage profiling is currently enabled.
+			</description>
+		</method>
+		<method name="get_stage_profile">
+			<return type="Dictionary" />
+			<description>
+				Returns the latest tick's stage timings when profiling is enabled, or zeroed values when disabled. Keys: [code]enabled[/code] ([code]bool[/code]); [code]total_ms[/code], [code]integration_ms[/code], [code]activation_scan_ms[/code], [code]activation_sort_ms[/code], [code]node_acquire_ms[/code], [code]activation_ms[/code], [code]deactivation_ms[/code], [code]far_collect_ms[/code], [code]far_transform_bounds_ms[/code], and [code]far_upload_ms[/code] (milliseconds, [code]float[/code]); [code]far_layers[/code] and [code]far_entities[/code] ([code]int[/code]). [code]total_ms[/code] is whole-tick wall time; lifecycle hooks and signals are included in their activation/deactivation stages. The stages exclude focus resolution and small bookkeeping.
+			</description>
+		</method>
 		<method name="save_world">
 			<return type="int" />
 			<param index="0" name="path" type="String" />

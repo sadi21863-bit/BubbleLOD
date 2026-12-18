@@ -51,6 +51,12 @@ double distance_squared(const Vector3 &p_a, const Vector3 &p_b) {
 	return dx * dx + dy * dy + dz * dz;
 }
 
+using StageClock = std::chrono::steady_clock;
+
+double stage_elapsed_ms(StageClock::time_point p_start) {
+	return std::chrono::duration<double, std::milli>(StageClock::now() - p_start).count();
+}
+
 // Entity payloads are persisted with var_to_bytes()/bytes_to_var() and must
 // be data-only Variants. var_to_bytes() turns Objects into EncodedObjectAsID
 // placeholders (never the object), Callable/Signal/RID keep instance
@@ -226,6 +232,9 @@ void BubbleLODManager::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("debug_stats"), &BubbleLODManager::debug_stats);
 	ClassDB::bind_method(D_METHOD("debug_set_focus", "position"), &BubbleLODManager::debug_set_focus);
 	ClassDB::bind_method(D_METHOD("debug_force_tick", "delta"), &BubbleLODManager::debug_force_tick);
+	ClassDB::bind_method(D_METHOD("set_profiling_enabled", "enabled"), &BubbleLODManager::set_profiling_enabled);
+	ClassDB::bind_method(D_METHOD("is_profiling_enabled"), &BubbleLODManager::is_profiling_enabled);
+	ClassDB::bind_method(D_METHOD("get_stage_profile"), &BubbleLODManager::get_stage_profile);
 	ClassDB::bind_method(D_METHOD("save_world", "path"), &BubbleLODManager::save_world);
 	ClassDB::bind_method(D_METHOD("load_world", "path"), &BubbleLODManager::load_world);
 
@@ -603,11 +612,16 @@ void BubbleLODManager::hide_far_visuals() {
 }
 
 void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
+	const bool profiling = profiling_enabled_;
 	if (far_visual_radius_ <= 0.0 || far_visual_radius_ <= activate_radius_) {
 		hide_far_visuals();
 		return;
 	}
 
+	StageClock::time_point stage_start = StageClock::time_point();
+	if (profiling) {
+		stage_start = StageClock::now();
+	}
 	for (auto &entry : archetypes_) {
 		entry.second.far_indices.clear();
 	}
@@ -629,6 +643,12 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 			continue;
 		}
 		it->second.far_indices.push_back(i);
+		if (profiling) {
+			++prof_far_entities_;
+		}
+	}
+	if (profiling) {
+		prof_far_collect_ms_ = stage_elapsed_ms(stage_start);
 	}
 
 	for (auto &entry : archetypes_) {
@@ -655,6 +675,10 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 				continue;
 			}
 
+			StageClock::time_point layer_stage = StageClock::time_point();
+			if (profiling) {
+				layer_stage = StageClock::now();
+			}
 			uint32_t layer_capacity = layer.capacity;
 			if (layer_capacity < static_cast<uint32_t>(count)) {
 				uint32_t new_capacity = (layer_capacity == 0) ? 1u : layer_capacity;
@@ -663,6 +687,9 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 				}
 				if (layer.buffer.resize(static_cast<int64_t>(new_capacity) * 12) != OK) {
 					ERR_PRINT("bubble_lod: failed to resize a far-visual buffer.");
+					if (profiling) {
+						prof_far_upload_ms_ += stage_elapsed_ms(layer_stage);
+					}
 					instance->set_visible(false);
 					continue;
 				}
@@ -670,6 +697,10 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 				layer.capacity = new_capacity;
 			}
 			layer.multimesh->set_visible_instance_count(count);
+			if (profiling) {
+				prof_far_upload_ms_ += stage_elapsed_ms(layer_stage);
+				layer_stage = StageClock::now();
+			}
 
 			float *data = layer.buffer.ptrw();
 			const Vector3 local_center = layer.local_bounds.position + layer.local_bounds.size * 0.5f;
@@ -723,6 +754,10 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 					bounds.expand_to(bounds_max);
 				}
 			}
+			if (profiling) {
+				prof_far_transform_bounds_ms_ += stage_elapsed_ms(layer_stage);
+				layer_stage = StageClock::now();
+			}
 			layer.multimesh->set_buffer(layer.buffer);
 			if (have_bounds) {
 				// Tiny floating-point guard, not a fixed authoring margin.
@@ -730,6 +765,10 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 				layer.multimesh->set_custom_aabb(bounds);
 			}
 			instance->set_visible(true);
+			if (profiling) {
+				prof_far_upload_ms_ += stage_elapsed_ms(layer_stage);
+				++prof_far_layers_;
+			}
 		}
 	}
 }
@@ -1005,7 +1044,11 @@ void BubbleLODManager::run_tick(float p_delta) {
 	}
 	ticking_ = true;
 
-	const std::chrono::steady_clock::time_point tick_start = std::chrono::steady_clock::now();
+	const StageClock::time_point tick_start = StageClock::now();
+	const bool profiling = profiling_enabled_;
+	if (profiling) {
+		reset_stage_profile();
+	}
 	activations_last_tick_ = 0;
 	deactivations_last_tick_ = 0;
 
@@ -1025,6 +1068,10 @@ void BubbleLODManager::run_tick(float p_delta) {
 
 	// 1. Far-field kinematics. FROZEN slots are the only ones integrated; ACTIVE
 	// and UNSYNCED slots are driven by gameplay (or intentionally untouched).
+	StageClock::time_point stage_start = tick_start;
+	if (profiling) {
+		stage_start = StageClock::now();
+	}
 #if BUBBLE_LOD_ACTIVE_PROFILE == BUBBLE_LOD_PROFILE_RUSTCORE
 	BUBBLE_LOD_CALL_RUST(
 			sim_.position_data(),
@@ -1049,13 +1096,25 @@ void BubbleLODManager::run_tick(float p_delta) {
 		}
 	}
 #endif
+	if (profiling) {
+		prof_integration_ms_ = stage_elapsed_ms(stage_start);
+	}
 
 	if (focus_lost_now) {
+		if (profiling) {
+			stage_start = StageClock::now();
+		}
 		freeze_all_active();
+		if (profiling) {
+			prof_deactivation_ms_ += stage_elapsed_ms(stage_start);
+		}
 		hide_far_visuals();
 		emit_signal("focus_lost");
-		const std::chrono::steady_clock::time_point tick_end = std::chrono::steady_clock::now();
+		const StageClock::time_point tick_end = StageClock::now();
 		sim_ms_last_tick_ = std::chrono::duration<float, std::milli>(tick_end - tick_start).count();
+		if (profiling) {
+			prof_total_ms_ = sim_ms_last_tick_;
+		}
 		ticking_ = false;
 		return;
 	}
@@ -1065,13 +1124,19 @@ void BubbleLODManager::run_tick(float p_delta) {
 	Vector3 focus;
 	if (!resolve_focus(focus)) {
 		hide_far_visuals();
-		const std::chrono::steady_clock::time_point tick_end = std::chrono::steady_clock::now();
+		const StageClock::time_point tick_end = StageClock::now();
 		sim_ms_last_tick_ = std::chrono::duration<float, std::milli>(tick_end - tick_start).count();
+		if (profiling) {
+			prof_total_ms_ = sim_ms_last_tick_;
+		}
 		ticking_ = false;
 		return;
 	}
 
 	// 3. Deactivate pass: ACTIVE -> FROZEN when beyond the deactivate radius.
+	if (profiling) {
+		stage_start = StageClock::now();
+	}
 	deactivate_scratch_.clear();
 	for (const auto &entry : active_by_index_) {
 		deactivate_scratch_.push_back(entry.first);
@@ -1111,6 +1176,10 @@ void BubbleLODManager::run_tick(float p_delta) {
 				static_cast<int64_t>(sim_.generation_for(index)));
 		++deactivations_last_tick_;
 	}
+	if (profiling) {
+		prof_deactivation_ms_ = stage_elapsed_ms(stage_start);
+		stage_start = StageClock::now();
+	}
 
 	// 4. Activate pass: FROZEN/UNSYNCED -> ACTIVE, nearest first, budgeted.
 	activation_scratch_.clear();
@@ -1132,6 +1201,10 @@ void BubbleLODManager::run_tick(float p_delta) {
 		candidate.distance_sq = static_cast<float>(dist_sq);
 		activation_scratch_.push_back(candidate);
 	}
+	if (profiling) {
+		prof_activation_scan_ms_ = stage_elapsed_ms(stage_start);
+		stage_start = StageClock::now();
+	}
 
 	std::sort(activation_scratch_.begin(), activation_scratch_.end(),
 			[](const ActivationCandidate &p_a, const ActivationCandidate &p_b) {
@@ -1145,6 +1218,9 @@ void BubbleLODManager::run_tick(float p_delta) {
 				}
 				return p_a.index < p_b.index;
 			});
+	if (profiling) {
+		prof_activation_sort_ms_ = stage_elapsed_ms(stage_start);
+	}
 
 	exhausted_scratch_.clear();
 	int activated = 0;
@@ -1162,7 +1238,16 @@ void BubbleLODManager::run_tick(float p_delta) {
 
 		const uint32_t archetype_id = sim_.meta(candidate.index).archetype_id;
 		bool exhausted = false;
+		StageClock::time_point activation_start;
+		if (profiling) {
+			activation_start = StageClock::now();
+		}
 		Node3D *node = acquire_node(archetype_id, exhausted);
+		if (profiling) {
+			const StageClock::time_point now = StageClock::now();
+			prof_node_acquire_ms_ += std::chrono::duration<double, std::milli>(now - activation_start).count();
+			activation_start = now;
+		}
 		if (node == nullptr) {
 			if (exhausted) {
 				bool already_reported = false;
@@ -1181,13 +1266,19 @@ void BubbleLODManager::run_tick(float p_delta) {
 		}
 
 		activate_index(candidate.index, node);
+		if (profiling) {
+			prof_activation_ms_ += stage_elapsed_ms(activation_start);
+		}
 		++activated;
 	}
 
 	update_far_visuals(focus);
 
-	const std::chrono::steady_clock::time_point tick_end = std::chrono::steady_clock::now();
+	const StageClock::time_point tick_end = StageClock::now();
 	sim_ms_last_tick_ = std::chrono::duration<float, std::milli>(tick_end - tick_start).count();
+	if (profiling) {
+		prof_total_ms_ = sim_ms_last_tick_;
+	}
 	ticking_ = false;
 }
 
@@ -1418,6 +1509,44 @@ void BubbleLODManager::debug_force_tick(double p_delta) {
 		return;
 	}
 	run_tick(static_cast<float>(p_delta));
+}
+
+void BubbleLODManager::reset_stage_profile() {
+	prof_total_ms_ = 0.0;
+	prof_integration_ms_ = 0.0;
+	prof_activation_scan_ms_ = 0.0;
+	prof_activation_sort_ms_ = 0.0;
+	prof_node_acquire_ms_ = 0.0;
+	prof_activation_ms_ = 0.0;
+	prof_deactivation_ms_ = 0.0;
+	prof_far_collect_ms_ = 0.0;
+	prof_far_transform_bounds_ms_ = 0.0;
+	prof_far_upload_ms_ = 0.0;
+	prof_far_layers_ = 0;
+	prof_far_entities_ = 0;
+}
+
+void BubbleLODManager::set_profiling_enabled(bool p_enabled) {
+	profiling_enabled_ = p_enabled;
+	reset_stage_profile();
+}
+
+Dictionary BubbleLODManager::get_stage_profile() const {
+	Dictionary result;
+	result["enabled"] = profiling_enabled_;
+	result["total_ms"] = prof_total_ms_;
+	result["integration_ms"] = prof_integration_ms_;
+	result["activation_scan_ms"] = prof_activation_scan_ms_;
+	result["activation_sort_ms"] = prof_activation_sort_ms_;
+	result["node_acquire_ms"] = prof_node_acquire_ms_;
+	result["activation_ms"] = prof_activation_ms_;
+	result["deactivation_ms"] = prof_deactivation_ms_;
+	result["far_collect_ms"] = prof_far_collect_ms_;
+	result["far_transform_bounds_ms"] = prof_far_transform_bounds_ms_;
+	result["far_upload_ms"] = prof_far_upload_ms_;
+	result["far_layers"] = prof_far_layers_;
+	result["far_entities"] = prof_far_entities_;
+	return result;
 }
 
 Error BubbleLODManager::save_world(const String &p_path) {

@@ -103,6 +103,11 @@ public:
 	Dictionary debug_stats() const;
 	void debug_set_focus(const Vector3 &p_position);
 	void debug_force_tick(double p_delta);
+	// Optional stage-level timings for the latest simulation tick. Disabled by
+	// default; disabling or enabling clears the recorded stage values.
+	void set_profiling_enabled(bool p_enabled);
+	bool is_profiling_enabled() const { return profiling_enabled_; }
+	Dictionary get_stage_profile() const;
 	Error save_world(const String &p_path);
 	Error load_world(const String &p_path);
 
@@ -180,6 +185,7 @@ private:
 	void freeze_all_active();
 	void clear_world();
 	void sync_active_for_save();
+	void reset_stage_profile();
 	int live_node_count() const;
 	void extract_far_visual(ArchetypeRuntime &r_archetype, Node *p_root);
 	void collect_far_layers(ArchetypeRuntime &r_archetype, Node *p_node, Node *p_root,
@@ -229,6 +235,22 @@ private:
 	// mutating manager APIs are refused re-entrantly so a hook cannot recycle
 	// the slot or node whose transition is in progress.
 	bool hook_call_active_ = false;
+
+	// Optional stage profiling. All timers are populated only when
+	// profiling_enabled_ is true, so normal builds pay only boolean checks.
+	bool profiling_enabled_ = false;
+	double prof_total_ms_ = 0.0;
+	double prof_integration_ms_ = 0.0;
+	double prof_activation_scan_ms_ = 0.0;
+	double prof_activation_sort_ms_ = 0.0;
+	double prof_node_acquire_ms_ = 0.0;
+	double prof_activation_ms_ = 0.0;
+	double prof_deactivation_ms_ = 0.0;
+	double prof_far_collect_ms_ = 0.0;
+	double prof_far_transform_bounds_ms_ = 0.0;
+	double prof_far_upload_ms_ = 0.0;
+	int64_t prof_far_layers_ = 0;
+	int64_t prof_far_entities_ = 0;
 
 	// Reused scratch buffers (no per-tick allocations once warmed up).
 	std::vector<uint32_t> deactivate_scratch_;
