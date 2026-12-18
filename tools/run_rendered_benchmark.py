@@ -53,6 +53,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--skip-verify", action="store_true",
                         help="Skip the verification preflight before measuring")
     parser.add_argument("--trial-start", type=int, default=1)
+    parser.add_argument("--benchmark-commit", default="",
+                        help="Commit recorded in run JSON/output (use the benchmark harness commit when the runner changed later)")
+    parser.add_argument("--resume", action="store_true",
+                        help="Skip successful (count, archetype, scenario, trial) keys already in runs.jsonl and append to output files")
     return parser.parse_args()
 
 
@@ -93,7 +97,11 @@ def extract_render_json(text: str) -> tuple[dict | None, str]:
 def git_info() -> tuple[str, bool, str]:
     try:
         sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True).strip()
-        status = subprocess.check_output(["git", "status", "--porcelain"], cwd=REPO_ROOT, text=True)
+        # Untracked evidence/output files do not change the tracked benchmark
+        # source; only tracked modifications make the code SHA insufficient.
+        status = subprocess.check_output(
+            ["git", "status", "--porcelain", "--untracked-files=no"], cwd=REPO_ROOT, text=True
+        )
         return sha, bool(status.strip()), status.strip()
     except Exception as exc:  # pragma: no cover - environment dependent
         return "unknown", True, f"git unavailable: {exc}"
@@ -116,7 +124,8 @@ def main() -> int:
         print("error: counts must be positive", file=sys.stderr)
         return 2
     method = RENDER_METHOD[args.backend]
-    commit, dirty, dirty_status = git_info()
+    head_sha, dirty, dirty_status = git_info()
+    commit = args.benchmark_commit or head_sha
 
     out_dir = Path(args.out_dir)
     if not out_dir.is_absolute():
@@ -140,6 +149,7 @@ def main() -> int:
         "render_method": method,
         "godot": str(godot),
         "commit": commit,
+        "runner_head": head_sha,
         "worktree_dirty_at_start": dirty,
         "worktree_status": dirty_status,
         "counts": counts,
@@ -157,36 +167,69 @@ def main() -> int:
     if dirty:
         print("[runner] warning: worktree is not clean; commit SHA does not identify the full benchmark source", flush=True)
 
+    runs_path = out_dir / "runs.jsonl"
+    raw_path = out_dir / "raw-output.txt"
+    existing_records: list[dict] = []
+    if args.resume and runs_path.exists():
+        with runs_path.open(encoding="utf-8") as fh:
+            for line in fh:
+                if line.strip():
+                    existing_records.append(json.loads(line))
+    completed_keys = {
+        (int(r["count"]), r["archetype"], r["scenario"], int(r["trial"]))
+        for r in existing_records
+        if r.get("exit_code") == 0 and (r.get("result") or {}).get("ok")
+    }
+    if existing_records:
+        metadata["started_utc"] = existing_records[0].get("runner_started_utc", metadata["started_utc"])
+        metadata["resumed_utc"] = datetime.now(timezone.utc).isoformat()
+        metadata["resumed_after_existing_runs"] = len(existing_records)
+        metadata["resume"] = True
+    verify_output_path = out_dir / "verify-output.txt"
+    reused_verify = False
+
     # Verification preflight is done once per invocation in a fresh process.
     if not args.skip_verify:
-        verify_cmd = base_cmd + ["--verify-only", f"--commit={commit}"]
-        code, output, elapsed = run_command(verify_cmd, args.timeout)
-        header = (
-            f"===== VERIFY backend={args.backend} commit={commit} =====\n"
-            f"COMMAND: {shlex.join(verify_cmd)}\n"
-            f"exit_code={code} wall_seconds={elapsed:.2f}\n\n"
-        )
-        (out_dir / "verify-output.txt").write_text(header + output, encoding="utf-8")
-        if code != 0 or "[verify-summary] PASS" not in output:
-            print(f"[runner] verification FAILED (exit {code}); see verify-output.txt", flush=True)
-            return 1
-        print(f"[runner] verification PASS ({elapsed:.1f}s)", flush=True)
+        if (args.resume and verify_output_path.exists()
+                and "[verify-summary] PASS" in verify_output_path.read_text(encoding="utf-8", errors="replace")):
+            reused_verify = True
+            print("[runner] reusing existing verification PASS output", flush=True)
+        else:
+            verify_cmd = base_cmd + ["--verify-only", f"--commit={commit}"]
+            code, output, elapsed = run_command(verify_cmd, args.timeout)
+            header = (
+                f"===== VERIFY backend={args.backend} commit={commit} =====\n"
+                f"COMMAND: {shlex.join(verify_cmd)}\n"
+                f"exit_code={code} wall_seconds={elapsed:.2f}\n\n"
+            )
+            verify_output_path.write_text(header + output, encoding="utf-8")
+            if code != 0 or "[verify-summary] PASS" not in output:
+                print(f"[runner] verification FAILED (exit {code}); see verify-output.txt", flush=True)
+                return 1
+            print(f"[runner] verification PASS ({elapsed:.1f}s)", flush=True)
         if args.verify_only:
             return 0
     elif args.verify_only:
         print("error: --verify-only conflicts with --skip-verify", file=sys.stderr)
         return 2
 
-    runs_path = out_dir / "runs.jsonl"
-    raw_path = out_dir / "raw-output.txt"
-    run_index = 0
-    failures = 0
-
-    with runs_path.open("w", encoding="utf-8") as runs_file, raw_path.open("w", encoding="utf-8") as raw_file:
+    run_index = max((int(r.get("run_index", 0)) for r in existing_records), default=0)
+    skipped = 0
+    runs_mode = "a" if args.resume and runs_path.exists() else "w"
+    raw_mode = "a" if args.resume and raw_path.exists() else "w"
+    if existing_records:
+        metadata["resumed_after_existing_runs"] = len(existing_records)
+        metadata["resume"] = True
+        metadata["resumed_utc"] = metadata.get("resumed_utc", datetime.now(timezone.utc).isoformat())
+    with runs_path.open(runs_mode, encoding="utf-8") as runs_file, raw_path.open(raw_mode, encoding="utf-8") as raw_file:
         for count in counts:
             for archetype in archetypes:
                 for scenario in scenarios:
                     for trial in range(args.trial_start, args.trial_start + args.trials):
+                        key = (int(count), archetype, scenario, int(trial))
+                        if args.resume and key in completed_keys:
+                            skipped += 1
+                            continue
                         run_index += 1
                         cmd = base_cmd + [
                             "--verify=0",
@@ -209,8 +252,6 @@ def main() -> int:
                         parsed, parse_error = extract_render_json(output)
                         if parsed is not None:
                             parsed["ok"] = bool(parsed.get("ok", False)) and code == 0
-                        if code != 0 or parsed is None or not parsed.get("ok", False):
-                            failures += 1
                         record = {
                             "runner_started_utc": metadata["started_utc"],
                             "run_index": run_index,
@@ -254,12 +295,22 @@ def main() -> int:
                         else:
                             print(f"[runner]   exit={code} wall={elapsed:.1f}s PARSE_ERROR={parse_error}", flush=True)
 
+    all_records = []
+    if runs_path.exists():
+        with runs_path.open(encoding="utf-8") as fh:
+            all_records = [json.loads(line) for line in fh if line.strip()]
+    failures = sum(
+        1 for r in all_records
+        if r.get("exit_code") != 0 or not (r.get("result") or {}).get("ok")
+    )
     meta_path = out_dir / "run-set.json"
     metadata["finished_utc"] = datetime.now(timezone.utc).isoformat()
-    metadata["runs"] = run_index
+    metadata["runs"] = len(all_records)
     metadata["failures"] = failures
+    metadata["skipped_existing_ok"] = skipped
+    metadata["reused_verify"] = reused_verify
     meta_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
-    print(f"[runner] finished runs={run_index} failures={failures} out={out_dir}", flush=True)
+    print(f"[runner] finished runs={len(all_records)} skipped={skipped} failures={failures} out={out_dir}", flush=True)
     return 1 if failures else 0
 
 
