@@ -6,13 +6,17 @@ extends SceneTree
 ##   godot --path demo --headless --script res://test/benchmark.gd -- --count=250000
 ##   godot --path demo --headless --script res://test/benchmark.gd -- --no-far
 ##   godot --path demo --headless --script res://test/benchmark.gd -- --kinematics-only
+##   godot --path demo --headless --script res://test/benchmark.gd -- --archetype=multi
 ##
 ## The benchmark spawns entities across a 3000x3000 m field, sweeps the focus
 ## along a 300 m orbit for 240 forced ticks, and reports spawn cost plus
-## tick-time percentiles. `--no-far` disables the MultiMesh band;
-## `--kinematics-only` leaves the focus unresolved so only frozen-slot
-## integration runs. It measures the simulation path only; rendering is absent
-## in headless mode.
+## tick-time percentiles (p50/p95/p99/max/mean). `--no-far` disables the
+## MultiMesh band; `--kinematics-only` leaves the focus unresolved so only
+## frozen-slot integration runs; `--archetype=multi` swaps the single-mesh
+## Wanderer scene for the nested two-mesh far-visual test archetype. It
+## measures the simulation path only; rendering is absent in headless mode.
+
+const FarCases = preload("res://test/far_visual_cases.gd")
 
 const DEFAULT_COUNT := 100000
 const TICK_COUNT := 240
@@ -28,6 +32,7 @@ func _run() -> void:
 	var count := DEFAULT_COUNT
 	var far_enabled := true
 	var kinematics_only := false
+	var archetype_kind := "single"
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--count="):
 			count = maxi(1, int(arg.trim_prefix("--count=")))
@@ -35,6 +40,15 @@ func _run() -> void:
 			far_enabled = false
 		elif arg == "--kinematics-only":
 			kinematics_only = true
+		elif arg.begins_with("--archetype="):
+			archetype_kind = arg.trim_prefix("--archetype=")
+	if archetype_kind != "single" and archetype_kind != "multi":
+		printerr("[bench] unknown --archetype=%s (expected single or multi)" % archetype_kind)
+		quit(1)
+		return
+	var scene: PackedScene = load("res://Wanderer.tscn") as PackedScene
+	if archetype_kind == "multi":
+		scene = FarCases.make_multi_mesh_scene()
 
 	var mgr := BubbleLODManager.new()
 	root.add_child(mgr)
@@ -44,7 +58,7 @@ func _run() -> void:
 	mgr.spawn_budget_per_frame = 64
 	mgr.pool_allow_grow = true
 	mgr.pool_max_size = 0
-	mgr.register_archetype("w", load("res://Wanderer.tscn") as PackedScene, 512)
+	mgr.register_archetype("w", scene, 512)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 0xB0BB1E
@@ -88,19 +102,31 @@ func _run() -> void:
 	for value in samples:
 		total += value
 	var stats := mgr.debug_stats()
+	var version_info: Dictionary = Engine.get_version_info()
 
 	print(
-		"[bench] entities=%d spawn_ms=%.1f far=%s mode=%s" % [
+		"[bench-meta] engine=%s os=%s cpu=%s logical_cores=%d archetype=%s" % [
+			String(version_info.get("string", "unknown")),
+			OS.get_name(),
+			OS.get_processor_name(),
+			OS.get_processor_count(),
+			archetype_kind,
+		]
+	)
+	print(
+		"[bench] entities=%d spawn_ms=%.1f far=%s mode=%s archetype=%s" % [
 			count,
 			spawn_ms,
 			"on" if far_enabled else "off",
 			"kinematics" if kinematics_only else "full",
+			archetype_kind,
 		]
 	)
 	print(
-		"[bench] tick_ms p50=%.3f p95=%.3f max=%.3f mean=%.3f" % [
+		"[bench] tick_ms p50=%.3f p95=%.3f p99=%.3f max=%.3f mean=%.3f" % [
 			samples[samples.size() / 2],
 			samples[int(samples.size() * 0.95)],
+			samples[int(samples.size() * 0.99)],
 			samples[samples.size() - 1],
 			total / float(samples.size()),
 		]
