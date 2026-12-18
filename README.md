@@ -258,14 +258,16 @@ godot --path demo --headless --script res://test/run_tests.gd
 
 The suite prints `[PASS]`/`[FAIL]` per check and exits non-zero on any failure, so it works as a regression gate. It drives transitions explicitly through `debug_set_focus()` + `debug_force_tick()`; T15 awaits real frames to exercise the pause/time-scale gate. A script that fails to parse never runs and Godot still exits 0, so CI also asserts the `TESTS PASS` line in the output.
 
-For a scale measurement, run the benchmark (100k entities by default; `--no-far` disables the MultiMesh band):
+For a scale measurement, run the benchmark (100k entities by default; `--no-far` disables the far-visual band, `--archetype=multi` uses the two-mesh test archetype, and `--profile` prints per-tick stage timings):
 
 ```shell
 godot --path demo --headless --script res://test/benchmark.gd
 godot --path demo --headless --script res://test/benchmark.gd -- --count=250000 --no-far
+godot --path demo --headless --script res://test/benchmark.gd -- --count=100000 --archetype=multi --profile
+godot --path demo --headless --script res://test/benchmark_registration.gd
 ```
 
-The script reports spawn cost, p50/p95 tick times, and band counts; the recorded envelope is in [`docs/architecture.md`](docs/architecture.md#performance-envelope).
+The script reports spawn cost, p50/p95/p99/max/mean tick times, band counts, and (with `--profile`) stage timings through `get_stage_profile()`. The recorded envelope is in [`docs/architecture.md`](docs/architecture.md#performance-envelope); the 2026-12-18 multi-count baseline and profiler data are in [`docs/benchmark-baseline-2026-12-18.md`](docs/benchmark-baseline-2026-12-18.md).
 
 `demo/test/determinism.gd` checks that the C++ and Rust tick cores agree: it advances 1,000 frozen entities for 10,000 ticks with no focus and prints an FNV-1a hash of the final positions and velocities. Run it against each build; the hash must match.
 
@@ -283,7 +285,7 @@ godot --path demo --rendering-driver opengl3 --resolution 480x360 --audio-driver
 
 **Verified locally (2026-12-05/09 and 2026-12-12):** both profiles built with MinGW-w64 GCC 16.2.0 + SCons 4.11.1 and passed the full T1–T19 suite with **0 failures** under **Godot 4.7.2-stable** headless. The same suite also passes on **Godot 4.6-stable** and **Godot 4.8-stable** (Windows editors); on 4.6 it also passes with the locally built 4.7 library and the demo project unmodified. This includes save/load round-trip, parser fuzzing, corruption rejection, pool-cap, time-scale, velocity-integration, focus-loss, and far-band tests. The hybrid profile linked the Rust 1.99.1 GNU staticlib. The demo scene boots headlessly with 10,000 moving entities.
 
-**Lifecycle and far-visual hardening verified locally (2026-12-17):** the suite now runs T1–T23 (**153 checks, 0 failures**) under **Godot 4.7.2-stable** headless on Windows x86_64 with a MinGW-w64 `template_debug` build. The same build also passes T1–T23 on **Godot 4.6-stable** and **Godot 4.8-stable**. The checks cover pooled-node capture/reset/restore hooks, root baseline reset across reuse, the data-only payload API and save/load round trips, version 1 snapshot compatibility, corrupt payload rejection, hook re-entrancy refusal, immutable archetype re-registration, and far-visual layer transforms, baked materials and mesh-extent bounds. The windowed `far_visual_parity.gd` check also passes with zero differing pixels on all three Godot versions for nested offsets/rotations/scales, multiple material surfaces, multiple mesh children and a large offset mesh.
+**Lifecycle, far-visual and profiler work verified locally (2026-12-17/18):** the suite now runs T1–T26 (**167 checks, 0 failures**) under **Godot 4.7.2-stable** headless on Windows x86_64 with a MinGW-w64 `template_debug` build. The same build also passes T1–T26 on **Godot 4.6-stable** and **Godot 4.8-stable**. The checks cover pooled-node capture/reset/restore hooks, root baseline reset across reuse, the data-only payload API and save/load round trips, version 1 snapshot compatibility, corrupt payload rejection, hook re-entrancy refusal, immutable archetype re-registration, far-visual layer transforms, baked materials and mesh-extent bounds, external deletion of `PoolRoot`/far-layer nodes, non-uniform-baseline yaw preservation, and optional stage profiling. The windowed `far_visual_parity.gd` check also passes with zero differing pixels on all three Godot versions for nested offsets/rotations/scales, multiple material surfaces, multiple mesh children and a large offset mesh. The CPU baseline/profiler report and the determinism hash (`-5838515512877347396`) are recorded in [`docs/benchmark-baseline-2026-12-18.md`](docs/benchmark-baseline-2026-12-18.md).
 
 **CI (2026-12-12):** the GitHub Actions matrix is green (run `48994555468`) — all seven build legs (Linux/Windows/macOS/Android/Web `cpp`, plus Linux/Windows `hybrid`), both Ubuntu/Windows smoke tests, the **Godot 4.6-stable** and **Godot 4.8-stable** compatibility smoke legs, and a dedicated **MSVC** build-and-test leg on `windows-latest`. All five smoke legs print `TESTS PASS (0 failures)`. A separate `install-test` workflow loads the published `v0.1.1` zip in a brand-new project on clean Ubuntu and Windows runners.
 
@@ -296,6 +298,7 @@ godot --path demo --rendering-driver opengl3 --resolution 480x360 --audio-driver
 - [`docs/api.md`](docs/api.md) — GDScript-facing reference: properties, methods, signals, handles, state dictionaries, lifecycle hooks/payloads and far-visual contract.
 - [`docs/architecture.md`](docs/architecture.md) — tier model, data layout, lifecycle, pooling, watchdog, tick loop, build profiles, far-visual band, persistence.
 - [`docs/performance.md`](docs/performance.md) — how to run the benchmark and where the recorded numbers come from.
+- [`docs/benchmark-baseline-2026-12-18.md`](docs/benchmark-baseline-2026-12-18.md) — 2026-12-18 CPU baseline, multi-count matrix, stage profiler and registration measurements.
 - [`docs/publishing.md`](docs/publishing.md) — release checklist, addon packaging, CI status.
 - [`docs/asset-store-listing.md`](docs/asset-store-listing.md) — ready-to-paste store copy, media checklist and submission checks.
 - [`CHANGELOG.md`](CHANGELOG.md) — release history.

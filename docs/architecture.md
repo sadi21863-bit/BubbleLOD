@@ -117,6 +117,8 @@ Parked nodes are:
 
 Activation restores the baseline visibility and `process_mode`.
 
+`PoolRoot` and far-layer `MultiMeshInstance3D` nodes are tracked by `ObjectID`, not cached raw pointers. If either helper node is externally freed, `ensure_pool_root()` or `ensure_far_instances()` creates a replacement on demand and stale parked-node IDs are discarded by `acquire_node()` (T24).
+
 `pool_allow_grow = false` turns an empty pool into a failed activation: `pool_exhausted(archetype)` is emitted at most once per archetype per tick, deduplicated through `exhausted_scratch_`, and the candidate is skipped. With growth enabled there is no hard cap — the manager instantiates as needed. Instantiation failure (null scene, non-`Node3D` root) is also reported as exhaustion.
 
 ### World-space active transforms

@@ -19,11 +19,24 @@ All notable changes to BubbleLOD are recorded here. The format follows
   containers); non-data values are rejected.
 - Save format version 2 adds an optional per-slot payload section. Version 1
   snapshots remain readable with no payloads.
-- Headless suite coverage T20-T23 (including T21b) for hook order, baseline
+- Optional stage-level profiling: `set_profiling_enabled()`,
+  `is_profiling_enabled()` and `get_stage_profile()` report the latest tick's
+  integration, activation scan/sort, node acquisition/activation,
+  deactivation, far collection, transform/bounds generation and MultiMesh
+  upload timings plus far layer/entity counts. Disabled by default with only
+  boolean flag checks on normal ticks.
+- `benchmark.gd` now reports p99/max/mean and engine/CPU metadata, supports
+  `--archetype=multi` and `--profile`, and `benchmark_registration.gd` measures
+  registration cost with far visuals on/off. The 2026-12-18 multi-count CPU
+  baseline and profiler report is in `docs/benchmark-baseline-2026-12-18.md`.
+- Headless suite coverage T20-T26 (including T21b) for hook order, baseline
   reset, payload validation and round-trips, version 1 compatibility, hook
   re-entrancy refusal, archetype re-registration, far-visual layers, baked
-  surface materials, mesh-extent bounds, and the `far_visual_parity.gd`
-  windowed active-vs-far pixel comparison.
+  surface materials, mesh-extent bounds, external deletion of helper nodes,
+  non-uniform-baseline yaw preservation, stage profiling, and the
+  `far_visual_parity.gd` windowed active-vs-far pixel comparison.
+- CI checks the CMake alternative with CMake 3.17.5 and compares the
+  `cpp`-profile and `hybrid`-profile determinism hashes.
 
 ### Changed
 
@@ -64,8 +77,13 @@ All notable changes to BubbleLOD are recorded here. The format follows
 - An untouched active root preserves its slot yaw even when the archetype
   baseline has non-uniform scale and pitch/roll; gameplay-changed root bases
   still read back their global yaw from the node.
-- CMake configuration no longer requires CMake 3.19's
-  `COMMAND_ERROR_IS_FATAL`; the declared minimum remains 3.17.
+- `PoolRoot` and far-layer `MultiMeshInstance3D` nodes are tracked by
+  `ObjectID` rather than cached raw pointers, so external deletion of either
+  helper node recreates it on demand instead of dereferencing freed memory.
+- The CMake alternative sets `GODOTCPP_API_VERSION` to 4.3 (matching SConstruct)
+  so godot-cpp's CMake generator configures successfully, and no longer
+  requires CMake 3.19's `COMMAND_ERROR_IS_FATAL`; the declared minimum remains
+  3.17.
 
 ## [0.1.1] — 2026-12-09
 

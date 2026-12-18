@@ -5,7 +5,7 @@
 - Engine compatibility floor: **4.6** (`demo/bin/bubble_lod.gdextension`).
 - godot-cpp API baseline: **4.3**, intentionally conservative; the extension only uses 4.3-era APIs and the same library passes on Godot 4.6, 4.7.2 and 4.8-stable. Raise it only when adopting a newer API.
 - Godot **4.6-stable** (2026-01-26) and **4.8-stable** (2026-12-10) both pass the T1–T19 suite with the shipped v0.1.1 libraries; dedicated CI smoke legs cover the floor and the latest release.
-- The unreleased lifecycle and far-visual hardening passes **T1–T23** locally under Godot **4.6-stable**, **4.7.2-stable** and **4.8-stable** (Windows x86_64, MinGW-w64 `template_debug` build); the windowed far-visual parity check also passes with zero differing pixels on all three versions.
+- The unreleased lifecycle, far-visual and profiler hardening passes **T1–T26** locally under Godot **4.6-stable**, **4.7.2-stable** and **4.8-stable** (Windows x86_64, MinGW-w64 `template_debug` build); the windowed far-visual parity check also passes with zero differing pixels on all three versions. The CPU baseline and profiler report is [`benchmark-baseline-2026-12-18.md`](benchmark-baseline-2026-12-18.md).
 - License: MIT (see `LICENSE.md`). The addon zip also includes `THIRD_PARTY_NOTICES.md` for godot-cpp.
 - Released: **v0.1.1** (2026-12-09), a packaging and documentation update of v0.1.0 — see `CHANGELOG.md` and the GitHub Release for the packaged zip and `SHA256SUMS.txt`.
 
@@ -69,7 +69,7 @@ Store listing also needs: English name/summary/description, license text with co
 
 ## CI status
 
-`ci.yml` builds `cpp` for Linux, Windows, macOS-universal, Android-arm64, and Web, plus native `cpp`/`hybrid` legs for Linux and Windows, then runs the headless suite (`run_tests.gd`, currently T1–T23) on Ubuntu and Windows. `make_build.yml` is the manual all-platform build that uploads per-target artifacts (it does not write a zip); `release.yml` builds and packages the Asset Store zip on a `v*` tag.
+`ci.yml` builds `cpp` for Linux, Windows, macOS-universal, Android-arm64, and Web, plus native `cpp`/`hybrid` legs for Linux and Windows, then runs the headless suite (`run_tests.gd`, currently T1–T26) on Ubuntu and Windows. It also builds the alternative CMake path with CMake 3.17.5 on Linux, runs `determinism.gd` against both Linux `cpp` and `hybrid` artifacts and compares their hashes, and builds/tests MSVC on Windows. `make_build.yml` is the manual all-platform build that uploads per-target artifacts (it does not write a zip); `release.yml` builds and packages the Asset Store zip on a `v*` tag.
 
 The full matrix passed on GitHub Actions (run `48994555468`, v0.1.1 suite T1–T19), including the dedicated **MSVC** build-and-test leg (`use_mingw=no`) and the **4.6-stable**/**4.8-stable** compatibility legs; the other Windows legs use MinGW. The lifecycle hardening commit `9e814bf` (suite T1–T22) also passed the full matrix in run `50088263971` after rerunning the macOS job that the first attempt left queued without a runner. Every smoke leg asserts `TESTS PASS` in the captured output: a GDScript that fails to parse never runs and Godot still exits 0, so the exit code alone is not a test result. Linux smoke writes `.godot/extension_list.cfg` before running because headless `--script` does not scan GDExtension manifests there.
 
