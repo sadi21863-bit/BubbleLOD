@@ -379,3 +379,30 @@ jobs:
             echo "::error::The test suite did not report TESTS PASS (exit $status)."
             exit 1
           fi
+
+  # Verify the alternative CMake build with the declared 3.17 minimum floor.
+  # SCons is the primary build; this job guards CMakeLists.txt from rotting and
+  # from reusing options that require a newer CMake.
+  build-cmake:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Install CMake 3.17.5
+        shell: bash
+        run: |
+          curl --fail --location --retry 3 --output cmake.tar.gz \
+            "https://github.com/Kitware/CMake/releases/download/v3.17.5/cmake-3.17.5-Linux-x86_64.tar.gz"
+          tar -xzf cmake.tar.gz
+          echo "$PWD/cmake-3.17.5-Linux-x86_64/bin" >> "$GITHUB_PATH"
+
+      - name: Configure and build GDExtension with CMake 3.17.5
+        shell: bash
+        run: |
+          cmake --version
+          cmake -S . -B build-cmake -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-cmake --parallel 2
+          test -f demo/bin/linux/libbubble_lod.linux.template_debug.x86_64.so

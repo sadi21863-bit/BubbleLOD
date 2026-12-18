@@ -17,6 +17,10 @@ set(GODOT_PROJECT_DIR "demo" CACHE STRING "The directory of a Godot project fold
 find_package(Python3 3.4 REQUIRED)
 find_program(GIT git REQUIRED)
 
+# Keep the CMake path on the same conservative GDExtension API baseline as
+# SConstruct's `api_version: 4.3`; godot-cpp's CMake generator has no default.
+set(GODOTCPP_API_VERSION "4.3" CACHE STRING "Godot GDExtension API baseline")
+
 # Ensure godot-cpp submodule has been updated
 if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/godot-cpp/src")
     message(NOTICE "godot-cpp bindings source not found")
