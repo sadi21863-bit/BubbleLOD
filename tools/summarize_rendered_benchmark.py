@@ -101,7 +101,7 @@ def backend_label(record: dict) -> str:
     renderer = (result.get("environment") or {}).get("renderer") or {}
     method = renderer.get("method") or record.get("render_method") or record.get("backend")
     driver = renderer.get("driver") or ""
-    return f"{method} ({driver})"
+    return f"{method} ({driver})" if driver else str(method)
 
 
 def load_records(paths: list[str]) -> list[dict]:
@@ -121,16 +121,31 @@ def load_records(paths: list[str]) -> list[dict]:
 
 
 def summarize(records: list[dict]) -> dict:
+    # Resolve one display label per backend from any successful run so cells
+    # whose runs all crashed/errored still group with their backend.
+    backend_labels: dict[str, str] = {}
+    for rec in records:
+        result = rec.get("result") or {}
+        renderer = (result.get("environment") or {}).get("renderer") or {}
+        if renderer.get("method"):
+            driver = renderer.get("driver") or ""
+            backend_labels[rec["backend"]] = (
+                f"{renderer['method']} ({driver})" if driver else str(renderer["method"])
+            )
     groups: dict[tuple, list[dict]] = defaultdict(list)
     for rec in records:
-        key = (backend_label(rec), rec["backend"], int(rec["count"]), rec["archetype"], rec["scenario"])
+        backend = rec["backend"]
+        key = (backend, int(rec["count"]), rec["archetype"], rec["scenario"])
         groups[key].append(rec)
 
     cells: list[dict] = []
-    for key in sorted(groups, key=lambda k: (0 if k[1] == "forward_plus" else 1, k[1], k[2], k[3], k[4])):
-        label, backend, count, archetype, scenario = key
+    for key in sorted(groups, key=lambda k: (0 if k[0] == "forward_plus" else 1, k[0], k[1], k[2], k[3])):
+        backend, count, archetype, scenario = key
         recs = sorted(groups[key], key=lambda r: int(r["trial"]))
         successful = [r for r in recs if r.get("result") and r["result"].get("ok")]
+        label = backend_labels.get(backend) or (
+            recs[0].get("render_method") or backend
+        )
         cell = {
             "backend_label": label,
             "backend": backend,
@@ -149,6 +164,17 @@ def summarize(records: list[dict]) -> dict:
             "trial_values": [],
             "errors": [e for r in recs for e in ((r.get("result") or {}).get("errors") or [])],
             "warnings": [w for r in recs for w in ((r.get("result") or {}).get("warnings") or [])],
+            "failed_runs": [
+                {
+                    "trial": int(r["trial"]),
+                    "exit_code": r.get("exit_code"),
+                    "parse_error": r.get("parse_error"),
+                    "wall_seconds": r.get("wall_seconds"),
+                    "result_errors": (r.get("result") or {}).get("errors") or [],
+                }
+                for r in recs
+                if not (r.get("exit_code") == 0 and (r.get("result") or {}).get("ok"))
+            ],
         }
         for rec in recs:
             if not rec.get("result"):
@@ -270,13 +296,18 @@ def render_markdown(summary: dict) -> str:
         lines.append("| Count | Archetype | Scenario | OK/N | Samples | Avg FPS | 1% low FPS | Frame p50 | Frame p95 | Frame p99 | Frame max | CPU mean | CPU render mean | Sim mean | GPU mean | GPU p95 |")
         lines.append("|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
         for c in b_cells:
-            m = c["metrics"]
-            gpu_note = fmt_num(cell_median(c, "metrics", "gpu_mean_ms"), 3)
-            if not c.get("gpu_available"):
+            if c["trials_ok"] == 0:
+                gpu_note = "-"
+                gpu_p95 = "-"
+            elif c.get("gpu_available") is True:
+                gpu_note = fmt_num(cell_median(c, "metrics", "gpu_mean_ms"), 3)
+                gpu_p95 = fmt_num(cell_median(c, "metrics", "gpu_p95_ms"), 3)
+            elif c.get("gpu_available") is False:
                 gpu_note = "unavailable"
                 gpu_p95 = "unavailable"
             else:
-                gpu_p95 = fmt_num(cell_median(c, "metrics", "gpu_p95_ms"), 3)
+                gpu_note = "-"
+                gpu_p95 = "-"
             lines.append(
                 f"| {c['count']} | {c['archetype']} | {c['scenario']} | {c['trials_ok']}/{c['trials_requested']} | "
                 f"{fmt_num(cell_median(c, 'metrics', 'samples'), 1)} | "
@@ -312,7 +343,20 @@ def render_markdown(summary: dict) -> str:
                 f"{fmt_mb(cell_median(c, 'memory', 'video_delta_bytes'))} |"
             )
         lines.append("")
-    return "\n".join(lines) + "\n"
+        failed_cells = [c for c in b_cells if c["failed_runs"]]
+        if failed_cells:
+            lines.append("### Failed or partial runs")
+            lines.append("")
+            for c in failed_cells:
+                for f in c["failed_runs"]:
+                    detail = "; ".join(f["result_errors"]) if f["result_errors"] else (f["parse_error"] or "")
+                    lines.append(
+                        f"- {c['count']} / {c['archetype']} / {c['scenario']} trial {f['trial']}: "
+                        f"exit={f['exit_code']} wall={fmt_num(f['wall_seconds'], 1)}s"
+                        + (f" ({detail})" if detail else "")
+                    )
+            lines.append("")
+    return "\n".join(lines).rstrip("\n") + "\n"
 
 
 def main() -> int:
