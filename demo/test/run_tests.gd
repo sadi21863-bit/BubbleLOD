@@ -1488,6 +1488,48 @@ func _run_tests() -> void:
 	fm_pool.free()
 
 
+	# T25: non-uniform baseline scale combined with gameplay-modified pitch/
+	# roll and per-entity scale. Slot yaw stays 0.7 across deactivation and
+	# reactivation while the hook restores the entity's own rotation/scale.
+	var yaw_mgr := BubbleLODManager.new()
+	root.add_child(yaw_mgr)
+	yaw_mgr.activate_radius = 150.0
+	yaw_mgr.deactivate_radius = 180.0
+	yaw_mgr.spawn_budget_per_frame = 4
+	yaw_mgr.far_visual_radius = 0.0
+	yaw_mgr.pool_allow_grow = false
+	yaw_mgr.register_archetype("yaw_probe", load("res://test/lifecycle_probe.tscn") as PackedScene, 1)
+	yaw_mgr.connect("entity_activated", Callable(self, "_on_activated"))
+	_captured_node = null
+	var yaw_handle := int(yaw_mgr.spawn("yaw_probe", Vector3(20, 0, 0), 0.7))
+	yaw_mgr.debug_set_focus(Vector3(20, 0, 0))
+	yaw_mgr.debug_force_tick(1.0 / 30.0)
+	var yaw_node_a: Variant = _captured_node
+	var initial_yaw := 0.0
+	if yaw_node_a != null:
+		initial_yaw = float(yaw_node_a.rotation.y)
+		yaw_node_a.rotation.x = 0.9
+		yaw_node_a.rotation.z = -0.4
+		yaw_node_a.scale = Vector3(1.5, 0.9, 2.0)
+	_check(
+		yaw_handle != 0 and yaw_node_a != null and absf(initial_yaw - 0.7) < 0.001
+			and _vec3_close(yaw_node_a.rotation, Vector3(0.9, 0.7, -0.4)),
+		"T25: gameplay pitch/roll modification keeps slot yaw on a non-uniform baseline"
+	)
+	yaw_mgr.debug_set_focus(Vector3(1020, 0, 0))
+	yaw_mgr.debug_force_tick(1.0 / 30.0)
+	_captured_node = null
+	yaw_mgr.debug_set_focus(Vector3(20, 0, 0))
+	yaw_mgr.debug_force_tick(1.0 / 30.0)
+	var yaw_node_b: Variant = _captured_node
+	_check(
+		yaw_node_a != null and yaw_node_b != null and yaw_node_b == yaw_node_a
+			and _vec3_close(yaw_node_b.rotation, Vector3(0.9, 0.7, -0.4))
+			and _vec3_close(yaw_node_b.scale, Vector3(1.5, 0.9, 2.0)),
+		"T25: reactivation restores pitch/roll/scale while preserving slot yaw"
+	)
+	yaw_mgr.free()
+
 	# Cleanup: freeing the manager also frees its pooled child nodes; this
 	# proves no dangling node issues on teardown.
 	mgr.free()
