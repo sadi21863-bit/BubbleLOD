@@ -1409,6 +1409,85 @@ func _run_tests() -> void:
 	)
 	vm.free()
 
+	# T24: external deletion of manager-owned helper nodes must not leave
+	# dangling raw pointers. A freed far layer is rebuilt on the next far
+	# update; a freed PoolRoot is recreated when an active node is parked.
+	var fm_far := BubbleLODManager.new()
+	root.add_child(fm_far)
+	fm_far.activate_radius = 150.0
+	fm_far.deactivate_radius = 180.0
+	fm_far.spawn_budget_per_frame = 4
+	fm_far.far_visual_radius = 450.0
+	fm_far.pool_allow_grow = false
+	fm_far.register_archetype("far_ext", load("res://Wanderer.tscn") as PackedScene, 1)
+	var far_ext_handle := int(fm_far.spawn("far_ext", Vector3(300, 0, 0), 0.0))
+	fm_far.debug_set_focus(Vector3.ZERO)
+	fm_far.debug_force_tick(1.0 / 30.0)
+	var first_far_node := fm_far.get_node_or_null("FarVisual_far_ext") as MultiMeshInstance3D
+	var first_far_id: int = first_far_node.get_instance_id() if first_far_node != null else 0
+	_check(
+		far_ext_handle != 0 and first_far_node != null
+			and int(fm_far.debug_stats().get("far_visual", -1)) == 1,
+		"T24: far layer exists before external deletion"
+	)
+	if first_far_node != null:
+		first_far_node.free()
+	_check(fm_far.get_node_or_null("FarVisual_far_ext") == null, "T24: far layer was externally freed")
+	fm_far.debug_force_tick(1.0 / 30.0)
+	var rebuilt_far_node := fm_far.get_node_or_null("FarVisual_far_ext") as MultiMeshInstance3D
+	_check(
+		rebuilt_far_node != null and rebuilt_far_node.get_instance_id() != first_far_id
+			and int(fm_far.debug_stats().get("far_visual", -1)) == 1,
+		"T24: far layer is rebuilt after external deletion"
+	)
+	var rebuilt_far_id: int = rebuilt_far_node.get_instance_id() if rebuilt_far_node != null else 0
+	if rebuilt_far_node != null:
+		rebuilt_far_node.free()
+	fm_far.far_visual_radius = 0.0
+	_check(
+		rebuilt_far_id != 0 and fm_far.get_node_or_null("FarVisual_far_ext") == null
+			and int(fm_far.debug_stats().get("far_visual", -1)) == 0,
+		"T24: disabling the far radius after external deletion is safe"
+	)
+	fm_far.free()
+
+	var fm_pool := BubbleLODManager.new()
+	root.add_child(fm_pool)
+	fm_pool.activate_radius = 150.0
+	fm_pool.deactivate_radius = 180.0
+	fm_pool.spawn_budget_per_frame = 4
+	fm_pool.far_visual_radius = 0.0
+	fm_pool.pool_allow_grow = false
+	fm_pool.register_archetype("root_ext", load("res://Wanderer.tscn") as PackedScene, 2)
+	fm_pool.connect("entity_activated", Callable(self, "_on_activated"))
+	_captured_node = null
+	var root_ext_handle := int(fm_pool.spawn("root_ext", Vector3.ZERO, 0.0))
+	fm_pool.debug_set_focus(Vector3.ZERO)
+	fm_pool.debug_force_tick(1.0 / 30.0)
+	var first_pool_root := fm_pool.get_node_or_null("PoolRoot")
+	var root_ext_node: Variant = _captured_node
+	_check(
+		root_ext_handle != 0 and first_pool_root != null and root_ext_node != null
+			and _pool_free(fm_pool, &"root_ext") == 1,
+		"T24: pool root and parked node exist before external deletion"
+	)
+	if first_pool_root != null:
+		first_pool_root.free()
+	_check(fm_pool.get_node_or_null("PoolRoot") == null, "T24: pool root was externally freed")
+	_check(fm_pool.despawn(root_ext_handle), "T24: despawn after external PoolRoot deletion succeeds")
+	_check(fm_pool.get_node_or_null("PoolRoot") != null, "T24: manager recreates PoolRoot after external deletion")
+	_captured_node = null
+	var root_ext_handle2 := int(fm_pool.spawn("root_ext", Vector3.ZERO, 0.25))
+	fm_pool.debug_force_tick(1.0 / 30.0)
+	_check(
+		root_ext_handle2 != root_ext_handle
+			and fm_pool.get_state(root_ext_handle2).get("state", "") == "active"
+			and _captured_node == root_ext_node,
+		"T24: recycled active entity activates on a parked node after PoolRoot recreation"
+	)
+	fm_pool.free()
+
+
 	# Cleanup: freeing the manager also frees its pooled child nodes; this
 	# proves no dangling node issues on teardown.
 	mgr.free()

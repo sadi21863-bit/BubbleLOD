@@ -141,7 +141,7 @@ private:
 			Ref<Material> material_override;
 			Ref<Material> material_overlay;
 			Ref<MultiMesh> multimesh;
-			MultiMeshInstance3D *instance = nullptr;
+			ObjectID instance_id;
 			PackedFloat32Array buffer;
 			uint32_t capacity = 0;
 		};
@@ -186,6 +186,7 @@ private:
 			const Transform3D &p_parent_transform, bool p_ancestors_visible);
 	Ref<Mesh> prepare_far_mesh(const Ref<Mesh> &p_mesh, const MeshInstance3D *p_instance,
 			Ref<Material> &r_material_override, Ref<Material> &r_material_overlay);
+	MultiMeshInstance3D *far_layer_instance(const ArchetypeRuntime::FarLayer &p_layer) const;
 	void ensure_far_instances(ArchetypeRuntime &r_archetype);
 	void update_far_visuals(const Vector3 &p_focus);
 	void hide_far_visuals();
@@ -211,7 +212,7 @@ private:
 	std::unordered_map<uint32_t, Node3D *> active_by_index_;
 	std::unordered_map<uint32_t, Callable> watchdog_by_index_;
 	std::unordered_map<uint32_t, Variant> entity_payloads_;
-	Node *pool_root_ = nullptr;
+	ObjectID pool_root_id_;
 
 	// Focus / tick bookkeeping.
 	Vector3 debug_focus_;

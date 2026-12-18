@@ -273,12 +273,26 @@ void BubbleLODManager::_ready() {
 }
 
 Node *BubbleLODManager::ensure_pool_root() {
-	if (pool_root_ == nullptr) {
-		pool_root_ = memnew(Node);
-		pool_root_->set_name("PoolRoot");
-		add_child(pool_root_);
+	Node *root = Object::cast_to<Node>(ObjectDB::get_instance(static_cast<uint64_t>(pool_root_id_)));
+	if (root != nullptr && root->is_queued_for_deletion()) {
+		root = nullptr;
 	}
-	return pool_root_;
+	if (root != nullptr) {
+		if (root->get_parent() != this) {
+			if (root->get_parent() != nullptr) {
+				root->reparent(this, false);
+			} else {
+				add_child(root);
+			}
+		}
+		return root;
+	}
+
+	Node *replacement = memnew(Node);
+	replacement->set_name("PoolRoot");
+	add_child(replacement);
+	pool_root_id_ = ObjectID(replacement->get_instance_id());
+	return replacement;
 }
 
 Node3D *BubbleLODManager::instantiate_archetype(const ArchetypeRuntime &p_archetype) {
@@ -528,38 +542,50 @@ void BubbleLODManager::extract_far_visual(ArchetypeRuntime &r_archetype, Node *p
 	collect_far_layers(r_archetype, p_root, p_root, Transform3D(), true);
 }
 
+MultiMeshInstance3D *BubbleLODManager::far_layer_instance(const ArchetypeRuntime::FarLayer &p_layer) const {
+	return Object::cast_to<MultiMeshInstance3D>(
+			ObjectDB::get_instance(static_cast<uint64_t>(p_layer.instance_id)));
+}
+
 void BubbleLODManager::ensure_far_instances(ArchetypeRuntime &r_archetype) {
 	for (size_t i = 0; i < r_archetype.far_layers.size(); ++i) {
 		ArchetypeRuntime::FarLayer &layer = r_archetype.far_layers[i];
-		if (layer.instance != nullptr || layer.mesh.is_null()) {
+		MultiMeshInstance3D *instance = far_layer_instance(layer);
+		if (instance != nullptr && !instance->is_queued_for_deletion()) {
+			continue;
+		}
+		if (layer.mesh.is_null()) {
 			continue;
 		}
 
-		layer.multimesh.instantiate();
-		layer.multimesh->set_transform_format(MultiMesh::TRANSFORM_3D);
-		layer.multimesh->set_mesh(layer.mesh);
-		layer.multimesh->set_instance_count(0);
+		if (layer.multimesh.is_null()) {
+			layer.multimesh.instantiate();
+			layer.multimesh->set_transform_format(MultiMesh::TRANSFORM_3D);
+			layer.multimesh->set_mesh(layer.mesh);
+			layer.multimesh->set_instance_count(0);
+		}
 
-		layer.instance = memnew(MultiMeshInstance3D);
+		instance = memnew(MultiMeshInstance3D);
 		String name = String("FarVisual_") + String(r_archetype.name);
 		if (i > 0) {
 			name += String("_") + String::num_int64(static_cast<int64_t>(i + 1));
 		}
-		layer.instance->set_name(name);
-		layer.instance->set_as_top_level(true);
-		layer.instance->set_multimesh(layer.multimesh);
+		instance->set_name(name);
+		instance->set_as_top_level(true);
+		instance->set_multimesh(layer.multimesh);
 		// The band is a moving background population: shadows and GI would
 		// double the draw cost for no visual benefit at 150-450 m.
-		layer.instance->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
-		layer.instance->set_gi_mode(GeometryInstance3D::GI_MODE_DISABLED);
+		instance->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
+		instance->set_gi_mode(GeometryInstance3D::GI_MODE_DISABLED);
 		if (layer.material_override.is_valid()) {
-			layer.instance->set_material_override(layer.material_override);
+			instance->set_material_override(layer.material_override);
 		}
 		if (layer.material_overlay.is_valid()) {
-			layer.instance->set_material_overlay(layer.material_overlay);
+			instance->set_material_overlay(layer.material_overlay);
 		}
-		layer.instance->set_visible(false);
-		add_child(layer.instance);
+		instance->set_visible(false);
+		layer.instance_id = ObjectID(instance->get_instance_id());
+		add_child(instance);
 	}
 }
 
@@ -568,8 +594,9 @@ void BubbleLODManager::hide_far_visuals() {
 		ArchetypeRuntime &archetype = entry.second;
 		archetype.far_indices.clear();
 		for (auto &layer : archetype.far_layers) {
-			if (layer.instance != nullptr) {
-				layer.instance->set_visible(false);
+			MultiMeshInstance3D *instance = far_layer_instance(layer);
+			if (instance != nullptr) {
+				instance->set_visible(false);
 			}
 		}
 	}
@@ -611,8 +638,9 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 		}
 		if (archetype.far_indices.empty()) {
 			for (auto &layer : archetype.far_layers) {
-				if (layer.instance != nullptr) {
-					layer.instance->set_visible(false);
+				MultiMeshInstance3D *instance = far_layer_instance(layer);
+				if (instance != nullptr) {
+					instance->set_visible(false);
 				}
 			}
 			continue;
@@ -622,7 +650,8 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 		const int32_t count = static_cast<int32_t>(archetype.far_indices.size());
 
 		for (auto &layer : archetype.far_layers) {
-			if (layer.instance == nullptr || layer.multimesh.is_null()) {
+			MultiMeshInstance3D *instance = far_layer_instance(layer);
+			if (instance == nullptr || layer.multimesh.is_null()) {
 				continue;
 			}
 
@@ -634,7 +663,7 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 				}
 				if (layer.buffer.resize(static_cast<int64_t>(new_capacity) * 12) != OK) {
 					ERR_PRINT("bubble_lod: failed to resize a far-visual buffer.");
-					layer.instance->set_visible(false);
+					instance->set_visible(false);
 					continue;
 				}
 				layer.multimesh->set_instance_count(static_cast<int32_t>(new_capacity));
@@ -700,7 +729,7 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 				bounds.grow_by(0.01f);
 				layer.multimesh->set_custom_aabb(bounds);
 			}
-			layer.instance->set_visible(true);
+			instance->set_visible(true);
 		}
 	}
 }
