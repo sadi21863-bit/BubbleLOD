@@ -87,7 +87,11 @@ public:
 	double get_far_visual_radius() const { return far_visual_radius_; }
 
 	// Public API (names/semantics are relied on by demo/test/run_tests.gd).
-	void register_archetype(const StringName &p_name, const Ref<PackedScene> &p_scene, int p_pool_size);
+	// Optional far_proxies maps a visible source MeshInstance3D's NodePath
+	// (relative to the archetype root, "." for the root itself) to an authored
+	// far-visual proxy Mesh. Missing entries fall back to the source mesh.
+	void register_archetype(const StringName &p_name, const Ref<PackedScene> &p_scene, int p_pool_size,
+			const Dictionary &p_far_proxies = Dictionary());
 	int64_t spawn(const StringName &p_archetype, const Vector3 &p_position, double p_rotation_y);
 	bool despawn(int64_t p_handle);
 	Dictionary get_state(int64_t p_handle) const;
@@ -149,6 +153,12 @@ private:
 			ObjectID instance_id;
 			PackedFloat32Array buffer;
 			uint32_t capacity = 0;
+			// Deterministic source identity and configured proxy (null when the
+			// layer falls back to its source mesh). The proxy resource is kept
+			// for registration-configuration equality checks; `mesh` is the
+			// final rendered mesh (source, proxy, or material-baked proxy copy).
+			NodePath source_path;
+			Ref<Mesh> proxy_mesh;
 		};
 
 		// Optional T1 far visual, extracted from the fresh probe instance at
@@ -187,11 +197,13 @@ private:
 	void sync_active_for_save();
 	void reset_stage_profile();
 	int live_node_count() const;
-	void extract_far_visual(ArchetypeRuntime &r_archetype, Node *p_root);
+	bool extract_far_visual(ArchetypeRuntime &r_archetype, Node *p_root, const Dictionary &p_far_proxies);
 	void collect_far_layers(ArchetypeRuntime &r_archetype, Node *p_node, Node *p_root,
-			const Transform3D &p_parent_transform, bool p_ancestors_visible);
-	Ref<Mesh> prepare_far_mesh(const Ref<Mesh> &p_mesh, const MeshInstance3D *p_instance,
-			Ref<Material> &r_material_override, Ref<Material> &r_material_overlay);
+			const Transform3D &p_parent_transform, bool p_ancestors_visible,
+			std::vector<MeshInstance3D *> &r_source_instances);
+	bool prepare_far_mesh(const Ref<Mesh> &p_target_mesh, const Ref<Mesh> &p_source_mesh,
+			const MeshInstance3D *p_source_instance, bool p_is_proxy,
+			Ref<Material> &r_material_override, Ref<Material> &r_material_overlay, Ref<Mesh> &r_final_mesh);
 	MultiMeshInstance3D *far_layer_instance(const ArchetypeRuntime::FarLayer &p_layer) const;
 	void ensure_far_instances(ArchetypeRuntime &r_archetype);
 	void update_far_visuals(const Vector3 &p_focus);

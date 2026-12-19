@@ -1,16 +1,35 @@
 extends SceneTree
 const FarCases = preload("res://test/far_visual_cases.gd")
+const ProxyCases = preload("res://test/far_proxy_cases.gd")
+
+
+## Test-only Mesh used to feed invalid AABB values into proxy bounds validation.
+class BadBoundsMesh extends Mesh:
+	var bounds: AABB = AABB(Vector3.ZERO, Vector3.ONE)
+
+	func _get_aabb() -> AABB:
+		return bounds
+
+	func _get_surface_count() -> int:
+		return 1
+
+	func _surface_get_primitive_type(_surface: int) -> int:
+		return Mesh.PRIMITIVE_TRIANGLES
+
+	func _surface_get_material(_surface: int) -> Material:
+		return null
 ## Headless test suite for the bubble_lod extension (BubbleLODManager).
 ## Run with:
 ##   godot --path demo --headless --script res://test/run_tests.gd
-## Exits 0 on success, 1 on any failure. Covers T1-T26: spawn/activation,
+## Exits 0 on success, 1 on any failure. Covers T1-T27: spawn/activation,
 ## hysteresis, budget, pooling and the hard cap, watchdog, despawn/reuse,
 ## save/load/corruption/versioning/fuzzing, time-scale gating, velocity
 ## integration, focus-loss freeze-all, the far-visual band (layers, baked
 ## materials, transforms and mesh-extent bounds), the pooled-node lifecycle
 ## hooks/payload protocol, archetype re-registration rules, external deletion
-## of manager helper nodes, non-uniform-baseline yaw preservation, and
-## optional stage profiling.
+## of manager helper nodes, non-uniform-baseline yaw preservation, optional
+## stage profiling, and authored per-layer far-visual proxies (NodePath
+## matching, source material authority, proxy bounds, validation and reload).
 ## The suite waits one process frame so the SceneTree root is inside the tree,
 ## then drives every transition explicitly via debug_set_focus() +
 ## debug_force_tick() (T15 awaits real frames to exercise the time policy).
@@ -86,6 +105,45 @@ func _point_in_aabb(bounds: AABB, point: Vector3, eps: float = 0.05) -> bool:
 		and point.y >= minimum.y and point.y <= maximum.y
 		and point.z >= minimum.z and point.z <= maximum.z
 	)
+
+
+func _xform_close(a: Transform3D, b: Transform3D, eps: float = 0.003) -> bool:
+	if a.origin.distance_to(b.origin) > eps:
+		return false
+	return (
+		a.basis.x.distance_to(b.basis.x) <= eps
+		and a.basis.y.distance_to(b.basis.y) <= eps
+		and a.basis.z.distance_to(b.basis.z) <= eps
+	)
+
+
+## Spawns an entity at pos, activates it under focus=pos, captures the active
+## visible source mesh info, then moves focus to pos+offset so it freezes into
+## the far band. Returns handle/node/active mesh descriptors for proxy tests.
+func _proxy_freeze_cycle(mgr: BubbleLODManager, archetype: String, pos: Vector3,
+		yaw: float, freeze_offset: Vector3 = Vector3(300.0, 0.0, 0.0)) -> Dictionary:
+	_captured_node = null
+	_activated_nodes.clear()
+	var handle := int(mgr.spawn(archetype, pos, yaw))
+	mgr.debug_set_focus(pos)
+	mgr.debug_force_tick(1.0 / 30.0)
+	var node: Node3D = _captured_node
+	var active_info: Array = []
+	if node != null:
+		for entry in FarCases.visible_mesh_instances(node):
+			var mesh_instance := entry as MeshInstance3D
+			var materials: Array = []
+			if mesh_instance.mesh != null:
+				for surface in mesh_instance.mesh.get_surface_count():
+					materials.append(mesh_instance.get_active_material(surface))
+			active_info.append({
+				"mesh": mesh_instance.mesh,
+				"transform": mesh_instance.global_transform,
+				"materials": materials,
+			})
+	mgr.debug_set_focus(pos + freeze_offset)
+	mgr.debug_force_tick(1.0 / 30.0)
+	return {"handle": handle, "node": node, "active": active_info}
 
 
 func _u32_bytes(value: int) -> PackedByteArray:
@@ -1583,6 +1641,510 @@ func _run_tests() -> void:
 		"T26: disabling stage profiling clears the recorded values"
 	)
 	prof_mgr.free()
+
+	# T27: authored far-visual proxies (Phase 2B-1). Source geometry stays on
+	# active nodes; explicit NodePath proxy maps replace only far layers with
+	# source-resolved materials and proxy-derived bounds.
+	var proxy_multi_scene := FarCases.make_multi_mesh_scene()
+	var proxy_null_scene := ProxyCases.make_null_material_scene()
+	var proxy_null_mesh := ProxyCases.null_material_proxy()
+
+	# --- Single-source proxy, bounds, transitions, external deletion rebuild ---
+	var t27_pm := BubbleLODManager.new()
+	root.add_child(t27_pm)
+	t27_pm.activate_radius = 150.0
+	t27_pm.deactivate_radius = 180.0
+	t27_pm.spawn_budget_per_frame = 16
+	t27_pm.far_visual_radius = 450.0
+	t27_pm.pool_allow_grow = false
+	t27_pm.connect("entity_activated", Callable(self, "_on_activated"))
+	var bounds_scene := FarCases.make_large_offset_scene()
+	var bounds_proxies := ProxyCases.make_bounds_proxy_map()
+	var bounds_proxy: Mesh = bounds_proxies[NodePath("HugeOffset")]
+	t27_pm.register_archetype("single_proxy", bounds_scene, 1, bounds_proxies)
+	t27_pm.register_archetype("legacy_no_proxy", bounds_scene, 1)
+	var single_cycle := _proxy_freeze_cycle(t27_pm, "single_proxy", Vector3(10, 0, 0), 0.7)
+	var single_active: Array = single_cycle["active"]
+	var single_far := t27_pm.get_node_or_null("FarVisual_single_proxy") as MultiMeshInstance3D
+	var single_far_mesh: Mesh = single_far.multimesh.mesh if single_far != null and single_far.multimesh != null else null
+	_check(
+		int(single_cycle["handle"]) != 0 and single_cycle["node"] != null
+			and single_active.size() == 1
+			and single_active[0]["mesh"] != bounds_proxy
+			and single_active[0]["materials"][0] != null
+			and single_far != null and single_far_mesh == bounds_proxy
+			and single_far.material_override == single_active[0]["materials"][0]
+			and t27_pm.get_state(int(single_cycle["handle"])).get("state", "") == "frozen"
+			and int(t27_pm.debug_stats().get("far_visual", -1)) == 1,
+		"T27: single source proxy renders on frozen far layer with source material; active uses source"
+	)
+	var single_proxy_bounds_ok := false
+	var single_source_outside := false
+	if single_far != null and single_far.multimesh != null and single_far.multimesh.visible_instance_count == 1:
+		var active_xform: Transform3D = single_active[0]["transform"]
+		var far_aabb: AABB = single_far.multimesh.get_custom_aabb()
+		single_proxy_bounds_ok = true
+		for corner in FarCases.aabb_corners(bounds_proxy.get_aabb()):
+			if not _point_in_aabb(far_aabb, active_xform * corner, 0.05):
+				single_proxy_bounds_ok = false
+		for corner in FarCases.aabb_corners((single_active[0]["mesh"] as Mesh).get_aabb()):
+			if not _point_in_aabb(far_aabb, active_xform * corner, 0.05):
+				single_source_outside = true
+	_check(
+		single_proxy_bounds_ok and single_source_outside,
+		"T27: single proxy bounds come from proxy geometry, not source bounds"
+	)
+	# Reactivate: original scene and geometry return; far layer hides.
+	_captured_node = null
+	t27_pm.debug_set_focus(Vector3(10, 0, 0))
+	t27_pm.debug_force_tick(1.0 / 30.0)
+	var restored_node: Node3D = _captured_node
+	var restored_meshes: Array = FarCases.visible_mesh_instances(restored_node) if restored_node != null else []
+	var restored_mesh: Mesh = (restored_meshes[0] as MeshInstance3D).mesh if restored_meshes.size() == 1 else null
+	_check(
+		restored_node != null and restored_mesh != null and restored_meshes.size() == 1
+			and restored_mesh == single_active[0]["mesh"]
+			and restored_mesh != bounds_proxy
+			and single_far != null and not single_far.is_visible_in_tree()
+			and int(t27_pm.debug_stats().get("far_visual", -1)) == 0
+			and t27_pm.get_state(int(single_cycle["handle"])).get("state", "") == "active",
+		"T27: frozen/far -> active restores original source scene and hides far proxy"
+	)
+	# External deletion of the proxied far layer rebuilds with the same proxy.
+	t27_pm.debug_set_focus(Vector3(310, 0, 0))
+	t27_pm.debug_force_tick(1.0 / 30.0)
+	var old_far := t27_pm.get_node_or_null("FarVisual_single_proxy") as MultiMeshInstance3D
+	var old_far_id: int = old_far.get_instance_id() if old_far != null else 0
+	if old_far != null:
+		old_far.free()
+	t27_pm.debug_force_tick(1.0 / 30.0)
+	var rebuilt_far := t27_pm.get_node_or_null("FarVisual_single_proxy") as MultiMeshInstance3D
+	var rebuilt_far_mesh: Mesh = rebuilt_far.multimesh.mesh if rebuilt_far != null and rebuilt_far.multimesh != null else null
+	_check(
+		old_far_id != 0 and rebuilt_far != null and rebuilt_far.get_instance_id() != old_far_id
+			and rebuilt_far_mesh == bounds_proxy
+			and int(t27_pm.debug_stats().get("far_visual", -1)) == 1,
+		"T27: externally deleted proxied far layer rebuilds with the configured proxy"
+	)
+
+	# Legacy 3-argument registration (no proxies) still falls back to source mesh.
+	var legacy_cycle := _proxy_freeze_cycle(t27_pm, "legacy_no_proxy", Vector3(1000, 0, 0), 0.2)
+	var legacy_active: Array = legacy_cycle["active"]
+	var legacy_far := t27_pm.get_node_or_null("FarVisual_legacy_no_proxy") as MultiMeshInstance3D
+	var legacy_far_mesh: Mesh = legacy_far.multimesh.mesh if legacy_far != null and legacy_far.multimesh != null else null
+	var legacy_far_bounds_ok := legacy_far != null and legacy_far.multimesh != null
+	if legacy_far_bounds_ok:
+		var legacy_aabb: AABB = legacy_far.multimesh.get_custom_aabb()
+		for corner in FarCases.aabb_corners((legacy_active[0]["mesh"] as Mesh).get_aabb()):
+			if not _point_in_aabb(legacy_aabb, (legacy_active[0]["transform"] as Transform3D) * corner, 0.05):
+				legacy_far_bounds_ok = false
+	_check(
+		int(legacy_cycle["handle"]) != 0 and legacy_active.size() == 1
+			and legacy_far != null and legacy_far_mesh == legacy_active[0]["mesh"]
+			and legacy_far.material_override == null
+			and legacy_far_bounds_ok,
+		"T27: archetype registered without proxies still uses source mesh fallback"
+	)
+	t27_pm.free()
+
+	# --- Nested transforms, multi-surface, multi-mesh, partial fallback, root mesh,
+	#     overlay preservation and null source material ---
+	var nm := BubbleLODManager.new()
+	root.add_child(nm)
+	nm.activate_radius = 150.0
+	nm.deactivate_radius = 180.0
+	nm.spawn_budget_per_frame = 16
+	nm.far_visual_radius = 450.0
+	nm.pool_allow_grow = false
+	nm.connect("entity_activated", Callable(self, "_on_activated"))
+	var nested_scene := FarCases.make_nested_transform_scene()
+	var nested_proxies := ProxyCases.nested_proxy_map()
+	var nested_proxy_mesh: Mesh = nested_proxies[NodePath("OffsetGroup/Surfaces")]
+	var multi_proxies := ProxyCases.benchmark_proxy_map("multi")
+	var multi_sphere_proxy: Mesh = multi_proxies[NodePath("OverriddenSphere")]
+	var multi_quad_proxy: Mesh = multi_proxies[NodePath("Group/EmbeddedSurfaces")]
+	var partial_proxies := { NodePath("OverriddenSphere"): multi_sphere_proxy }
+	var overlay_scene := ProxyCases.make_overlay_scene()
+	var overlay_proxies := ProxyCases.overlay_proxy_map()
+	var overlay_proxy_mesh: Mesh = overlay_proxies[NodePath("OverlayMesh")]
+	var overlay_material: Material = FarCases.unshaded_material(Color(0.9, 0.9, 0.1))
+	var root_proxy_mesh: Mesh = ProxyCases.low_poly_sphere(1.4, 2.8, FarCases.unshaded_material(Color(1.0, 0.0, 1.0)))
+	nm.register_archetype("nested_proxy", nested_scene, 1, nested_proxies)
+	nm.register_archetype("multi_proxy", proxy_multi_scene, 2, multi_proxies)
+	nm.register_archetype("partial_proxy", proxy_multi_scene, 2, partial_proxies)
+	nm.register_archetype("overlay_proxy", overlay_scene, 1, overlay_proxies)
+	nm.register_archetype("null_material", proxy_null_scene, 1, { NodePath("NoMaterialMesh"): proxy_null_mesh })
+	nm.register_archetype("root_proxy", load("res://Wanderer.tscn") as PackedScene, 1, { NodePath("."): root_proxy_mesh })
+
+	# Nested transforms + multi-surface source override -> private proxy copy.
+	var nested_cycle := _proxy_freeze_cycle(nm, "nested_proxy", Vector3(1000, 0, 0), 0.7)
+	var t27_nested_active: Array = nested_cycle["active"]
+	var t27_nested_far := nm.get_node_or_null("FarVisual_nested_proxy") as MultiMeshInstance3D
+	var t27_nested_far_mesh: Mesh = t27_nested_far.multimesh.mesh if t27_nested_far != null and t27_nested_far.multimesh != null else null
+	var t27_nested_bounds_ok := false
+	if t27_nested_far != null and t27_nested_far.multimesh != null and t27_nested_far.multimesh.visible_instance_count == 1:
+		var nested_aabb: AABB = t27_nested_far.multimesh.get_custom_aabb()
+		t27_nested_bounds_ok = true
+		for corner in FarCases.aabb_corners(nested_proxy_mesh.get_aabb()):
+			if not _point_in_aabb(nested_aabb, (t27_nested_active[0]["transform"] as Transform3D) * corner, 0.05):
+				t27_nested_bounds_ok = false
+	_check(
+		t27_nested_active.size() == 1 and t27_nested_far != null and t27_nested_far_mesh != null
+			and t27_nested_far_mesh != t27_nested_active[0]["mesh"]
+			and t27_nested_far_mesh != nested_proxy_mesh
+			and t27_nested_far_mesh.get_surface_count() == 2
+			and t27_nested_far.material_override == null
+			and t27_nested_far_mesh.surface_get_material(0) == t27_nested_active[0]["materials"][0]
+			and t27_nested_far_mesh.surface_get_material(1) == t27_nested_active[0]["materials"][1]
+			and nested_proxy_mesh.surface_get_material(0) != t27_nested_active[0]["materials"][0]
+			and nested_proxy_mesh.surface_get_material(1) != t27_nested_active[0]["materials"][1],
+		"T27: nested proxy bakes source multi-surface materials into a private copy without mutating proxy"
+	)
+	_check(
+		t27_nested_bounds_ok,
+		"T27: nested proxy bounds enclose transformed proxy geometry"
+	)
+
+	# Multi-mesh: separate proxy per visible source child; hidden child skipped.
+	var multi_cycle := _proxy_freeze_cycle(nm, "multi_proxy", Vector3(2000, 0, 0), -0.4)
+	var t27_multi_active: Array = multi_cycle["active"]
+	var t27_multi_far_1 := nm.get_node_or_null("FarVisual_multi_proxy") as MultiMeshInstance3D
+	var t27_multi_far_2 := nm.get_node_or_null("FarVisual_multi_proxy_2") as MultiMeshInstance3D
+	var t27_multi_far_3 := nm.get_node_or_null("FarVisual_multi_proxy_3") as MultiMeshInstance3D
+	var multi_mesh_1: Mesh = t27_multi_far_1.multimesh.mesh if t27_multi_far_1 != null and t27_multi_far_1.multimesh != null else null
+	var multi_mesh_2: Mesh = t27_multi_far_2.multimesh.mesh if t27_multi_far_2 != null and t27_multi_far_2.multimesh != null else null
+	var t27_multi_bounds_ok := false
+	if t27_multi_active.size() == 2 and t27_multi_far_1 != null and t27_multi_far_2 != null \
+			and t27_multi_far_1.multimesh != null and t27_multi_far_2.multimesh != null \
+			and t27_multi_far_1.multimesh.visible_instance_count == 1 and t27_multi_far_2.multimesh.visible_instance_count == 1:
+		t27_multi_bounds_ok = true
+		var multi_aabb_1: AABB = t27_multi_far_1.multimesh.get_custom_aabb()
+		var multi_aabb_2: AABB = t27_multi_far_2.multimesh.get_custom_aabb()
+		for corner in FarCases.aabb_corners(multi_sphere_proxy.get_aabb()):
+			if not _point_in_aabb(multi_aabb_1, (t27_multi_active[0]["transform"] as Transform3D) * corner, 0.05):
+				t27_multi_bounds_ok = false
+		for corner in FarCases.aabb_corners(multi_quad_proxy.get_aabb()):
+			if not _point_in_aabb(multi_aabb_2, (t27_multi_active[1]["transform"] as Transform3D) * corner, 0.05):
+				t27_multi_bounds_ok = false
+	_check(
+		t27_multi_active.size() == 2 and t27_multi_far_1 != null and t27_multi_far_2 != null and t27_multi_far_3 == null
+			and multi_mesh_1 == multi_sphere_proxy and multi_mesh_1 != t27_multi_active[0]["mesh"]
+			and t27_multi_far_1.material_override == t27_multi_active[0]["materials"][0]
+			and multi_mesh_2 != null and multi_mesh_2 != t27_multi_active[1]["mesh"] and multi_mesh_2 != multi_quad_proxy
+			and t27_multi_far_2.material_override == null
+			and multi_mesh_2.surface_get_material(0) == t27_multi_active[1]["materials"][0]
+			and multi_mesh_2.surface_get_material(1) == t27_multi_active[1]["materials"][1]
+			and multi_quad_proxy.surface_get_material(0) != t27_multi_active[1]["materials"][0]
+			and multi_quad_proxy.surface_get_material(1) != t27_multi_active[1]["materials"][1],
+		"T27: multi-mesh proxies map per source path, preserve source materials and skip hidden mesh"
+	)
+	_check(
+		t27_multi_bounds_ok,
+		"T27: multi-mesh proxy bounds enclose per-child transformed proxy geometry"
+	)
+
+	# Partial proxy map: unmapped visible layer falls back to source mesh.
+	var partial_cycle := _proxy_freeze_cycle(nm, "partial_proxy", Vector3(3000, 0, 0), 0.2)
+	var partial_active: Array = partial_cycle["active"]
+	var partial_far_1 := nm.get_node_or_null("FarVisual_partial_proxy") as MultiMeshInstance3D
+	var partial_far_2 := nm.get_node_or_null("FarVisual_partial_proxy_2") as MultiMeshInstance3D
+	var partial_far_3 := nm.get_node_or_null("FarVisual_partial_proxy_3") as MultiMeshInstance3D
+	var partial_mesh_1: Mesh = partial_far_1.multimesh.mesh if partial_far_1 != null and partial_far_1.multimesh != null else null
+	var partial_mesh_2: Mesh = partial_far_2.multimesh.mesh if partial_far_2 != null and partial_far_2.multimesh != null else null
+	_check(
+		partial_active.size() == 2 and partial_far_1 != null and partial_far_2 != null and partial_far_3 == null
+			and partial_mesh_1 == multi_sphere_proxy and partial_mesh_1 != partial_active[0]["mesh"]
+			and partial_far_2.material_override == null
+			and partial_mesh_2 == partial_active[1]["mesh"]
+			and partial_mesh_2.surface_get_material(0) == partial_active[1]["materials"][0]
+			and partial_mesh_2.surface_get_material(1) == partial_active[1]["materials"][1],
+		"T27: partial proxy map keeps per-layer source fallback and hidden-mesh exclusion"
+	)
+
+	# Root MeshInstance3D source uses relative path ".".
+	var root_cycle := _proxy_freeze_cycle(nm, "root_proxy", Vector3(4000, 0, 0), 0.35)
+	var root_active: Array = root_cycle["active"]
+	var root_far := nm.get_node_or_null("FarVisual_root_proxy") as MultiMeshInstance3D
+	var root_far_mesh: Mesh = root_far.multimesh.mesh if root_far != null and root_far.multimesh != null else null
+	var root_bounds_ok := false
+	if root_far != null and root_far.multimesh != null and root_far.multimesh.visible_instance_count == 1 and root_active.size() == 1:
+		var root_aabb: AABB = root_far.multimesh.get_custom_aabb()
+		root_bounds_ok = true
+		for corner in FarCases.aabb_corners(root_proxy_mesh.get_aabb()):
+			if not _point_in_aabb(root_aabb, (root_active[0]["transform"] as Transform3D) * corner, 0.05):
+				root_bounds_ok = false
+	_check(
+		root_active.size() == 1 and root_far != null and root_far_mesh == root_proxy_mesh
+			and root_far_mesh != root_active[0]["mesh"]
+			and root_far.material_override == root_active[0]["materials"][0]
+			and root_bounds_ok,
+		"T27: root MeshInstance3D proxy resolves via relative path '.' and uses source material"
+	)
+
+	# material_overlay comes from the source MeshInstance3D and survives proxying.
+	var overlay_cycle := _proxy_freeze_cycle(nm, "overlay_proxy", Vector3(5000, 0, 0), 0.0)
+	var overlay_active: Array = overlay_cycle["active"]
+	var overlay_active_node: Node3D = overlay_cycle["node"]
+	var overlay_far := nm.get_node_or_null("FarVisual_overlay_proxy") as MultiMeshInstance3D
+	var overlay_far_mesh: Mesh = overlay_far.multimesh.mesh if overlay_far != null and overlay_far.multimesh != null else null
+	var source_overlay: Material = null
+	if overlay_active_node != null:
+		source_overlay = (overlay_active_node.get_node("OverlayMesh") as MeshInstance3D).material_overlay
+	_check(
+		overlay_active.size() == 1 and overlay_far != null and overlay_far_mesh == overlay_proxy_mesh
+			and overlay_far.material_override == overlay_active[0]["materials"][0]
+			and overlay_proxy_mesh.get_aabb().size.z == 0.0
+			and overlay_far.material_overlay != null and overlay_far.material_overlay == source_overlay
+			and overlay_far.material_overlay != overlay_material,
+		"T27: zero-thickness planar proxy accepted and source material_overlay preserved"
+	)
+
+	# Null source active material must clear a proxy's embedded material.
+	var null_cycle := _proxy_freeze_cycle(nm, "null_material", Vector3(6000, 0, 0), 0.0)
+	var null_active: Array = null_cycle["active"]
+	var null_far := nm.get_node_or_null("FarVisual_null_material") as MultiMeshInstance3D
+	var null_far_mesh: Mesh = null_far.multimesh.mesh if null_far != null and null_far.multimesh != null else null
+	var null_far_bounds_ok := false
+	if null_far != null and null_far.multimesh != null and null_far.multimesh.visible_instance_count == 1 and null_active.size() == 1:
+		var null_aabb: AABB = null_far.multimesh.get_custom_aabb()
+		null_far_bounds_ok = true
+		for corner in FarCases.aabb_corners(proxy_null_mesh.get_aabb()):
+			if not _point_in_aabb(null_aabb, (null_active[0]["transform"] as Transform3D) * corner, 0.05):
+				null_far_bounds_ok = false
+	_check(
+		null_active.size() == 1 and null_active[0]["materials"][0] == null
+			and null_far != null and null_far_mesh != null and null_far_mesh != proxy_null_mesh
+			and null_far.material_override == null
+			and null_far_mesh.get_surface_count() == 1
+			and null_far_mesh.surface_get_material(0) == null
+			and proxy_null_mesh.surface_get_material(0) != null
+			and null_far_bounds_ok,
+		"T27: null source material clears proxy embedded material (source material null wins)"
+	)
+	nm.free()
+
+	# --- Invalid proxy mappings fail atomically without registering the name ---
+	var inv := BubbleLODManager.new()
+	root.add_child(inv)
+	inv.activate_radius = 150.0
+	inv.deactivate_radius = 180.0
+	inv.spawn_budget_per_frame = 16
+	inv.far_visual_radius = 450.0
+	inv.pool_allow_grow = false
+	var inv_two_surface := ProxyCases.two_surface_triangle_proxy()
+	var inv_cases: Array = [
+		["non_nodepath_key", proxy_null_scene, { "NoMaterialMesh": proxy_null_mesh }],
+		["unknown_path", proxy_null_scene, { NodePath("Missing"): proxy_null_mesh }],
+		["parent_traversal", proxy_null_scene, { NodePath("../NoMaterialMesh"): proxy_null_mesh }],
+		["nested_parent_traversal", proxy_null_scene, { NodePath("NoMaterialMesh/../NoMaterialMesh"): proxy_null_mesh }],
+		["absolute_path", proxy_null_scene, { NodePath("/root/NullRoot/NoMaterialMesh"): proxy_null_mesh }],
+		["subname_path", proxy_null_scene, { NodePath("NoMaterialMesh:foo"): proxy_null_mesh }],
+		["empty_path", proxy_null_scene, { NodePath(""): proxy_null_mesh }],
+		["non_layer_root", proxy_null_scene, { NodePath("."): proxy_null_mesh }],
+		["null_value", proxy_null_scene, { NodePath("NoMaterialMesh"): null }],
+		["wrong_value_type", proxy_null_scene, { NodePath("NoMaterialMesh"): StandardMaterial3D.new() }],
+		["surface_mismatch", proxy_null_scene, { NodePath("NoMaterialMesh"): inv_two_surface }],
+		["zero_surface_proxy", proxy_null_scene, { NodePath("NoMaterialMesh"): ArrayMesh.new() }],
+		["zero_extent_bounds", proxy_null_scene, { NodePath("NoMaterialMesh"): ProxyCases.zero_extent_proxy() }],
+		["hidden_mesh", proxy_multi_scene, { NodePath("HiddenMesh"): inv_two_surface }],
+		["non_mesh_node", proxy_multi_scene, { NodePath("Group"): inv_two_surface }],
+		["duplicate_alias", proxy_multi_scene, {
+			NodePath("Group/EmbeddedSurfaces"): inv_two_surface,
+			NodePath("./Group/EmbeddedSurfaces"): inv_two_surface,
+		}],
+	]
+	var nan_bounds_mesh := BadBoundsMesh.new()
+	nan_bounds_mesh.bounds = AABB(Vector3(NAN, 0.0, 0.0), Vector3.ONE)
+	var negative_bounds_mesh := BadBoundsMesh.new()
+	negative_bounds_mesh.bounds = AABB(Vector3.ZERO, Vector3(1.0, -1.0, 1.0))
+	inv_cases.append(["non_finite_bounds", proxy_null_scene, { NodePath("NoMaterialMesh"): nan_bounds_mesh }])
+	inv_cases.append(["negative_bounds", proxy_null_scene, { NodePath("NoMaterialMesh"): negative_bounds_mesh }])
+	for entry in inv_cases:
+		var inv_name := "inv_" + String(entry[0])
+		inv.register_archetype(inv_name, entry[1] as PackedScene, 1, entry[2] as Dictionary)
+		_check(
+			int(inv.spawn(inv_name, Vector3.ZERO, 0.0)) == 0
+				and int(inv.debug_stats().get("total", -1)) == 0,
+			"T27: invalid proxy case '%s' is rejected without registration" % String(entry[0])
+		)
+	# The failed "inv_unknown_path" attempt did not consume the archetype name.
+	inv.register_archetype("inv_unknown_path", proxy_null_scene, 1, { NodePath("NoMaterialMesh"): proxy_null_mesh })
+	var recovered_handle := int(inv.spawn("inv_unknown_path", Vector3.ZERO, 0.0))
+	_check(
+		recovered_handle != 0 and int(inv.debug_stats().get("total", -1)) == 1,
+		"T27: rejected proxy registration leaves name and manager state reusable"
+	)
+	inv.free()
+
+	# --- Registration configuration equality / rejection ---
+	var cfg := BubbleLODManager.new()
+	root.add_child(cfg)
+	cfg.activate_radius = 150.0
+	cfg.deactivate_radius = 180.0
+	cfg.spawn_budget_per_frame = 16
+	cfg.far_visual_radius = 450.0
+	cfg.pool_allow_grow = false
+	cfg.connect("entity_activated", Callable(self, "_on_activated"))
+	var cfg_scene := FarCases.make_multi_mesh_scene()
+	var cfg_proxies := ProxyCases.benchmark_proxy_map("multi")
+	cfg.register_archetype("cfg_proxy", cfg_scene, 2, cfg_proxies)
+	cfg.register_archetype("cfg_legacy", cfg_scene, 2)
+	var cfg_cycle := _proxy_freeze_cycle(cfg, "cfg_proxy", Vector3(1000, 0, 0), 0.1)
+	var cfg_far_1 := cfg.get_node_or_null("FarVisual_cfg_proxy") as MultiMeshInstance3D
+	var cfg_far_2 := cfg.get_node_or_null("FarVisual_cfg_proxy_2") as MultiMeshInstance3D
+	var cfg_id_1: int = cfg_far_1.get_instance_id() if cfg_far_1 != null else 0
+	var cfg_id_2: int = cfg_far_2.get_instance_id() if cfg_far_2 != null else 0
+	var cfg_mesh_1: Mesh = cfg_far_1.multimesh.mesh if cfg_far_1 != null and cfg_far_1.multimesh != null else null
+	var cfg_pool_before: int = int(cfg.debug_stats().get("pool_free", {}).get("cfg_proxy", -1))
+	# Same scene + same semantic proxy config (reordered dictionary) -> idempotent success.
+	var cfg_proxies_reordered := {
+		NodePath("Group/EmbeddedSurfaces"): cfg_proxies[NodePath("Group/EmbeddedSurfaces")],
+		NodePath("OverriddenSphere"): cfg_proxies[NodePath("OverriddenSphere")],
+	}
+	cfg.register_archetype("cfg_proxy", cfg_scene, 77, cfg_proxies_reordered)
+	var cfg_far_1_after := cfg.get_node_or_null("FarVisual_cfg_proxy") as MultiMeshInstance3D
+	var cfg_far_2_after := cfg.get_node_or_null("FarVisual_cfg_proxy_2") as MultiMeshInstance3D
+	_check(
+		cfg_far_1_after != null and cfg_far_2_after != null
+			and cfg_far_1_after.get_instance_id() == cfg_id_1
+			and cfg_far_2_after.get_instance_id() == cfg_id_2
+			and cfg_far_1_after.multimesh.mesh == cfg_mesh_1
+			and int(cfg.debug_stats().get("pool_free", {}).get("cfg_proxy", -1)) == cfg_pool_before
+			and int(cfg.debug_stats().get("far_visual", -1)) == 1,
+		"T27: same scene + same proxy configuration is idempotent and does not rebuild layers"
+	)
+	# Same scene + different proxy resource/config -> rejected, runtime untouched.
+	var cfg_diff_map := {
+		NodePath("OverriddenSphere"): ProxyCases.low_poly_sphere(0.6, 1.2, FarCases.unshaded_material(Color(1, 0, 0)), 6, 3),
+		NodePath("Group/EmbeddedSurfaces"): cfg_proxies[NodePath("Group/EmbeddedSurfaces")],
+	}
+	cfg.register_archetype("cfg_proxy", cfg_scene, 2, cfg_diff_map)
+	cfg.register_archetype("cfg_proxy", cfg_scene, 2)
+	cfg.register_archetype("cfg_proxy", proxy_null_scene, 2, cfg_proxies)
+	var cfg_far_1_rejected := cfg.get_node_or_null("FarVisual_cfg_proxy") as MultiMeshInstance3D
+	var cfg_far_2_rejected := cfg.get_node_or_null("FarVisual_cfg_proxy_2") as MultiMeshInstance3D
+	_check(
+		cfg_far_1_rejected != null and cfg_far_2_rejected != null
+			and cfg_far_1_rejected.get_instance_id() == cfg_id_1
+			and cfg_far_2_rejected.get_instance_id() == cfg_id_2
+			and cfg_far_1_rejected.multimesh.mesh == cfg_mesh_1
+			and int(cfg.debug_stats().get("pool_free", {}).get("cfg_proxy", -1)) == cfg_pool_before
+			and cfg.get_state(int(cfg_cycle["handle"])).get("state", "") == "frozen",
+		"T27: same scene with different/missing proxies or different scene is rejected without mutation"
+	)
+	# Existing no-proxy archetype: same-scene 3-arg call is idempotent; adding proxies is rejected.
+	var cfg_legacy_cycle := _proxy_freeze_cycle(cfg, "cfg_legacy", Vector3(2000, 0, 0), 0.2)
+	var cfg_legacy_far_1 := cfg.get_node_or_null("FarVisual_cfg_legacy") as MultiMeshInstance3D
+	var cfg_legacy_far_2 := cfg.get_node_or_null("FarVisual_cfg_legacy_2") as MultiMeshInstance3D
+	var cfg_legacy_id_1: int = cfg_legacy_far_1.get_instance_id() if cfg_legacy_far_1 != null else 0
+	var cfg_legacy_mesh_1: Mesh = cfg_legacy_far_1.multimesh.mesh if cfg_legacy_far_1 != null and cfg_legacy_far_1.multimesh != null else null
+	cfg.register_archetype("cfg_legacy", cfg_scene, 99)
+	cfg.register_archetype("cfg_legacy", cfg_scene, 2, cfg_proxies)
+	var cfg_legacy_far_1_after := cfg.get_node_or_null("FarVisual_cfg_legacy") as MultiMeshInstance3D
+	var cfg_legacy_far_2_after := cfg.get_node_or_null("FarVisual_cfg_legacy_2") as MultiMeshInstance3D
+	_check(
+		cfg_legacy_far_1_after != null and cfg_legacy_far_2_after != null
+			and cfg_legacy_far_1_after.get_instance_id() == cfg_legacy_id_1
+			and cfg_legacy_far_1_after.multimesh.mesh == cfg_legacy_mesh_1
+			and cfg_legacy_far_1_after.multimesh.mesh == cfg_legacy_cycle["active"][0]["mesh"]
+			and cfg_legacy_far_2_after.multimesh.mesh == cfg_legacy_cycle["active"][1]["mesh"],
+		"T27: no-proxy registration stays idempotent; adding proxies later is rejected"
+	)
+	cfg.free()
+
+	# --- Save/load compatibility: proxies are visual registration config, not snapshot state ---
+	var save_proxy_mgr := BubbleLODManager.new()
+	root.add_child(save_proxy_mgr)
+	save_proxy_mgr.activate_radius = 150.0
+	save_proxy_mgr.deactivate_radius = 180.0
+	save_proxy_mgr.spawn_budget_per_frame = 16
+	save_proxy_mgr.far_visual_radius = 450.0
+	save_proxy_mgr.pool_allow_grow = false
+	var save_scene := FarCases.make_multi_mesh_scene()
+	var save_proxies := ProxyCases.benchmark_proxy_map("multi")
+	var save_quad_proxy: Mesh = save_proxies[NodePath("Group/EmbeddedSurfaces")]
+	save_proxy_mgr.register_archetype("saved_proxy", save_scene, 2, save_proxies)
+	var saved_active := int(save_proxy_mgr.spawn("saved_proxy", Vector3(10, 0, 0), 0.3))
+	var saved_far := int(save_proxy_mgr.spawn("saved_proxy", Vector3(300, 0, 0), 0.7))
+	save_proxy_mgr.debug_set_focus(Vector3(10, 0, 0))
+	save_proxy_mgr.debug_force_tick(1.0 / 30.0)
+	var proxy_save_path := "user://bubble_lod_proxy_test.bin"
+	var save_ok := save_proxy_mgr.save_world(proxy_save_path) == OK
+	_check(
+		saved_active != 0 and saved_far != 0 and save_ok
+			and int(save_proxy_mgr.debug_stats().get("active", -1)) == 1
+			and int(save_proxy_mgr.debug_stats().get("far_visual", -1)) == 1,
+		"T27: proxy archetype snapshot saves with existing v2 format"
+	)
+	save_proxy_mgr.free()
+
+	var load_proxy_mgr := BubbleLODManager.new()
+	root.add_child(load_proxy_mgr)
+	load_proxy_mgr.activate_radius = 150.0
+	load_proxy_mgr.deactivate_radius = 180.0
+	load_proxy_mgr.spawn_budget_per_frame = 16
+	load_proxy_mgr.far_visual_radius = 450.0
+	load_proxy_mgr.pool_allow_grow = false
+	load_proxy_mgr.connect("entity_activated", Callable(self, "_on_activated"))
+	load_proxy_mgr.register_archetype("saved_proxy", save_scene, 2, save_proxies)
+	var load_proxy_ok := load_proxy_mgr.load_world(proxy_save_path) == OK
+	_captured_node = null
+	load_proxy_mgr.debug_set_focus(Vector3(10, 0, 0))
+	load_proxy_mgr.debug_force_tick(1.0 / 30.0)
+	var loaded_active_node: Node3D = _captured_node
+	var loaded_active_meshes: Array = FarCases.visible_mesh_instances(loaded_active_node) if loaded_active_node != null else []
+	var load_far_1 := load_proxy_mgr.get_node_or_null("FarVisual_saved_proxy") as MultiMeshInstance3D
+	var load_far_2 := load_proxy_mgr.get_node_or_null("FarVisual_saved_proxy_2") as MultiMeshInstance3D
+	var load_mesh_1: Mesh = load_far_1.multimesh.mesh if load_far_1 != null and load_far_1.multimesh != null else null
+	var load_mesh_2: Mesh = load_far_2.multimesh.mesh if load_far_2 != null and load_far_2.multimesh != null else null
+	var load_source_quad: Mesh = (loaded_active_meshes[1] as MeshInstance3D).mesh if loaded_active_meshes.size() == 2 else null
+	_check(
+		load_proxy_ok and loaded_active_node != null and loaded_active_meshes.size() == 2
+			and load_far_1 != null and load_far_2 != null
+			and load_mesh_1 == save_proxies[NodePath("OverriddenSphere")]
+			and load_mesh_1 != (loaded_active_meshes[0] as MeshInstance3D).mesh
+			and load_mesh_2 != null and load_mesh_2 != load_source_quad
+			and load_mesh_2 != save_quad_proxy
+			and load_source_quad != null
+			and load_mesh_2.surface_get_material(0) == load_source_quad.surface_get_material(0)
+			and load_mesh_2.surface_get_material(1) == load_source_quad.surface_get_material(1)
+			and int(load_proxy_mgr.debug_stats().get("active", -1)) == 1
+			and int(load_proxy_mgr.debug_stats().get("far_visual", -1)) == 1,
+		"T27: snapshot loads with proxies registered and preserves proxied far visuals"
+	)
+	load_proxy_mgr.free()
+
+	var load_plain_mgr := BubbleLODManager.new()
+	root.add_child(load_plain_mgr)
+	load_plain_mgr.activate_radius = 150.0
+	load_plain_mgr.deactivate_radius = 180.0
+	load_plain_mgr.spawn_budget_per_frame = 16
+	load_plain_mgr.far_visual_radius = 450.0
+	load_plain_mgr.pool_allow_grow = false
+	load_plain_mgr.connect("entity_activated", Callable(self, "_on_activated"))
+	load_plain_mgr.register_archetype("saved_proxy", save_scene, 2)
+	var load_plain_ok := load_plain_mgr.load_world(proxy_save_path) == OK
+	_captured_node = null
+	load_plain_mgr.debug_set_focus(Vector3(10, 0, 0))
+	load_plain_mgr.debug_force_tick(1.0 / 30.0)
+	var plain_active_node: Node3D = _captured_node
+	var plain_active_meshes: Array = FarCases.visible_mesh_instances(plain_active_node) if plain_active_node != null else []
+	var plain_far_1 := load_plain_mgr.get_node_or_null("FarVisual_saved_proxy") as MultiMeshInstance3D
+	var plain_far_2 := load_plain_mgr.get_node_or_null("FarVisual_saved_proxy_2") as MultiMeshInstance3D
+	var plain_mesh_1: Mesh = plain_far_1.multimesh.mesh if plain_far_1 != null and plain_far_1.multimesh != null else null
+	var plain_mesh_2: Mesh = plain_far_2.multimesh.mesh if plain_far_2 != null and plain_far_2.multimesh != null else null
+	_check(
+		load_plain_ok and plain_active_node != null and plain_active_meshes.size() == 2
+			and plain_far_1 != null and plain_far_2 != null
+			and plain_mesh_1 == plain_active_meshes[0].mesh
+			and plain_far_1.multimesh.mesh != save_proxies[NodePath("OverriddenSphere")]
+			and plain_far_2.multimesh.mesh == plain_active_meshes[1].mesh
+			and int(load_plain_mgr.debug_stats().get("active", -1)) == 1
+			and int(load_plain_mgr.debug_stats().get("far_visual", -1)) == 1,
+		"T27: same snapshot also loads into a no-proxy registration using source fallback"
+	)
+	load_plain_mgr.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(proxy_save_path))
 
 	# Cleanup: freeing the manager also frees its pooled child nodes; this
 	# proves no dangling node issues on teardown.

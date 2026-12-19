@@ -156,6 +156,57 @@ bool is_data_only_payload(const Variant &p_value) {
 // slabs, so anything larger is almost certainly a corrupt length field.
 constexpr uint64_t MAX_SAVE_BYTES = 512ull * 1024ull * 1024ull;
 
+bool validate_proxy_source_path(const NodePath &p_path, String &r_reason) {
+	if (p_path.is_empty()) {
+		r_reason = "path is empty";
+		return false;
+	}
+	if (p_path.is_absolute()) {
+		r_reason = "path must be relative to the archetype scene root";
+		return false;
+	}
+	if (p_path.get_subname_count() > 0) {
+		r_reason = "path must not contain subnames";
+		return false;
+	}
+	for (int64_t i = 0; i < p_path.get_name_count(); ++i) {
+		if (String(p_path.get_name(i)) == "..") {
+			r_reason = "path must not contain parent traversal '..'";
+			return false;
+		}
+	}
+	return true;
+}
+
+bool validate_proxy_bounds(const Ref<Mesh> &p_mesh, String &r_reason) {
+	const AABB aabb = p_mesh->get_aabb();
+	const Vector3 position = aabb.position;
+	const Vector3 size = aabb.size;
+	const bool finite = std::isfinite(static_cast<double>(position.x)) &&
+			std::isfinite(static_cast<double>(position.y)) &&
+			std::isfinite(static_cast<double>(position.z)) &&
+			std::isfinite(static_cast<double>(size.x)) &&
+			std::isfinite(static_cast<double>(size.y)) &&
+			std::isfinite(static_cast<double>(size.z));
+	if (!finite) {
+		r_reason = "proxy AABB position/size contains a non-finite value";
+		return false;
+	}
+	if (size.x < 0.0f || size.y < 0.0f || size.z < 0.0f) {
+		r_reason = "proxy AABB size has a negative component";
+		return false;
+	}
+	// Zero-thickness planar (and line) proxies are valid; a completely
+	// zero-extent point bounds (Godot clamps degenerate AABBs to ~1e-5) is not
+	// meaningful renderable geometry.
+	constexpr real_t MIN_PROXY_EXTENT = 0.0001f;
+	if (std::max(size.x, std::max(size.y, size.z)) <= MIN_PROXY_EXTENT) {
+		r_reason = "proxy AABB has no meaningful extent (all axes <= 0.0001)";
+		return false;
+	}
+	return true;
+}
+
 } // namespace
 
 BubbleLODManager::BubbleLODManager() = default;
@@ -221,7 +272,8 @@ void BubbleLODManager::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_far_visual_radius", "radius"), &BubbleLODManager::set_far_visual_radius);
 	ClassDB::bind_method(D_METHOD("get_far_visual_radius"), &BubbleLODManager::get_far_visual_radius);
 
-	ClassDB::bind_method(D_METHOD("register_archetype", "name", "scene", "pool_size"), &BubbleLODManager::register_archetype);
+	ClassDB::bind_method(D_METHOD("register_archetype", "name", "scene", "pool_size", "far_proxies"),
+			&BubbleLODManager::register_archetype, DEFVAL(Dictionary()));
 	ClassDB::bind_method(D_METHOD("spawn", "archetype", "position", "rotation_y"), &BubbleLODManager::spawn);
 	ClassDB::bind_method(D_METHOD("despawn", "handle"), &BubbleLODManager::despawn);
 	ClassDB::bind_method(D_METHOD("get_state", "handle"), &BubbleLODManager::get_state);
@@ -324,7 +376,8 @@ Node3D *BubbleLODManager::instantiate_archetype(const ArchetypeRuntime &p_archet
 	return node;
 }
 
-void BubbleLODManager::register_archetype(const StringName &p_name, const Ref<PackedScene> &p_scene, int p_pool_size) {
+void BubbleLODManager::register_archetype(const StringName &p_name, const Ref<PackedScene> &p_scene, int p_pool_size,
+		const Dictionary &p_far_proxies) {
 	if (hook_call_active_) {
 		ERR_PRINT("bubble_lod: register_archetype() cannot be called from a state hook.");
 		return;
@@ -338,27 +391,73 @@ void BubbleLODManager::register_archetype(const StringName &p_name, const Ref<Pa
 		return;
 	}
 
-	// Archetype scenes are immutable once registered. Re-registering the exact
-	// same scene resource is an explicit idempotent no-op; silently swapping in
-	// a different scene would let old-scene pooled/active nodes coexist with new
-	// instances under one archetype id.
+	// Archetype scenes and their proxy configuration are immutable once
+	// registered. Re-registering the same scene with the same normalized proxy
+	// configuration is an idempotent no-op; different configuration is
+	// rejected instead of silently ignoring the second call.
 	const int existing_id = sim_.find_archetype_id(p_name);
 	if (existing_id >= 0) {
 		auto existing = archetypes_.find(static_cast<uint32_t>(existing_id));
-		if (existing != archetypes_.end()) {
-			if (existing->second.scene == p_scene) {
-				return;
-			}
+		if (existing == archetypes_.end()) {
+			ERR_PRINT("bubble_lod: register_archetype() found an archetype name without runtime state.");
+			return;
+		}
+		if (!(existing->second.scene == p_scene)) {
 			ERR_PRINT("bubble_lod: register_archetype() rejected replacing the scene for existing archetype '" +
 					String(p_name) + "'; choose a new archetype name.");
 			return;
 		}
-		ERR_PRINT("bubble_lod: register_archetype() found an archetype name without runtime state.");
+		bool existing_has_proxies = false;
+		for (const auto &layer : existing->second.far_layers) {
+			if (layer.proxy_mesh.is_valid()) {
+				existing_has_proxies = true;
+				break;
+			}
+		}
+		if (p_far_proxies.is_empty() && !existing_has_proxies) {
+			return;
+		}
+		if (p_far_proxies.is_empty()) {
+			ERR_PRINT("bubble_lod: register_archetype() rejected changing the far-visual proxy configuration for existing archetype '" +
+					String(p_name) + "'; omit or match the original proxy dictionary, or choose a new archetype name.");
+			return;
+		}
+		// Validate the supplied configuration with the same rules as a fresh
+		// registration before comparing it against the stored runtime layers.
+		Node3D *probe = instantiate_archetype(existing->second);
+		if (probe == nullptr) {
+			return;
+		}
+		ArchetypeRuntime probe_runtime;
+		probe_runtime.name = existing->second.name;
+		probe_runtime.scene = p_scene;
+		const bool valid = extract_far_visual(probe_runtime, probe, p_far_proxies);
+		memdelete(probe);
+		if (!valid) {
+			return;
+		}
+		bool same_config = existing->second.far_layers.size() == probe_runtime.far_layers.size();
+		if (same_config) {
+			for (size_t i = 0; i < existing->second.far_layers.size(); ++i) {
+				const ArchetypeRuntime::FarLayer &a = existing->second.far_layers[i];
+				const ArchetypeRuntime::FarLayer &b = probe_runtime.far_layers[i];
+				if (String(a.source_path) != String(b.source_path) ||
+						a.proxy_mesh.ptr() != b.proxy_mesh.ptr()) {
+					same_config = false;
+					break;
+				}
+			}
+		}
+		if (!same_config) {
+			ERR_PRINT("bubble_lod: register_archetype() rejected changing the far-visual proxy configuration for existing archetype '" +
+					String(p_name) + "'; choose a new archetype name.");
+			return;
+		}
 		return;
 	}
 
 	// Validate the scene root and capture authored defaults before registering
-	// the name, so a non-Node3D scene leaves no half-registered archetype.
+	// the name, so an invalid scene or proxy map leaves no half-registered archetype.
 	ArchetypeRuntime runtime;
 	runtime.name = p_name;
 	runtime.scene = p_scene;
@@ -371,7 +470,10 @@ void BubbleLODManager::register_archetype(const StringName &p_name, const Ref<Pa
 	runtime.baseline_yaw = runtime.baseline_transform.basis.get_euler().y;
 	runtime.baseline_visible = first->is_visible();
 	runtime.baseline_process_mode = static_cast<int32_t>(first->get_process_mode());
-	extract_far_visual(runtime, first);
+	if (!extract_far_visual(runtime, first, p_far_proxies)) {
+		memdelete(first);
+		return;
+	}
 
 	const int id = sim_.register_archetype_id(p_name);
 	runtime.id = static_cast<uint32_t>(id);
@@ -394,7 +496,7 @@ void BubbleLODManager::register_archetype(const StringName &p_name, const Ref<Pa
 		}
 	} else {
 		// With pool_size 0 the probe still captured the baseline transform and
-		// far-visual mesh/material; it is not part of the pool.
+		// far-visual geometry/materials; it is not part of the pool.
 		memdelete(first);
 	}
 
@@ -451,7 +553,8 @@ int BubbleLODManager::live_node_count() const {
 }
 
 void BubbleLODManager::collect_far_layers(ArchetypeRuntime &r_archetype, Node *p_node, Node *p_root,
-		const Transform3D &p_parent_transform, bool p_ancestors_visible) {
+		const Transform3D &p_parent_transform, bool p_ancestors_visible,
+		std::vector<MeshInstance3D *> &r_source_instances) {
 	if (p_node == nullptr) {
 		return;
 	}
@@ -483,43 +586,58 @@ void BubbleLODManager::collect_far_layers(ArchetypeRuntime &r_archetype, Node *p
 			// The root's own baseline transform is applied per entity, so a
 			// mesh that is the archetype root contributes the identity here.
 			layer.transform = transform;
-			layer.mesh = prepare_far_mesh(mesh, mesh_instance, layer.material_override, layer.material_overlay);
-			layer.local_bounds = layer.mesh->get_aabb();
+			Ref<Material> material_override;
+			Ref<Material> material_overlay;
+			Ref<Mesh> final_mesh;
+			if (!prepare_far_mesh(mesh, mesh, mesh_instance, false,
+					material_override, material_overlay, final_mesh)) {
+				ERR_PRINT("bubble_lod: failed to prepare a source far-visual layer.");
+				return;
+			}
+			layer.mesh = final_mesh;
+			layer.local_bounds = final_mesh->get_aabb();
+			layer.material_override = material_override;
+			layer.material_overlay = material_overlay;
 			r_archetype.far_layers.push_back(std::move(layer));
+			r_source_instances.push_back(mesh_instance);
 		}
 	}
 
 	for (int32_t i = 0; i < p_node->get_child_count(); ++i) {
-		collect_far_layers(r_archetype, p_node->get_child(i), p_root, transform, visible);
+		collect_far_layers(r_archetype, p_node->get_child(i), p_root, transform, visible, r_source_instances);
 	}
 }
 
-Ref<Mesh> BubbleLODManager::prepare_far_mesh(const Ref<Mesh> &p_mesh, const MeshInstance3D *p_instance,
-		Ref<Material> &r_material_override, Ref<Material> &r_material_overlay) {
+bool BubbleLODManager::prepare_far_mesh(const Ref<Mesh> &p_target_mesh, const Ref<Mesh> &p_source_mesh,
+		const MeshInstance3D *p_source_instance, bool p_is_proxy,
+		Ref<Material> &r_material_override, Ref<Material> &r_material_overlay, Ref<Mesh> &r_final_mesh) {
 	r_material_override = Ref<Material>();
-	r_material_overlay = p_instance->get_material_overlay();
+	r_material_overlay = p_source_instance->get_material_overlay();
+	r_final_mesh = p_target_mesh;
 
-	const int32_t surface_count = p_mesh->get_surface_count();
+	const int32_t surface_count = p_source_mesh->get_surface_count();
 	if (surface_count <= 0) {
-		return p_mesh;
+		return true;
 	}
 
 	std::vector<Ref<Material>> active_materials;
 	active_materials.reserve(static_cast<size_t>(surface_count));
-	bool all_match_mesh = true;
+	bool target_matches_active = true;
 	for (int32_t i = 0; i < surface_count; ++i) {
-		Ref<Material> active = p_instance->get_active_material(i);
+		Ref<Material> active = p_source_instance->get_active_material(i);
 		active_materials.push_back(active);
-		if (active != p_mesh->surface_get_material(i)) {
-			all_match_mesh = false;
+		if (p_target_mesh->surface_get_material(i) != active) {
+			target_matches_active = false;
 		}
 	}
-	if (all_match_mesh) {
-		return p_mesh;
+	if (target_matches_active) {
+		return true;
 	}
 
-	// A single material override represents every surface identically, so keep
-	// the shared source mesh instead of duplicating it.
+	// A single valid material override represents every surface identically, so
+	// keep the target mesh (source or authored proxy) and put the shared
+	// material on the layer node. A null shared source material is not allowed
+	// to fall through to a proxy's embedded material; it bakes/clears below.
 	bool all_same = true;
 	for (int32_t i = 1; i < surface_count; ++i) {
 		if (active_materials[i] != active_materials[0]) {
@@ -527,28 +645,141 @@ Ref<Mesh> BubbleLODManager::prepare_far_mesh(const Ref<Mesh> &p_mesh, const Mesh
 			break;
 		}
 	}
-	if (all_same) {
+	if (all_same && active_materials[0].is_valid()) {
 		r_material_override = active_materials[0];
-		return p_mesh;
+		return true;
 	}
 
-	// Different active materials per surface cannot be expressed by one
-	// material_override; bake them onto a private copy of the mesh.
-	Ref<Resource> duplicate = p_mesh->duplicate();
+	// Different active materials per surface (or an all-null source material
+	// against a proxy with embedded materials) cannot be expressed by one
+	// material_override; bake/clear them on a private copy of the target mesh.
+	Ref<Resource> duplicate = p_target_mesh->duplicate();
 	Ref<Mesh> baked = duplicate;
 	if (baked.is_null()) {
+		if (p_is_proxy) {
+			ERR_PRINT("bubble_lod: failed to duplicate a far-visual proxy mesh for material mapping.");
+			return false;
+		}
 		ERR_PRINT("bubble_lod: failed to duplicate a far-visual mesh; using the unbaked mesh.");
-		return p_mesh;
+		return true;
 	}
 	for (int32_t i = 0; i < surface_count; ++i) {
 		baked->surface_set_material(i, active_materials[i]);
 	}
-	return baked;
+	r_final_mesh = baked;
+	return true;
 }
 
-void BubbleLODManager::extract_far_visual(ArchetypeRuntime &r_archetype, Node *p_root) {
+bool BubbleLODManager::extract_far_visual(ArchetypeRuntime &r_archetype, Node *p_root, const Dictionary &p_far_proxies) {
 	r_archetype.far_layers.clear();
-	collect_far_layers(r_archetype, p_root, p_root, Transform3D(), true);
+	if (p_root == nullptr) {
+		ERR_PRINT("bubble_lod: cannot extract far visuals without an archetype root.");
+		return false;
+	}
+	std::vector<MeshInstance3D *> source_instances;
+	collect_far_layers(r_archetype, p_root, p_root, Transform3D(), true, source_instances);
+	if (r_archetype.far_layers.size() != source_instances.size()) {
+		ERR_PRINT("bubble_lod: internal far-visual source/layer mismatch.");
+		return false;
+	}
+	for (size_t i = 0; i < source_instances.size(); ++i) {
+		r_archetype.far_layers[i].source_path = p_root->get_path_to(source_instances[i]);
+	}
+	if (p_far_proxies.is_empty()) {
+		return true;
+	}
+
+	std::unordered_map<uint64_t, size_t> source_to_layer;
+	source_to_layer.reserve(source_instances.size());
+	for (size_t i = 0; i < source_instances.size(); ++i) {
+		source_to_layer[static_cast<uint64_t>(source_instances[i]->get_instance_id())] = i;
+	}
+	std::vector<bool> assigned(source_instances.size(), false);
+	const Array keys = p_far_proxies.keys();
+	for (int64_t key_index = 0; key_index < keys.size(); ++key_index) {
+		const Variant key_variant = keys[key_index];
+		if (key_variant.get_type() != Variant::NODE_PATH) {
+			ERR_PRINT("bubble_lod: far_proxies keys for archetype '" + String(r_archetype.name) +
+					"' must be NodePath values relative to the archetype root.");
+			return false;
+		}
+		const NodePath source_path = key_variant;
+		String path_error;
+		if (!validate_proxy_source_path(source_path, path_error)) {
+			ERR_PRINT("bubble_lod: invalid far proxy path '" + String(source_path) + "' for archetype '" +
+					String(r_archetype.name) + "': " + path_error + ".");
+			return false;
+		}
+		const Variant value = p_far_proxies[key_variant];
+		if (value.get_type() != Variant::OBJECT) {
+			ERR_PRINT("bubble_lod: far proxy for path '" + String(source_path) + "' in archetype '" +
+					String(r_archetype.name) + "' must be a non-null Mesh.");
+			return false;
+		}
+		Object *object = value;
+		Mesh *mesh_ptr = Object::cast_to<Mesh>(object);
+		if (mesh_ptr == nullptr) {
+			ERR_PRINT("bubble_lod: far proxy for path '" + String(source_path) + "' in archetype '" +
+					String(r_archetype.name) + "' must be a Mesh resource.");
+			return false;
+		}
+		const Ref<Mesh> proxy_mesh = Ref<Mesh>(mesh_ptr);
+
+		Node *resolved = p_root->get_node_or_null(source_path);
+		if (resolved == nullptr) {
+			ERR_PRINT("bubble_lod: far proxy path '" + String(source_path) + "' does not resolve in archetype '" +
+					String(r_archetype.name) + "'.");
+			return false;
+		}
+		const auto found = source_to_layer.find(static_cast<uint64_t>(resolved->get_instance_id()));
+		if (found == source_to_layer.end()) {
+			ERR_PRINT("bubble_lod: far proxy path '" + String(source_path) + "' in archetype '" +
+					String(r_archetype.name) + "' is not a visible static MeshInstance3D source layer (hidden or ineligible nodes cannot be mapped).");
+			return false;
+		}
+		const size_t layer_index = found->second;
+		if (assigned[layer_index]) {
+			ERR_PRINT("bubble_lod: multiple far proxy paths resolve to the same source mesh in archetype '" +
+					String(r_archetype.name) + "' ('" + String(source_path) + "').");
+			return false;
+		}
+		MeshInstance3D *source_instance = source_instances[layer_index];
+		const Ref<Mesh> source_mesh = source_instance->get_mesh();
+		if (source_mesh.is_null()) {
+			ERR_PRINT("bubble_lod: far proxy path '" + String(source_path) + "' source has no mesh.");
+			return false;
+		}
+		const int32_t source_surface_count = source_mesh->get_surface_count();
+		const int32_t proxy_surface_count = proxy_mesh->get_surface_count();
+		if (source_surface_count <= 0 || proxy_surface_count <= 0 || proxy_surface_count != source_surface_count) {
+			ERR_PRINT("bubble_lod: far proxy for path '" + String(source_path) + "' in archetype '" +
+					String(r_archetype.name) + "' must have the same non-zero surface count as the source (" +
+					String::num_int64(source_surface_count) + "), got " +
+					String::num_int64(proxy_surface_count) + ".");
+			return false;
+		}
+		String bounds_error;
+		if (!validate_proxy_bounds(proxy_mesh, bounds_error)) {
+			ERR_PRINT("bubble_lod: invalid far proxy bounds for path '" + String(source_path) +
+					"' in archetype '" + String(r_archetype.name) + "': " + bounds_error + ".");
+			return false;
+		}
+		Ref<Material> material_override;
+		Ref<Material> material_overlay;
+		Ref<Mesh> final_mesh;
+		if (!prepare_far_mesh(proxy_mesh, source_mesh, source_instance, true,
+				material_override, material_overlay, final_mesh)) {
+			return false;
+		}
+		ArchetypeRuntime::FarLayer &layer = r_archetype.far_layers[layer_index];
+		layer.proxy_mesh = proxy_mesh;
+		layer.mesh = final_mesh;
+		layer.local_bounds = final_mesh->get_aabb();
+		layer.material_override = material_override;
+		layer.material_overlay = material_overlay;
+		assigned[layer_index] = true;
+	}
+	return true;
 }
 
 MultiMeshInstance3D *BubbleLODManager::far_layer_instance(const ArchetypeRuntime::FarLayer &p_layer) const {
