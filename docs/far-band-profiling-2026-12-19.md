@@ -1,5 +1,8 @@
 # Phase 2B-3 far-band profiling and dirty-tracking design (2026-12-19)
 
+> **Historical baseline/design report (kept as written at design review time).** The Phase 2B-3 implementation, correctness verification, profiling rerun and rendered benchmarks are recorded in [`far-band-dirty-tracking-2026-12-19.md`](far-band-dirty-tracking-2026-12-19.md), with raw evidence in [`evidence/2026-12-19-far-band-dirty/`](evidence/2026-12-19-far-band-dirty/profile-summary.md). The "not implemented" status statements below describe the earlier design-review snapshot only; the profiling baseline commands/evidence remain the historical Phase 2B-2 baseline.
+
+
 Status: **Phase 0-3 complete; stopped for design review. No dirty-tracking or upload optimization has been implemented.**
 
 - Baseline repository HEAD at audit start: `c8aa0826827a6fdc396fd67de6fca91bcdcbdb8b` (`main`, matching `origin/main`; no commits after the Phase 2B-2 docs commit).
