@@ -40,6 +40,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--counts", default="10000,25000,50000,100000")
     parser.add_argument("--archetypes", default="single,multi")
     parser.add_argument("--scenarios", default="active_only,frozen_no_far,frozen_far,mixed")
+    parser.add_argument("--far-geometry", choices=["source", "proxy"], default="source",
+                        help="Far visuals use the source mesh (source) or authored proxy meshes (proxy)")
     parser.add_argument("--trials", type=int, default=3)
     parser.add_argument("--warmup", type=float, default=1.5)
     parser.add_argument("--duration", type=float, default=3.0)
@@ -155,6 +157,7 @@ def main() -> int:
         "counts": counts,
         "archetypes": archetypes,
         "scenarios": scenarios,
+        "far_geometry": args.far_geometry,
         "trials": args.trials,
         "trial_start": args.trial_start,
         "warmup_s": args.warmup,
@@ -176,7 +179,7 @@ def main() -> int:
                 if line.strip():
                     existing_records.append(json.loads(line))
     completed_keys = {
-        (int(r["count"]), r["archetype"], r["scenario"], int(r["trial"]))
+        (r.get("far_geometry", "source"), int(r["count"]), r["archetype"], r["scenario"], int(r["trial"]))
         for r in existing_records
         if r.get("exit_code") == 0 and (r.get("result") or {}).get("ok")
     }
@@ -190,10 +193,35 @@ def main() -> int:
 
     # Verification preflight is done once per invocation in a fresh process.
     if not args.skip_verify:
-        if (args.resume and verify_output_path.exists()
-                and "[verify-summary] PASS" in verify_output_path.read_text(encoding="utf-8", errors="replace")):
+        verify_text = (verify_output_path.read_text(encoding="utf-8", errors="replace")
+                       if verify_output_path.exists() else "")
+        verify_pass_marker = ("FAR_PROXY_PARITY_SUMMARY PASS"
+                              if args.far_geometry == "proxy" else "[verify-summary] PASS")
+        if (args.resume and (
+                verify_pass_marker in verify_text
+                or ("[verify-summary] PASS" in verify_text and args.far_geometry == "source"))):
             reused_verify = True
             print("[runner] reusing existing verification PASS output", flush=True)
+        elif args.far_geometry == "proxy":
+            verify_cmd = [
+                str(godot),
+                "--path", "demo",
+                "--rendering-method", method,
+                "--resolution", RESOLUTION,
+                "--audio-driver", "Dummy",
+                "--script", "res://test/far_proxy_parity.gd",
+            ]
+            code, output, elapsed = run_command(verify_cmd, args.timeout)
+            header = (
+                f"===== VERIFY_PROXY backend={args.backend} commit={commit} =====\n"
+                f"COMMAND: {shlex.join(verify_cmd)}\n"
+                f"exit_code={code} wall_seconds={elapsed:.2f}\n\n"
+            )
+            verify_output_path.write_text(header + output, encoding="utf-8")
+            if code != 0 or "FAR_PROXY_PARITY_SUMMARY PASS" not in output:
+                print(f"[runner] proxy verification FAILED (exit {code}); see verify-output.txt", flush=True)
+                return 1
+            print(f"[runner] proxy verification PASS ({elapsed:.1f}s)", flush=True)
         else:
             verify_cmd = base_cmd + ["--verify-only", f"--commit={commit}"]
             code, output, elapsed = run_command(verify_cmd, args.timeout)
@@ -226,7 +254,7 @@ def main() -> int:
             for archetype in archetypes:
                 for scenario in scenarios:
                     for trial in range(args.trial_start, args.trial_start + args.trials):
-                        key = (int(count), archetype, scenario, int(trial))
+                        key = (args.far_geometry, int(count), archetype, scenario, int(trial))
                         if args.resume and key in completed_keys:
                             skipped += 1
                             continue
@@ -235,6 +263,7 @@ def main() -> int:
                             "--verify=0",
                             f"--scenario={scenario}",
                             f"--archetype={archetype}",
+                            f"--far-geometry={args.far_geometry}",
                             f"--count={count}",
                             f"--warmup={args.warmup}",
                             f"--duration={args.duration}",
@@ -244,8 +273,8 @@ def main() -> int:
                             f"--trial={trial}",
                         ]
                         print(
-                            f"[runner] {run_index} backend={args.backend} count={count} archetype={archetype} "
-                            f"scenario={scenario} trial={trial}",
+                            f"[runner] {run_index} backend={args.backend} far_geometry={args.far_geometry} "
+                            f"count={count} archetype={archetype} scenario={scenario} trial={trial}",
                             flush=True,
                         )
                         code, output, elapsed = run_command(cmd, args.timeout)
@@ -262,6 +291,7 @@ def main() -> int:
                             "count": count,
                             "archetype": archetype,
                             "scenario": scenario,
+                            "far_geometry": args.far_geometry,
                             "trial": trial,
                             "command": shlex.join(cmd),
                             "exit_code": code,

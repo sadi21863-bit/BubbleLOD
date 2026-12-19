@@ -23,6 +23,7 @@ extends SceneTree
 ## See docs/performance.md and tools/run_rendered_benchmark.py.
 
 const FarCases = preload("res://test/far_visual_cases.gd")
+const ProxyCases = preload("res://test/far_proxy_cases.gd")
 
 const DEFAULT_COUNT := 10000
 const DEFAULT_WARMUP_SECONDS := 1.5
@@ -47,6 +48,7 @@ const ARCHETYPES := ["single", "multi"]
 var _arg_count := DEFAULT_COUNT
 var _arg_archetype := "single"
 var _arg_scenario := "mixed"
+var _arg_far_geometry := "source"
 var _arg_warmup := DEFAULT_WARMUP_SECONDS
 var _arg_duration := DEFAULT_DURATION_SECONDS
 var _arg_min_samples := DEFAULT_MIN_SAMPLES
@@ -66,7 +68,18 @@ var _scene: PackedScene = null
 var _expected_active_meshes_per_entity := 1
 var _expected_far_layers := 1
 var _total_meshes_in_scene := 1
-var _triangles_per_entity := 0
+var _far_geometry := "source"
+var _far_proxies: Dictionary = {}
+var _active_primitives_per_entity := 0
+var _far_primitives_per_entity := 0
+var _far_layer_primitives: Array = []
+var _source_layer_primitives: Array = []
+var _expected_far_layer_surfaces: Array = []
+var _layer_uses_proxy: Array = []
+var _layer_paths: Array = []
+var _source_mesh_ids: Array = []
+var _proxy_mesh_ids: Array = []
+var _proxy_layer_count := 0
 var _expected_active := 0
 var _expected_far := 0
 var _expected_frozen_outside := 0
@@ -174,6 +187,8 @@ func _parse_args() -> bool:
 			_arg_count = int(arg.trim_prefix("--count="))
 		elif arg.begins_with("--archetype="):
 			_arg_archetype = arg.trim_prefix("--archetype=")
+		elif arg.begins_with("--far-geometry="):
+			_arg_far_geometry = arg.trim_prefix("--far-geometry=")
 		elif arg.begins_with("--scenario="):
 			_arg_scenario = arg.trim_prefix("--scenario=")
 		elif arg.begins_with("--warmup="):
@@ -210,6 +225,9 @@ func _parse_args() -> bool:
 		return false
 	if not SCENARIOS.has(_arg_scenario):
 		printerr("[render-error] --scenario must be one of ", SCENARIOS)
+		return false
+	if _arg_far_geometry != "source" and _arg_far_geometry != "proxy":
+		printerr("[render-error] --far-geometry must be source or proxy")
 		return false
 	if _arg_warmup < 0.0 or _arg_duration <= 0.0:
 		printerr("[render-error] --warmup must be >= 0 and --duration > 0")
@@ -251,23 +269,125 @@ func _collect_all_meshes(node: Node, result: Array) -> void:
 		_collect_all_meshes(child, result)
 
 
-func _inspect_scene(scene: PackedScene) -> Dictionary:
+func _mesh_surface_primitive_type(mesh: Mesh, surface: int) -> int:
+	if mesh.has_method("surface_get_primitive_type"):
+		return int(mesh.call("surface_get_primitive_type", surface))
+	if mesh is PrimitiveMesh:
+		# Built-in PrimitiveMesh subclasses generate indexed triangle-list
+		# surfaces. Their packed array buffers still supply the element count.
+		return Mesh.PRIMITIVE_TRIANGLES
+	# Custom/imported Mesh implementations without public primitive-type
+	# metadata expose triangle lists through get_faces(); use array buffers
+	# when available and fall back to triangle-list semantics.
+	return Mesh.PRIMITIVE_TRIANGLES
+
+
+func _mesh_surface_element_count(mesh: Mesh, surface: int) -> int:
+	var arrays: Array = mesh.surface_get_arrays(surface)
+	if arrays.is_empty():
+		return 0
+	var indices = arrays[Mesh.ARRAY_INDEX]
+	if indices != null and (indices as PackedInt32Array).size() > 0:
+		return (indices as PackedInt32Array).size()
+	var vertices = arrays[Mesh.ARRAY_VERTEX]
+	if vertices != null:
+		return (vertices as PackedVector3Array).size()
+	return 0
+
+
+func _primitive_count_from_elements(primitive_type: int, elements: int) -> int:
+	match primitive_type:
+		Mesh.PRIMITIVE_POINTS:
+			return elements
+		Mesh.PRIMITIVE_LINES:
+			return elements / 2
+		Mesh.PRIMITIVE_LINE_STRIP:
+			return maxi(0, elements - 1)
+		Mesh.PRIMITIVE_TRIANGLES:
+			return elements / 3
+		Mesh.PRIMITIVE_TRIANGLE_STRIP:
+			return maxi(0, elements - 2)
+	return 0
+
+
+func _mesh_primitive_count(mesh: Mesh) -> int:
+	if mesh == null:
+		return 0
+	var total := 0
+	for surface in mesh.get_surface_count():
+		var primitive_type := _mesh_surface_primitive_type(mesh, surface)
+		var elements := _mesh_surface_element_count(mesh, surface)
+		total += _primitive_count_from_elements(primitive_type, elements)
+	return total
+
+
+func _mesh_primitive_types(mesh: Mesh) -> Array:
+	var types: Array = []
+	if mesh == null:
+		return types
+	for surface in mesh.get_surface_count():
+		types.append(_mesh_surface_primitive_type(mesh, surface))
+	return types
+
+
+func _inspect_scene(scene: PackedScene, far_proxies: Dictionary = {}) -> Dictionary:
 	var fresh := scene.instantiate()
 	var visible: Array = FarCases.visible_mesh_instances(fresh)
 	var all_meshes: Array = _all_mesh_instances(fresh)
 	var visible_mesh_count: int = visible.size()
 	var visible_surface_counts: Array = []
-	var visible_triangle_count := 0
+	var active_primitives := 0
+	var far_primitives_by_layer: Array = []
+	var source_primitives_by_layer: Array = []
+	var layer_uses_proxy: Array = []
+	var layer_paths: Array = []
+	var source_mesh_ids: Array = []
+	var proxy_mesh_ids: Array = []
+	var expected_layer_surfaces: Array = []
+	var expected_layer_primitive_types: Array = []
+	var proxy_layers_configured := 0
 	for node in visible:
 		var mi := node as MeshInstance3D
-		visible_surface_counts.append(mi.mesh.get_surface_count() if mi.mesh != null else 0)
-		if mi.mesh != null:
-			visible_triangle_count += mi.mesh.get_faces().size() / 3
+		var path: NodePath = fresh.get_path_to(mi)
+		var source_mesh: Mesh = mi.mesh
+		var source_surfaces: int = source_mesh.get_surface_count() if source_mesh != null else 0
+		var source_prims := _mesh_primitive_count(source_mesh)
+		active_primitives += source_prims
+		visible_surface_counts.append(source_surfaces)
+		source_primitives_by_layer.append(source_prims)
+		layer_paths.append(String(path))
+		source_mesh_ids.append(source_mesh.get_instance_id() if source_mesh != null else 0)
+		var proxy_mesh: Mesh = far_proxies.get(path, null) as Mesh
+		layer_uses_proxy.append(proxy_mesh != null)
+		proxy_mesh_ids.append(proxy_mesh.get_instance_id() if proxy_mesh != null else 0)
+		if proxy_mesh != null:
+			proxy_layers_configured += 1
+			far_primitives_by_layer.append(_mesh_primitive_count(proxy_mesh))
+			expected_layer_surfaces.append(proxy_mesh.get_surface_count())
+			expected_layer_primitive_types.append(_mesh_primitive_types(proxy_mesh))
+		else:
+			far_primitives_by_layer.append(source_prims)
+			expected_layer_surfaces.append(source_surfaces)
+			expected_layer_primitive_types.append(_mesh_primitive_types(source_mesh))
+	var far_primitives := 0
+	for value in far_primitives_by_layer:
+		far_primitives += int(value)
 	var info := {
 		"visible_meshes": visible_mesh_count,
 		"all_meshes": all_meshes.size(),
 		"visible_surface_counts": visible_surface_counts,
-		"visible_triangles": visible_triangle_count,
+		"visible_triangles": active_primitives,
+		"active_primitives": active_primitives,
+		"far_primitives": far_primitives,
+		"far_layer_primitives": far_primitives_by_layer,
+		"source_layer_primitives": source_primitives_by_layer,
+		"layer_uses_proxy": layer_uses_proxy,
+		"layer_paths": layer_paths,
+		"source_mesh_ids": source_mesh_ids,
+		"proxy_mesh_ids": proxy_mesh_ids,
+		"expected_layer_surfaces": expected_layer_surfaces,
+		"expected_layer_primitive_types": expected_layer_primitive_types,
+		"proxy_layers_configured": proxy_layers_configured,
 	}
 	fresh.free()
 	return info
@@ -278,13 +398,29 @@ func _build_scenario() -> bool:
 	_world_build_start_usec = Time.get_ticks_usec()
 	_mem_before = _memory_snapshot()
 	_scene = _scene_for_archetype(_arg_archetype)
-	var scene_info := _inspect_scene(_scene)
+	_far_geometry = _arg_far_geometry
+	_far_proxies = ProxyCases.benchmark_proxy_map(_arg_archetype) if _far_geometry == "proxy" else {}
+	var scene_info := _inspect_scene(_scene, _far_proxies)
 	_expected_active_meshes_per_entity = int(scene_info["visible_meshes"])
 	_expected_far_layers = _expected_active_meshes_per_entity
 	_total_meshes_in_scene = int(scene_info["all_meshes"])
-	_triangles_per_entity = int(scene_info["visible_triangles"])
-	if _expected_active_meshes_per_entity < 1 or _triangles_per_entity <= 0:
-		_errors.append("archetype has no visible triangle mesh")
+	_active_primitives_per_entity = int(scene_info["active_primitives"])
+	_far_primitives_per_entity = int(scene_info["far_primitives"])
+	_far_layer_primitives = (scene_info["far_layer_primitives"] as Array).duplicate()
+	_source_layer_primitives = (scene_info["source_layer_primitives"] as Array).duplicate()
+	_expected_far_layer_surfaces = (scene_info["expected_layer_surfaces"] as Array).duplicate()
+	_layer_uses_proxy = (scene_info["layer_uses_proxy"] as Array).duplicate()
+	_layer_paths = (scene_info["layer_paths"] as Array).duplicate()
+	_source_mesh_ids = (scene_info["source_mesh_ids"] as Array).duplicate()
+	_proxy_mesh_ids = (scene_info["proxy_mesh_ids"] as Array).duplicate()
+	_proxy_layer_count = int(scene_info["proxy_layers_configured"])
+	if _expected_active_meshes_per_entity < 1 or _active_primitives_per_entity <= 0 or _far_primitives_per_entity <= 0:
+		_errors.append("archetype has no visible renderable primitives")
+		return false
+	if _far_geometry == "proxy" and _proxy_layer_count != _expected_far_layers:
+		_errors.append("benchmark proxy map does not cover every visible layer (%d/%d)" % [
+			_proxy_layer_count, _expected_far_layers
+		])
 		return false
 
 	_world = Node3D.new()
@@ -313,7 +449,7 @@ func _build_scenario() -> bool:
 	_manager.pool_max_size = 0
 
 	var register_start := Time.get_ticks_usec()
-	_manager.register_archetype("b", _scene, 0)
+	_manager.register_archetype("b", _scene, 0, _far_proxies)
 	_register_ms = float(Time.get_ticks_usec() - register_start) / 1000.0
 
 	var rng := RandomNumberGenerator.new()
@@ -451,6 +587,10 @@ func _collect_structure(stats: Dictionary) -> Dictionary:
 		"layer_visible_counts": [],
 		"layer_instance_counts": [],
 		"layer_surface_counts": [],
+		"layer_primitives": [],
+		"layer_mesh_ids": [],
+		"proxy_layers_verified": 0,
+		"proxy_verified": true,
 		"hidden_far_layers_with_instances": 0,
 		"visible_empty_far_layers": 0,
 		"spot_checked_active_roots": 0,
@@ -532,6 +672,8 @@ func _inspect_far_layer(layer: MultiMeshInstance3D, result: Dictionary) -> void:
 	(result["layer_visible_counts"] as Array).append(visible_count)
 	(result["layer_instance_counts"] as Array).append(instance_count)
 	(result["layer_surface_counts"] as Array).append(surfaces)
+	(result["layer_primitives"] as Array).append(_mesh_primitive_count(mm.mesh))
+	(result["layer_mesh_ids"] as Array).append(mm.mesh.get_instance_id())
 	if visible_count < 0 or visible_count > instance_count:
 		_errors.append("far layer %s visible_instance_count %d outside 0..%d" % [
 			layer.name, visible_count, instance_count
@@ -612,12 +754,53 @@ func _check_structure(structure: Dictionary, stats: Dictionary, phase_label: Str
 		_errors.append("%s hidden far layer retains visible instances" % phase_label)
 	if int(structure["visible_empty_far_layers"]) != 0:
 		_errors.append("%s visible far layer has zero instances" % phase_label)
+	var layer_primitives: Array = structure.get("layer_primitives", [])
+	var layer_mesh_ids: Array = structure.get("layer_mesh_ids", [])
+	var layer_surface_counts: Array = structure.get("layer_surface_counts", [])
+	var proxy_layers_verified := 0
+	var proxy_check_ok := true
+	if far_visual > 0:
+		if layer_primitives.size() != _expected_far_layers \
+				or layer_surface_counts.size() != _expected_far_layers \
+				or layer_mesh_ids.size() != _expected_far_layers:
+			proxy_check_ok = false
+			_errors.append("%s far layer metadata counts do not match expected %d layers" % [
+				phase_label, _expected_far_layers
+			])
+		for layer_index in mini(layer_primitives.size(), _expected_far_layers):
+			var expected_prims := int(_far_layer_primitives[layer_index])
+			if int(layer_primitives[layer_index]) != expected_prims:
+				proxy_check_ok = false
+				_errors.append("%s far layer %d primitive count %d != expected %d" % [
+					phase_label, layer_index, int(layer_primitives[layer_index]), expected_prims
+				])
+			if int(layer_surface_counts[layer_index]) != int(_expected_far_layer_surfaces[layer_index]):
+				proxy_check_ok = false
+				_errors.append("%s far layer %d surface count %d != expected %d" % [
+					phase_label, layer_index, int(layer_surface_counts[layer_index]),
+					int(_expected_far_layer_surfaces[layer_index])
+				])
+			if bool(_layer_uses_proxy[layer_index]):
+				if int(layer_mesh_ids[layer_index]) == int(_source_mesh_ids[layer_index]):
+					proxy_check_ok = false
+					_errors.append("%s far layer %d still uses its source mesh instead of the configured proxy" % [
+						phase_label, layer_index
+					])
+				else:
+					proxy_layers_verified += 1
+		if _proxy_layer_count > 0 and proxy_layers_verified != _proxy_layer_count:
+			proxy_check_ok = false
+			_errors.append("%s proxy layers verified %d != configured %d" % [
+				phase_label, proxy_layers_verified, _proxy_layer_count
+			])
+	structure["proxy_layers_verified"] = proxy_layers_verified
+	structure["proxy_verified"] = proxy_check_ok
 	var active_visible_meshes := int(structure["active_visible_mesh_instances"])
 	var visible_mm_instances := int(structure["visible_multimesh_instances"])
 	structure["frozen_outside_far_entities"] = frozen - far_visual
 	structure["rendered_instances"] = active_visible_meshes + visible_mm_instances
 	structure["visible_scene_objects"] = active_visible_meshes + visible_far_layers
-	structure["expected_primitives"] = (active + far_visual) * _triangles_per_entity
+	structure["expected_primitives"] = active * _active_primitives_per_entity + far_visual * _far_primitives_per_entity
 	return _errors.is_empty()
 
 
@@ -887,6 +1070,14 @@ func _finalize_measurement(now: int) -> void:
 		"spot_check_ok": bool(_measure_counts.get("spot_check_ok", false)),
 		"primitives": int(prim_stats["p50"]) if prim_stats["p50"] != null else -1,
 		"primitives_expected": expected_primitives,
+		"far_geometry": _far_geometry,
+		"active_primitives_per_entity": _active_primitives_per_entity,
+		"far_primitives_per_entity": _far_primitives_per_entity,
+		"far_layer_primitives_expected": _far_layer_primitives.duplicate(),
+		"far_layer_primitives_actual": _measure_counts.get("layer_primitives", []),
+		"far_proxy_layers_configured": _proxy_layer_count,
+		"far_proxy_layers_verified": int(_measure_counts.get("proxy_layers_verified", 0)),
+		"far_proxy_verification_passed": bool(_measure_counts.get("proxy_verified", false)),
 		"primitives_range": [int(prim_stats["min"]) if prim_stats["min"] != null else -1,
 			int(prim_stats["max"]) if prim_stats["max"] != null else -1],
 		"draw_calls": int(draw_stats["p50"]) if draw_stats["p50"] != null else -1,
@@ -1069,6 +1260,11 @@ func _workload_info() -> Dictionary:
 	return {
 		"scenario": _arg_scenario,
 		"archetype": _arg_archetype,
+		"far_geometry": _far_geometry,
+		"far_proxy_layers_configured": _proxy_layer_count,
+		"far_layer_paths": _layer_paths,
+		"far_layer_uses_proxy": _layer_uses_proxy,
+		"primitive_counting": "Mesh surface primitive types and array/index element counts",
 		"entity_count": _arg_count,
 		"field_half_extent": FIELD_HALF_EXTENT,
 		"seed": FIELD_SEED,
@@ -1086,7 +1282,11 @@ func _workload_info() -> Dictionary:
 		"pool_max_size": 0,
 		"archetype_total_mesh_instances": _total_meshes_in_scene,
 		"archetype_visible_mesh_instances_per_entity": _expected_active_meshes_per_entity,
-		"archetype_visible_triangles_per_entity": _triangles_per_entity,
+		"active_primitives_per_entity": _active_primitives_per_entity,
+		"far_primitives_per_entity": _far_primitives_per_entity,
+		"source_layer_primitives": _source_layer_primitives,
+		"far_layer_primitives_expected": _far_layer_primitives,
+		"expected_far_layer_surface_counts": _expected_far_layer_surfaces,
 		"expected_far_layers": _expected_far_layers,
 		"measurement_clock": "wall_clock_frame_post_draw",
 		"simulation_driver": "benchmark fixed-step accumulator calls debug_force_tick() at 30 Hz in process_frame, max 4 ticks/frame; manager _physics_process disabled",
@@ -1104,9 +1304,9 @@ func _print_success(result: Dictionary) -> void:
 	var gpu: Dictionary = result["gpu_frame_time"]
 	var mem: Dictionary = result["memory"]
 	var renderer: Dictionary = result["environment"]["renderer"]
-	print("[render-run] commit=%s trial=%d scenario=%s archetype=%s count=%d" % [
+	print("[render-run] commit=%s trial=%d scenario=%s archetype=%s far_geometry=%s count=%d" % [
 		result["commit"], int(result["trial"]), workload["scenario"],
-		workload["archetype"], int(workload["entity_count"])
+		workload["archetype"], workload["far_geometry"], int(workload["entity_count"])
 	])
 	print("[render-config] godot=%s driver=%s method=%s adapter=%s api=%s" % [
 		result["environment"]["godot_version"], renderer["driver"], renderer["method"],
@@ -1133,6 +1333,12 @@ func _print_success(result: Dictionary) -> void:
 		int(counts["visible_multimesh_instances"]), int(counts["rendered_instances"]),
 		int(counts["visible_scene_objects"]), int(counts["renderer_objects_monitor"]),
 		int(counts["draw_calls"]), int(counts["primitives"]), int(counts["primitives_expected"])
+	])
+	print("[render-proxy] geometry=%s configured_layers=%d verified_layers=%d active_primitives_per_entity=%d far_primitives_per_entity=%d layer_primitives=%s proxy_verified=%s" % [
+		String(counts["far_geometry"]), int(counts["far_proxy_layers_configured"]),
+		int(counts["far_proxy_layers_verified"]), int(counts["active_primitives_per_entity"]),
+		int(counts["far_primitives_per_entity"]), str(_far_layer_primitives),
+		str(bool(counts["far_proxy_verification_passed"]))
 	])
 	print("[render-frame] avg_fps=%s one_percent_low_fps=%s frame_ms mean=%.4f p50=%.4f p95=%.4f p99=%.4f max=%.4f" % [
 		_fmt(ft["average_fps"]), _fmt(ft["one_percent_low_fps"]),

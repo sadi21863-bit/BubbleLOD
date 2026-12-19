@@ -43,6 +43,10 @@ METRICS = {
     "samples": "workload.samples",
     "measurement_s": "workload.measurement_elapsed_seconds",
     "warmup_s": "workload.warmup_seconds_actual",
+    "register_ms": "workload.register_ms",
+    "spawn_ms": "workload.spawn_ms",
+    "setup_tick_ms": "workload.setup_tick_ms",
+    "setup_total_ms": "workload.setup_total_ms",
     "average_fps": "frame_time.average_fps",
     "one_percent_low_fps": "frame_time.one_percent_low_fps",
     "frame_mean_ms": "frame_time.ms.mean",
@@ -82,6 +86,10 @@ COUNTS_METRICS = {
     "primitives": "counts.primitives",
     "expected_primitives": "counts.primitives_expected",
     "renderer_objects_monitor": "counts.renderer_objects_monitor",
+    "active_primitives_per_entity": "counts.active_primitives_per_entity",
+    "far_primitives_per_entity": "counts.far_primitives_per_entity",
+    "proxy_configured_layers": "counts.far_proxy_layers_configured",
+    "proxy_verified_layers": "counts.far_proxy_layers_verified",
 }
 
 MEMORY_METRICS = {
@@ -135,12 +143,19 @@ def summarize(records: list[dict]) -> dict:
     groups: dict[tuple, list[dict]] = defaultdict(list)
     for rec in records:
         backend = rec["backend"]
-        key = (backend, int(rec["count"]), rec["archetype"], rec["scenario"])
+        result = rec.get("result") or {}
+        geometry = get_path(result, "workload.far_geometry") or rec.get("far_geometry") or "source"
+        key = (backend, str(geometry), int(rec["count"]), rec["archetype"], rec["scenario"])
         groups[key].append(rec)
 
     cells: list[dict] = []
-    for key in sorted(groups, key=lambda k: (0 if k[0] == "forward_plus" else 1, k[0], k[1], k[2], k[3])):
-        backend, count, archetype, scenario = key
+    geometry_order = {"source": 0, "proxy": 1}
+    for key in sorted(groups, key=lambda k: (
+            0 if k[0] == "forward_plus" else 1,
+            k[0],
+            geometry_order.get(k[1], 2),
+            k[2], k[3], k[4])):
+        backend, geometry, count, archetype, scenario = key
         recs = sorted(groups[key], key=lambda r: int(r["trial"]))
         successful = [r for r in recs if r.get("result") and r["result"].get("ok")]
         label = backend_labels.get(backend) or (
@@ -151,6 +166,7 @@ def summarize(records: list[dict]) -> dict:
             "backend": backend,
             "render_method": recs[0].get("render_method"),
             "commit": recs[0].get("commit"),
+            "far_geometry": geometry,
             "count": count,
             "archetype": archetype,
             "scenario": scenario,
@@ -158,6 +174,7 @@ def summarize(records: list[dict]) -> dict:
             "trials_ok": len(successful),
             "trial_numbers": [int(r["trial"]) for r in recs],
             "gpu_available": None,
+            "proxy_verified": None,
             "metrics": {},
             "counts": {},
             "memory": {},
@@ -184,6 +201,10 @@ def summarize(records: list[dict]) -> dict:
                 continue
             gpu_available = bool(get_path(res, "gpu_frame_time.available"))
             cell["gpu_available"] = gpu_available if cell["gpu_available"] is None else (cell["gpu_available"] and gpu_available)
+            proxy_ok = get_path(res, "counts.far_proxy_verification_passed")
+            if proxy_ok is not None:
+                proxy_ok = bool(proxy_ok)
+                cell["proxy_verified"] = proxy_ok if cell["proxy_verified"] is None else (cell["proxy_verified"] and proxy_ok)
             tv = {
                 "trial": int(rec["trial"]),
                 "wall_s": rec.get("wall_seconds"),
@@ -279,6 +300,7 @@ def render_markdown(summary: dict) -> str:
     lines.append(f"- Cells: {len(cells)} (medians across independent trial processes; see summary.json for trial ranges)")
     lines.append("- Frame/CPU/GPU values are milliseconds per presented frame. GPU `unavailable` means the backend exposes no GPU timer (JSON null, not zero).")
     lines.append("- Draw calls and object monitors are raw Godot renderer counters; rendered instances are validated visible geometry instances (active visible meshes + visible MultiMesh per-layer instances).")
+    lines.append("- Geometry `source` = far visuals use original source meshes; `proxy` = far visuals use authored proxy meshes from the registered NodePath map (active nodes still use source meshes). `Reg ms`/`Setup ms` are one-time registration and world setup costs.")
     lines.append("")
     for label in backends:
         b_cells = [c for c in cells if c["backend_label"] == label]
@@ -293,8 +315,8 @@ def render_markdown(summary: dict) -> str:
         lines.append("")
         lines.append("### Frame timing and CPU/GPU")
         lines.append("")
-        lines.append("| Count | Archetype | Scenario | OK/N | Samples | Avg FPS | 1% low FPS | Frame p50 | Frame p95 | Frame p99 | Frame max | CPU mean | CPU render mean | Sim mean | GPU mean | GPU p95 |")
-        lines.append("|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+        lines.append("| Count | Archetype | Geometry | Scenario | OK/N | Samples | Avg FPS | 1% low FPS | Frame p50 | Frame p95 | Frame p99 | Frame max | CPU mean | CPU render mean | Sim mean | GPU mean | GPU p95 | Reg ms | Setup ms |")
+        lines.append("|---:|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
         for c in b_cells:
             if c["trials_ok"] == 0:
                 gpu_note = "-"
@@ -309,7 +331,7 @@ def render_markdown(summary: dict) -> str:
                 gpu_note = "-"
                 gpu_p95 = "-"
             lines.append(
-                f"| {c['count']} | {c['archetype']} | {c['scenario']} | {c['trials_ok']}/{c['trials_requested']} | "
+                f"| {c['count']} | {c['archetype']} | {c['far_geometry']} | {c['scenario']} | {c['trials_ok']}/{c['trials_requested']} | "
                 f"{fmt_num(cell_median(c, 'metrics', 'samples'), 1)} | "
                 f"{fmt_num(cell_median(c, 'metrics', 'average_fps'), 2)} | "
                 f"{fmt_num(cell_median(c, 'metrics', 'one_percent_low_fps'), 2)} | "
@@ -320,16 +342,18 @@ def render_markdown(summary: dict) -> str:
                 f"{fmt_num(cell_median(c, 'metrics', 'cpu_mean_ms'), 3)} | "
                 f"{fmt_num(cell_median(c, 'metrics', 'cpu_render_mean_ms'), 3)} | "
                 f"{fmt_num(cell_median(c, 'metrics', 'sim_cpu_mean_ms'), 3)} | "
-                f"{gpu_note} | {gpu_p95} |"
+                f"{gpu_note} | {gpu_p95} | "
+                f"{fmt_num(cell_median(c, 'metrics', 'register_ms'), 2)} | "
+                f"{fmt_num(cell_median(c, 'metrics', 'setup_total_ms'), 1)} |"
             )
         lines.append("")
         lines.append("### Population, draw calls, rendered instances and memory")
         lines.append("")
-        lines.append("| Count | Archetype | Scenario | Active | Far visual | Frozen outside | Active meshes | Visible MM layers | Visible MM instances | Rendered instances | Draw calls | Primitives | Static delta MB | Video delta MB |")
-        lines.append("|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+        lines.append("| Count | Archetype | Geometry | Scenario | Active | Far visual | Frozen outside | Active meshes | Visible MM layers | Visible MM instances | Rendered instances | Draw calls | Primitives | Expected primitives | Static delta MB | Video delta MB |")
+        lines.append("|---:|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
         for c in b_cells:
             lines.append(
-                f"| {c['count']} | {c['archetype']} | {c['scenario']} | "
+                f"| {c['count']} | {c['archetype']} | {c['far_geometry']} | {c['scenario']} | "
                 f"{fmt_int(cell_median(c, 'counts', 'active'))} | "
                 f"{fmt_int(cell_median(c, 'counts', 'far_visual'))} | "
                 f"{fmt_int(cell_median(c, 'counts', 'frozen_outside_far'))} | "
@@ -339,6 +363,7 @@ def render_markdown(summary: dict) -> str:
                 f"{fmt_int(cell_median(c, 'counts', 'rendered_instances'))} | "
                 f"{fmt_int(cell_median(c, 'counts', 'draw_calls'))} | "
                 f"{fmt_int(cell_median(c, 'counts', 'primitives'))} | "
+                f"{fmt_int(cell_median(c, 'counts', 'expected_primitives'))} | "
                 f"{fmt_mb(cell_median(c, 'memory', 'static_delta_bytes'))} | "
                 f"{fmt_mb(cell_median(c, 'memory', 'video_delta_bytes'))} |"
             )
@@ -351,7 +376,7 @@ def render_markdown(summary: dict) -> str:
                 for f in c["failed_runs"]:
                     detail = "; ".join(f["result_errors"]) if f["result_errors"] else (f["parse_error"] or "")
                     lines.append(
-                        f"- {c['count']} / {c['archetype']} / {c['scenario']} trial {f['trial']}: "
+                        f"- {c['count']} / {c['archetype']} / {c['far_geometry']} / {c['scenario']} trial {f['trial']}: "
                         f"exit={f['exit_code']} wall={fmt_num(f['wall_seconds'], 1)}s"
                         + (f" ({detail})" if detail else "")
                     )
