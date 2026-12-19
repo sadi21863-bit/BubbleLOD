@@ -1,6 +1,6 @@
 # Far-band clean fast path and incremental dirty tracking (Phase 2B-3, 2026-12-19)
 
-Status: **Implementation, audit fixes, independent-review follow-up, correctness verification, profiling, windowed parity and focused continuous-focus benchmarking complete locally. Prior branch head `de8bbdd` was pushed and CI-green; review-follow-up commits `48868d9` (code/tests) and `6a3df4f` (benchmark scenario) plus the documentation/evidence commit remain local pending explicit push authorization; no merge or release.** Fix commit `ff36652` addressed the earlier audit findings in section 9. Section 10 records resolution of the six independent review findings, the continuous-focus benchmark against original baseline `c8aa082`, and final verification. Raw historical benchmark evidence was not altered by the review fixes.
+Status: **Implementation, audit fixes, first and second independent-review follow-up, release-build continuous-focus validation and final local verification complete. Remote head `d99f0ce` is pushed and CI-green (runs `50519412089` / `50519417748`, 14/14 jobs each). Subsequent local commits `7756f4f` (release benchmark/evidence), `963bf4f` (test-script BOM removal) and this documentation/evidence commit are unpushed pending explicit authorization; no merge or release.** Fix commit `ff36652` addressed the earlier audit findings in section 9. Section 10 records the first review follow-up; section 11 closes the second independent review comments with release-build timing evidence, release assertion verification and documentation corrections. Raw historical benchmark evidence was not altered by later fixes.
 
 Starting point: `1ea2757` (`docs: record far-band profiling baseline and dirty-tracking design`), with `origin/main` at `c8aa082`. The approved profiling baseline and design are in [`far-band-profiling-2026-12-19.md`](far-band-profiling-2026-12-19.md) and [`evidence/2026-12-19-far-band-profiling/`](evidence/2026-12-19-far-band-profiling/profiling-summary.md).
 
@@ -265,7 +265,7 @@ The review requested changes after `de8bbdd`. Local code commit **`48868d9`** re
 
 ### 10.1 Finding 1 - visibility source of truth and load/clear reset
 
-- **Fix:** `reset_far_runtime_tracking()` now inspects actual far-layer nodes, hides any visible layer (including one re-shown by a lifecycle reset hook after `clear_world()`'s initial `hide_far_visuals()`), and computes `far_visuals_hidden_` from real node visibility. `set_far_layer_visibility()` skips redundant `set_visible()` calls when a layer is already in the desired state. `hide_far_visuals_if_needed()` treats real layer-node visibility as the source of truth: when the cached flag says hidden it checks layers, reconciles any stale visible layer through `hide_far_visuals()`, and otherwise performs the bookkeeping path without visibility writes. Clean ticks stay on the existing zero-work fast path.
+- **Fix:** `reset_far_runtime_tracking()` now inspects actual far-layer nodes, hides any visible layer (including one re-shown by a lifecycle reset hook after `clear_world()`'s initial `hide_far_visuals()`), and computes `far_visuals_hidden_` from real node visibility. `set_far_layer_visibility()` skips redundant `set_visible()` calls when a layer is already in the desired state, so `visibility_writes` and `visibility_changes` now both count actual state changes. `hide_far_visuals_if_needed()` treats real layer-node visibility as the source of truth: when the cached flag says hidden it performs an O(layers) read-only visibility inspection, reconciles any stale visible layer through `hide_far_visuals()`, and otherwise does bookkeeping with no full-capacity scan, transform writes, uploads, AABB changes or visibility writes. Clean focus-resolved ticks stay on the existing zero-work fast path after their O(archetypes + layers) read-only validation.
 - **Regression:** T28 adds a realistic load/clear probe. An active entity uses the lifecycle-probe script with the new opt-in `reveal_far_visuals_on_reset` property (`demo/test/far_visibility_probe.tscn` + `lifecycle_probe.gd`); its `_bubble_lod_reset_state()` re-shows the far layer while `load_world()` is clearing the old world. The regression asserts the layer is hidden immediately after load (runtime reset reconciled it), then externally re-shows the layer and asserts a no-resolvable-focus tick hides it once (`visibility_writes=1`, `visibility_changes=1`, `slots_scanned=0`), and a second no-focus tick performs zero writes and zero scans while the layer stays hidden. Existing clean-tick zero-work assertions in T26/T28 remain green.
 - **Original failure:** against the untouched `de8bbdd` DLL, three new T28 checks fail (visibility/reset, NaN membership and NaN focus), while all 246 prior checks still pass. Log: [`tests-original-de8bbdd-expected-failures.txt`](evidence/2026-12-19-far-band-review/tests-original-de8bbdd-expected-failures.txt). The same suite passes **249/249** on the fixed build.
 
@@ -298,10 +298,10 @@ The review requested changes after `de8bbdd`. Local code commit **`48868d9`** re
 - **Fix:** added shared `far_band_contains()` positive finite predicate (requires finite slot yaw, finite squared distance, and `activate_sq < dist_sq <= far_sq`) and used it in the normal/profiling full-rebuild collection paths, incremental moving-slot scan, and debug dense-membership invariant validation. Non-finite focus is treated as unresolvable by `resolve_focus()` (validated with `is_finite_vector()`), so far visuals hide once and activation/deactivation transitions are skipped without an always-unequal NaN focus comparison causing full rebuilds. Non-finite frozen positions are never activated; non-finite active positions deactivate on the next tick. Finite positions/yaws retain old behavior.
 - **Regression:** T28 spawns a finite far member plus NaN-position, NaN-yaw and NaN-velocity members. It asserts the first full rebuild includes only the finite member (`far_entities=1`), buffer floats are all finite, the next clean tick has zero scans/transforms/uploads/AABB updates, a later finite movement uses incremental updates with `slots_scanned=0`, NaN focus hides the layer once with zero scans/rebuild loop and the second NaN-focus tick has zero visibility writes/scans, and restoring finite focus rebuilds the finite member. This check fails against `de8bbdd` and passes after the fix.
 
-### 10.7 Continuous-focus benchmark versus baseline `c8aa082`
+### 10.7 Continuous-focus benchmark versus baseline `c8aa082` (initial `template_debug` extension build)
 
 - **Scenario:** committed `demo/test/benchmark_continuous_focus.gd` (summary tool `tools/summarize_continuous_focus.py`). A constant far population sits on a 300-340 m ring around the focus; each tick moves focus along a deterministic 20 m circle (`FOCUS_PHASE_STEP=0.017`), so focus changes every tick. This intentionally exercises the continuous-focus path where Phase 2B-3 invalidates and takes the full-rebuild fallback every tick; focus invalidation architecture is unchanged.
-- **Workload/method:** headless Godot 4.7.2-stable, count 10,000 and 50,000, single/multi, 3 independent fresh-process trials per cell, baseline `c8aa082` vs current `6a3df4f` alternating order to reduce drift. 20 warmup ticks; 200 measured ticks with stage profiling disabled for normal tick timings; separate 120-tick profiling window for counters. Host: Windows 10.0.19045, AMD A9-9420 Radeon R5 5 Compute Cores 2C+3G (2 logical CPUs), headless; 8GB physical reported. Raw logs/JSON/summary: [`continuous-focus/`](evidence/2026-12-19-far-band-review/continuous-focus/) (`summary.md`, `summary.json`, 24 trial logs).
+- **Workload/method:** headless Godot 4.7.2-stable editor console, count 10,000 and 50,000, single/multi, 3 independent fresh-process trials per cell, baseline `c8aa082` vs current `6a3df4f` alternating order to reduce drift; extension builds were `template_debug` (`-O2 -DDEBUG_ENABLED`). 20 warmup ticks; 200 measured ticks with stage profiling disabled for normal tick timings; separate 120-tick profiling window for counters. Host: Windows 10.0.19045, AMD A9-9420 Radeon R5 5 Compute Cores 2C+3G (2 logical CPUs), headless; 8GB physical reported. Raw logs/JSON/summary: [`continuous-focus/`](evidence/2026-12-19-far-band-review/continuous-focus/) (`summary.md`, `summary.json`, 24 trial logs).
 - **Tick times (aggregated 600 samples per cell across 3 trials; nearest-rank p50/p95/p99; milliseconds):**
 
 | Count | Archetype | Label | Mean | p50 | p95 | p99 | Baseline -> current mean delta |
@@ -318,7 +318,7 @@ The review requested changes after `de8bbdd`. Local code commit **`48868d9`** re
 - **Counters (per tick average; total over 360 counter ticks = 3 trials x 120 in each cell):** all cells had **360/360 full rebuilds** (`0` clean, `0` incremental) on both labels, and identical workload counters: 10k slots scanned 16,384; 10k dirty entities/far entities 10,000; 10k transform writes 10,000 single / 20,000 multi; uploads 1/2; upload bytes 786,432 / 1,572,864; AABB updates 1/2. 50k: slots scanned 65,536; dirty/far entities 50,000; transform writes 50,000 single / 100,000 multi; uploads 1/2; upload bytes 3,145,728 / 6,291,456; AABB updates 1/2. Baseline values are derived from its per-tick `far_entities`/`far_layers` and simulator capacity schedule (baseline predates detailed counters); current values are measured counters and matched the derived expectations exactly. JSON contains totals, per-tick values, environment metadata and raw tick samples.
 - **Interpretation:** continuous focus forces the full-rebuild fallback on every tick by design, so clean/dirty savings are unavailable; current is 8.6-17.4% slower on mean tick time in this worst-case path on this host (absolute overhead ~0.25-1.17 ms/tick at 10k-50k), consistent with extra dense-index reset/finite membership checks and defensive preflight bookkeeping in the full path. No focus invalidation architecture was changed. Historical host outliers affected individual max values (e.g., baseline 10k multi max 30.120 ms, baseline 50k single max 25.483 ms); p50/p95/p99 are robust to those rare spikes. This benchmark complements, and does not replace, the clean/dirty benchmarks in sections 6-7.
 
-### 10.8 Final review-follow-up verification
+### 10.8 First review-follow-up verification (`d99f0ce`/`48868d9`)
 
 Executed locally on the fixed tree (code `48868d9`, benchmark `6a3df4f`; logs under [`docs/evidence/2026-12-19-far-band-review/`](evidence/2026-12-19-far-band-review/)). Builds used the exact SCons `template_debug` compile commands/flags (`-DDEBUG_ENABLED -DNDEBUG`), MinGW-w64 GCC 16.2.0, cpp and Rust linked hybrid; no CI/push was performed for these local commits.
 
@@ -337,3 +337,158 @@ Executed locally on the fixed tree (code `48868d9`, benchmark `6a3df4f`; logs un
 | Original MultiMesh mutation/re-registration contract and macro/CI evidence | Documented sections 5/10.3/10.5; no new public API or CI config needed | `docs/api.md`, `docs/architecture.md`, this report |
 
 Static analysis checks: `git diff --check` clean; no changes to Rust FFI, save format, public API, proxies, or raw historical benchmark evidence. Deferred/open items remain CI execution for the local follow-up commits after explicit push authorization, merge/release approval, and any separate future optimization decision; no spatial chunking or multithreading was started.
+
+## 11. Second independent review follow-up (release validation and clarifications, 2026-12-20)
+
+The second independent review returned **APPROVE WITH NON-BLOCKING COMMENTS**. Its six comments
+(F1-F7) are closed as follows; implementation source behavior was not changed.
+
+### 11.1 F2 - Release-build continuous-focus benchmark (fixed evidence gap)
+
+The initial continuous-focus numbers in section 10.7 were measured with `template_debug`
+extension builds (`DEBUG_ENABLED` defined), so the debug-only membership validator was present;
+those numbers are preserved above as debug measurements and are not treated as release
+performance. The same workload was re-run with release-configured extension builds for both
+labels:
+
+- **Builds:** `template_release` flags from SCons verbose dry-run: `-O3 -DNDEBUG`, no
+  `DEBUG_ENABLED`/`DEV_ENABLED` (`g++` MinGW-w64 GCC 16.2.0). Baseline `c8aa082` release DLL SHA-256
+  `9ec5cc4a...84ed2a`; current `d99f0ce` release DLL SHA-256 `4d8073e9...4204f`. The needed
+  64-object godot-cpp release dependency closure was compiled with the same exact release flags
+  and linked into both labels; no debug-compiled godot-cpp object is linked. Runtime engine was
+  the same official Godot 4.7.2-stable editor console binary (SHA-256
+  `c8f0a6bc...643`, headless) used for the debug benchmark; the release export-template binary
+  was not used because it refuses command-line project paths (path overrides disabled at engine
+  compile time). Exact flags, support-archive method, hashes and assertion evidence are in
+  `docs/evidence/2026-12-19-far-band-review/release-continuous-focus/build-config.md`.
+- **Scenario unchanged:** 10k/50k single/multi; constant 300-340 m ring; focus moves on the 20 m
+  circle every tick; 20 warm-up ticks; 200 measured ticks with profiling disabled; separate
+  120-tick profiling window; 3 fresh-process trials/cell with actual alternating order recorded
+  (trial 1 baseline?current, trial 2 current?baseline, trial 3 baseline?current). Host: Windows
+  10.0.19045, AMD A9-9420 / Radeon R5, 2 logical CPUs, 8 GB physical reported, headless. All
+  24 trial processes exited 0 with `status=ok`, `validation.ok=true`; no matrix trial was
+  discarded or failed. Evidence: `docs/evidence/2026-12-19-far-band-review/release-continuous-focus/`
+  (`raw/` 24 logs, `trials.json`, `run-manifest.json`, `summary.md`, `summary.json`,
+  `methodology.md`, `build-config.md`, `assertion-evidence.txt`).
+- **Release tick times (aggregated 600 samples per cell over 3 trials; nearest-rank p50/p95/p99, ms):**
+
+| Count | Archetype | Baseline mean | Current mean | Mean delta | Baseline p95 | Current p95 | Baseline p99 | Current p99 |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 10,000 | single | 1.367 | 1.434 | +0.067 ms (+4.91%) | 1.532 | 1.575 | 2.051 | 1.762 |
+| 10,000 | multi | 2.717 | 2.806 | +0.089 ms (+3.28%) | 3.227 | 3.414 | 3.701 | 3.897 |
+| 50,000 | single | 6.892 | 7.437 | +0.545 ms (+7.91%) | 7.523 | 8.192 | 8.729 | 9.695 |
+| 50,000 | multi | 13.201 | 13.809 | +0.608 ms (+4.61%) | 14.080 | 15.343 | 15.513 | 16.559 |
+
+- **Per-trial mean values (ms) and variance across the 3 trials:** 10k single baseline
+  [1.349, 1.380, 1.372] var 0.00025, current [1.434, 1.448, 1.421] var 0.00017; 10k multi
+  baseline [2.835, 2.684, 2.632] var 0.01119, current [2.808, 2.810, 2.800] var 0.00003;
+  50k single baseline [6.920, 6.844, 6.911] var 0.00176, current [7.423, 7.405, 7.483] var
+  0.00165; 50k multi baseline [13.293, 13.107, 13.204] var 0.00861, current [13.940, 13.655,
+  13.834] var 0.02081. Per-trial p50/p95/p99/min/max and raw per-tick samples are in
+  `trials.json`; p95/p99 trial ranges are in `summary.md`.
+- **Counters:** all cells had **360/360 full rebuilds**, 0 clean, 0 incremental on both labels.
+  Identical per-tick averages on both (baseline derived from c8aa082 per-tick
+  `far_entities`/`far_layers` and capacity schedule; current measured detailed counters matched
+  derivations exactly): 10k = 16,384 slots scanned, 10,000 dirty/far entities, 10,000 transforms
+  single / 20,000 multi, 1/2 uploads, 786,432/1,572,864 upload bytes, 1/2 AABB updates;
+  50k = 65,536 slots, 50,000 entities, 50,000/100,000 transforms, 1/2 uploads,
+  3,145,728/6,291,456 bytes, 1/2 AABB updates. Current measured `visibility_writes=0` and
+  `visibility_changes=0` per tick in the steady counter window; baseline c8aa082 predates these
+  counters (n/a, not claimed measured).
+- **Outcome A (materially smaller release regression):** the release mean overhead is
+  +3.3% to +7.9% (+0.067 to +0.608 ms), materially smaller than the +8.6% to +17.4% debug
+  deltas in section 10.7. A measurable full-rebuild-path overhead remains in release too; it is
+  reported as a known continuous-focus limitation and no focus-invalidation architecture or
+  implementation optimization was changed. The host is a constrained 2-logical-CPU laptop; no
+  broad hardware claim is made.
+
+**Debug assertion verification (F2/F5):** release preprocessing with the release flags has
+2 occurrences of `validate_far_membership_invariant` (declaration+definition) and 0 of
+`DEV_ASSERT failed`; debug preprocessing has 4 and 33 respectively. The release current and
+baseline DLLs contain 0 `DEV_ASSERT failed`/`FATAL: DEV_ASSERT` strings (debug DLL contains
+12 each). The release current DLL also passed the full headless suite (249/249 PASS). Thus the
+debug-only membership validator is not executed by either release binary; no production
+instrumentation or assertion semantics were changed.
+
+### 11.2 F1 - Defensive incremental fallback remains untested by design
+
+No existing public lifecycle/test fixture can corrupt the internal preflight state without
+mutating production code or adding a public/testing API: structural layer failures are caught
+before the moving scan; moving scan only appends verified dense/state/archetype members; no
+script callback/signal runs between preflight and mutation; and public mutation paths invalidate
+full state or refresh moving tracking. Adding a debug hook for this branch was judged too
+intrusive for a low-priority defensive comment. The branch is documented as defensive-only in
+`docs/architecture.md` and section 10.2, remains untested directly, and surrounding invariants
+are covered by T26/T28, debug invariant assertions, dirty/motion parity, and the 249-test suite.
+No implementation change was made.
+
+### 11.3 F3 - Non-finite position behavior documented (intentional defensive change)
+
+Added concise behavior/limitations notes in `docs/api.md` and `docs/architecture.md` (and
+maintained section 10.6): non-finite focus is unresolvable (transitions skipped, far visuals
+hidden); non-finite frozen positions are excluded from far membership and never activated;
+non-finite slot yaws are excluded from membership via the shared finite predicate; non-finite
+active positions deactivate on the next tick. This does not claim all non-finite state is
+repaired/sanitized. Implementation unchanged.
+
+### 11.4 F4 - UTF-8 BOM removed
+
+`demo/test/run_tests.gd` had a leading UTF-8 BOM (`EF BB BF`). Commit `963bf4f` removes only
+those 3 bytes (168,123 -> 168,120 bytes), preserves content and all 3,346 CRLF line endings;
+`git diff` shows only the first-line BOM change. The script parses and the full post-change
+suites pass.
+
+### 11.5 F5 - `DEV_ASSERT` behavior documented
+
+Added a **Debug-only invariant validation** note to `docs/architecture.md`: the membership
+invariant is asserted under `#ifdef DEBUG_ENABLED` after full rebuilds; `DEV_ASSERT` traps on
+failure rather than attempting runtime recovery; `validate_far_membership_invariant()` costs
+O(capacity + far-band members); `template_release` compiles the assertion out and does not
+execute the validator. Assertion semantics unchanged; release binary verification above
+confirms omission.
+
+### 11.6 F6 - Visibility counters and disabled-tick wording corrected
+
+- Code inspection confirms `set_far_layer_visibility()` returns early when a layer is already in
+  the desired state, so `visibility_writes` and `visibility_changes` both count actual effective
+  visibility changes and are currently equal. Updated `docs/api.md` and `docs/architecture.md`
+  counter descriptions (documentation-only; no profiling API/schema change).
+- Repeated disabled/no-focus ticks with a cached hidden state still perform an O(layers)
+  read-only `is_visible()` inspection to catch externally re-shown layers. They do **not**
+  perform a full-capacity scan, transform/populate work, buffer uploads, AABB updates, or
+  `set_visible()` writes when all layers are hidden. Corrected `docs/architecture.md`,
+  `docs/api.md`, `docs/performance.md` and section 10.1 to distinguish read-only inspection from
+  zero work. Clean focus-resolved ticks retain their zero work after O(archetypes+layers)
+  validation; T26/T28 zero-write/scan assertions remain green.
+
+### 11.7 F7 - NaN velocity tracked but intentionally unchanged
+
+Inspected moving-list logic (`refresh_slot_moving`, `prune_moving_slots`,
+`validate_moving_slot_invariant`) and integration: `v != 0.0f` is true for NaN, so a slot with
+NaN velocity stays in the moving list and its integrated position becomes non-finite; the shared
+finite far predicate excludes it (and `far_membership`/full rebuild excludes it), it produces no
+dirty far transform/upload/AABB work, and each tick only incurs moving-list scan bookkeeping. If
+it was previously far, the next tick membership-change full rebuild removes it. No correctness
+or material performance issue was demonstrated, so implementation is unchanged; documented as
+an observation in `docs/architecture.md` and this section.
+
+### 11.8 Final local verification and CI status
+
+- **Pre-change remote CI (`d99f0ce`):** push run `50519412089` and PR run `50519417748` both
+  completed **success** with all 14 jobs green, including Windows cpp/hybrid builds, MSVC build
+  and tests, CMake, Linux/macOS/Android/Web, determinism, and 4.6/4.8 smoke tests. New local
+  commits below are **unpushed**; no CI run exists for them yet and none is claimed.
+- **Post-change local verification** (logs in `final-verification/`):
+  - Headless Godot 4.7.2 cpp: **249/249 PASS** (T26 8, T27 38, T28 39; 0 failures).
+  - Headless Godot 4.7.2 hybrid: **249/249 PASS**.
+  - Headless Godot 4.6 cpp: **249/249 PASS**.
+  - Headless Godot 4.8 cpp: **249/249 PASS**.
+  - Determinism cpp and hybrid: both `-5838515512877347396`.
+  - Dirty/motion parity: PASS 3/3 each on Forward+/Mobile/Compatibility and Forward+ 4.6/4.8.
+  - Proxy parity: PASS 7/7 each on the same five configurations.
+  - Source parity: PASS 4/4 each on Forward+/Mobile/Compatibility.
+  - `git diff --check`: clean; working tree clean after commit; no historical evidence or raw
+    debug logs modified; no public API/Rust FFI/save format/architecture changes.
+- **Local commit sequence for this finalization:** `7756f4f` (benchmark harness/evidence for
+  release validation), `963bf4f` (BOM removal), followed by this docs/evidence commit. Remote
+  branch remains at `d99f0ce` until explicit push authorization.
