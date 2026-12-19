@@ -840,10 +840,20 @@ void BubbleLODManager::clear_moving_slot(uint32_t p_index) {
 		return;
 	}
 	const size_t pos_size = static_cast<size_t>(pos);
-	const uint32_t last = moving_slots_.back();
-	moving_slots_[pos_size] = last;
-	moving_slot_index_[last] = pos;
-	moving_slots_.pop_back();
+	// Defensive validation: a corrupted/stale inverse index must never drive an
+	// out-of-bounds swap-remove. Clear the mapping even if the vector entry
+	// cannot be matched; later compaction retires any stale vector entry.
+	if (pos_size < moving_slots_.size() && moving_slots_[pos_size] == p_index) {
+		const size_t last_pos = moving_slots_.size() - 1;
+		if (pos_size != last_pos) {
+			const uint32_t last = moving_slots_[last_pos];
+			moving_slots_[pos_size] = last;
+			if (last < moving_slot_index_.size()) {
+				moving_slot_index_[last] = static_cast<int32_t>(pos_size);
+			}
+		}
+		moving_slots_.pop_back();
+	}
 	moving_slot_index_[p_index] = -1;
 }
 
@@ -866,8 +876,96 @@ void BubbleLODManager::refresh_slot_moving(uint32_t p_index) {
 			moving_slots_.push_back(p_index);
 		}
 	} else {
-		clear_moving_slot(p_index);
+		// During the post-integration window of a tick, a FROZEN slot that is
+		// currently tracked may already have moved in this tick's integration.
+		// Retire it only in update_far_visuals() (incremental scan or full
+		// rebuild pruning) so that pending transform/membership work is never
+		// silently discarded by a signal/callback velocity mutation.
+		const bool defer_retirement = integration_completed_ &&
+				moving_slot_index_[p_index] >= 0 &&
+				sim_.state(p_index) == SimState::STATE_FROZEN;
+		if (defer_retirement) {
+			moving_retirement_pending_ = true;
+		} else {
+			clear_moving_slot(p_index);
+		}
 	}
+}
+
+bool BubbleLODManager::prune_moving_slots() {
+	if (moving_slot_index_.size() != sim_.capacity()) {
+		ensure_far_runtime_capacity();
+	}
+	const uint32_t cap = sim_.capacity();
+	const uint8_t *states = sim_.state_data();
+	const float *vel = sim_.velocity_data();
+	const size_t old_count = moving_slots_.size();
+	size_t write_pos = 0;
+	bool changed = false;
+	for (size_t read = 0; read < old_count; ++read) {
+		const uint32_t index = moving_slots_[read];
+		bool keep = false;
+		if (index < cap && states[index] == SimState::STATE_FROZEN) {
+			const size_t base = static_cast<size_t>(index) * 3u;
+			keep = vel[base + 0] != 0.0f || vel[base + 1] != 0.0f || vel[base + 2] != 0.0f;
+		}
+		if (keep) {
+			moving_slots_[write_pos] = index;
+			if (index < moving_slot_index_.size()) {
+				if (moving_slot_index_[index] != static_cast<int32_t>(write_pos)) {
+					changed = true;
+				}
+				moving_slot_index_[index] = static_cast<int32_t>(write_pos);
+			}
+			if (write_pos != read) {
+				changed = true;
+			}
+			++write_pos;
+		} else {
+			if (index < moving_slot_index_.size()) {
+				moving_slot_index_[index] = -1;
+			}
+			changed = true;
+		}
+	}
+	if (write_pos != old_count) {
+		moving_slots_.resize(write_pos);
+		changed = true;
+	}
+	moving_retirement_pending_ = false;
+	return changed;
+}
+
+bool BubbleLODManager::validate_moving_slot_invariant() const {
+	const uint32_t cap = sim_.capacity();
+	if (moving_slot_index_.size() != cap) {
+		return false;
+	}
+	const uint8_t *states = sim_.state_data();
+	const float *vel = sim_.velocity_data();
+	for (size_t pos = 0; pos < moving_slots_.size(); ++pos) {
+		const uint32_t slot = moving_slots_[pos];
+		if (slot >= cap) {
+			return false;
+		}
+		if (moving_slot_index_[slot] != static_cast<int32_t>(pos)) {
+			return false;
+		}
+		if (states[slot] != SimState::STATE_FROZEN) {
+			return false;
+		}
+		const size_t base = static_cast<size_t>(slot) * 3u;
+		if (vel[base + 0] == 0.0f && vel[base + 1] == 0.0f && vel[base + 2] == 0.0f) {
+			return false;
+		}
+	}
+	int64_t indexed_entries = 0;
+	for (int32_t index : moving_slot_index_) {
+		if (index >= 0) {
+			++indexed_entries;
+		}
+	}
+	return indexed_entries == static_cast<int64_t>(moving_slots_.size());
 }
 
 void BubbleLODManager::reset_far_runtime_tracking() {
@@ -901,7 +999,11 @@ void BubbleLODManager::reset_far_runtime_tracking() {
 	}
 	far_has_last_focus_ = false;
 	far_visuals_hidden_ = true;
+	moving_retirement_pending_ = false;
 	invalidate_far_full();
+#ifdef DEBUG_ENABLED
+	DEV_ASSERT(validate_moving_slot_invariant());
+#endif
 }
 
 bool BubbleLODManager::validate_far_membership_invariant(const Vector3 &p_focus) const {
@@ -1013,6 +1115,14 @@ void BubbleLODManager::ensure_far_instances(ArchetypeRuntime &r_archetype) {
 }
 
 void BubbleLODManager::hide_far_visuals(bool p_profile) {
+	if (moving_retirement_pending_) {
+		const bool pruned = prune_moving_slots();
+#ifdef DEBUG_ENABLED
+		if (pruned) {
+			DEV_ASSERT(validate_moving_slot_invariant());
+		}
+#endif
+	}
 	for (auto &entry : archetypes_) {
 		ArchetypeRuntime &archetype = entry.second;
 		archetype.far_indices.clear();
@@ -1037,6 +1147,14 @@ void BubbleLODManager::hide_far_visuals(bool p_profile) {
 
 void BubbleLODManager::hide_far_visuals_if_needed(bool p_profile) {
 	if (far_visuals_hidden_) {
+		if (moving_retirement_pending_) {
+			const bool pruned = prune_moving_slots();
+#ifdef DEBUG_ENABLED
+			if (pruned) {
+				DEV_ASSERT(validate_moving_slot_invariant());
+			}
+#endif
+		}
 		far_has_last_focus_ = false;
 		far_full_rebuild_ = true;
 		return;
@@ -1128,21 +1246,49 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 		bool membership_changed = false;
 		size_t dirty_count = 0;
 		size_t write_pos = 0;
+		bool moving_list_compacted = false;
 		const float *vel = sim_.velocity_data();
-		for (size_t read = 0; read < moving_slots_.size(); ++read) {
+		const size_t moving_count_before = moving_slots_.size();
+		for (size_t read = 0; read < moving_count_before; ++read) {
 			const uint32_t index = moving_slots_[read];
-			bool keep = false;
-			if (index < capacity && states[index] == SimState::STATE_FROZEN) {
+			const bool frozen = index < capacity && states[index] == SimState::STATE_FROZEN;
+			bool keep_for_future = false;
+			if (frozen) {
 				const size_t vb = static_cast<size_t>(index) * 3u;
-				keep = vel[vb + 0] != 0.0f || vel[vb + 1] != 0.0f || vel[vb + 2] != 0.0f;
+				keep_for_future = vel[vb + 0] != 0.0f || vel[vb + 1] != 0.0f || vel[vb + 2] != 0.0f;
 			}
-			if (!keep) {
+			const int32_t old_index = (index < moving_slot_index_.size()) ? moving_slot_index_[index] : -1;
+			if (!frozen) {
+				// A non-frozen entry should have been retired by its state
+				// transition and full invalidation. Drop it defensively and force
+				// a full rebuild so no stale membership can survive.
 				if (index < moving_slot_index_.size()) {
 					moving_slot_index_[index] = -1;
 				}
+				if (old_index >= 0) {
+					moving_list_compacted = true;
+				}
+				membership_changed = true;
 				continue;
 			}
-			moving_slots_[write_pos++] = index;
+			if (keep_for_future) {
+				moving_slots_[write_pos] = index;
+				if (write_pos != read || old_index != static_cast<int32_t>(write_pos)) {
+					if (index < moving_slot_index_.size()) {
+						moving_slot_index_[index] = static_cast<int32_t>(write_pos);
+					}
+					moving_list_compacted = true;
+				}
+				++write_pos;
+			} else {
+				// FROZEN with zero velocity: this slot was tracked for the
+				// integration phase earlier in this tick. Consume it once as
+				// transform-dirty below, then retire it from future moving scans.
+				if (index < moving_slot_index_.size()) {
+					moving_slot_index_[index] = -1;
+				}
+				moving_list_compacted = true;
+			}
 			if (membership_changed) {
 				continue;
 			}
@@ -1173,6 +1319,12 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 			++dirty_count;
 		}
 		moving_slots_.resize(write_pos);
+		moving_retirement_pending_ = false;
+#ifdef DEBUG_ENABLED
+		if (moving_list_compacted) {
+			DEV_ASSERT(validate_moving_slot_invariant());
+		}
+#endif
 
 		if (membership_changed) {
 			invalidate_far_full();
@@ -1449,6 +1601,12 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 	if (profiling) {
 		collect_start = StageClock::now();
 	}
+	const bool moving_list_pruned = prune_moving_slots();
+#ifdef DEBUG_ENABLED
+	if (moving_list_pruned) {
+		DEV_ASSERT(validate_moving_slot_invariant());
+	}
+#endif
 	for (auto &entry : archetypes_) {
 		entry.second.far_indices.clear();
 		entry.second.dirty_far_indices.clear();
@@ -2061,6 +2219,7 @@ void BubbleLODManager::run_tick(float p_delta) {
 		return;
 	}
 	ticking_ = true;
+	integration_completed_ = false;
 
 	const StageClock::time_point tick_start = StageClock::now();
 	const bool profiling = profiling_enabled_;
@@ -2117,8 +2276,10 @@ void BubbleLODManager::run_tick(float p_delta) {
 	if (profiling) {
 		prof_integration_ms_ = stage_elapsed_ms(stage_start);
 	}
+	integration_completed_ = true;
 
 	if (focus_lost_now) {
+		integration_completed_ = false;
 		if (profiling) {
 			stage_start = StageClock::now();
 		}
@@ -2141,6 +2302,7 @@ void BubbleLODManager::run_tick(float p_delta) {
 	// kinematics still advance.
 	Vector3 focus;
 	if (!resolve_focus(focus)) {
+		integration_completed_ = false;
 		hide_far_visuals_if_needed(profiling);
 		const StageClock::time_point tick_end = StageClock::now();
 		sim_ms_last_tick_ = std::chrono::duration<float, std::milli>(tick_end - tick_start).count();
@@ -2293,6 +2455,7 @@ void BubbleLODManager::run_tick(float p_delta) {
 	}
 
 	update_far_visuals(focus);
+	integration_completed_ = false;
 
 	const StageClock::time_point tick_end = StageClock::now();
 	sim_ms_last_tick_ = std::chrono::duration<float, std::milli>(tick_end - tick_start).count();

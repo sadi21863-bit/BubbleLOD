@@ -225,8 +225,10 @@ private:
 	void ensure_far_runtime_capacity();
 	void clear_moving_slot(uint32_t p_index);
 	void refresh_slot_moving(uint32_t p_index);
+	bool prune_moving_slots();
 	void reset_far_runtime_tracking();
 	bool validate_far_membership_invariant(const Vector3 &p_focus) const;
+	bool validate_moving_slot_invariant() const;
 
 	// Watchdog callback. Bound to both slot index and generation so a stale
 	// connection cannot corrupt a recycled slot.
@@ -331,6 +333,13 @@ private:
 	// path that can change slot state or velocity (never edited by Rust itself).
 	std::vector<int32_t> moving_slot_index_;
 	std::vector<uint32_t> moving_slots_;
+	// True between this tick's frozen integration and completion of
+	// update_far_visuals(). During that window a frozen slot whose velocity is
+	// cleared must remain in moving_slots_ until update_far_visuals() consumes
+	// this tick's moved transform; retiring it immediately would lose the only
+	// pending update for a slot whose position changed during integration.
+	bool integration_completed_ = false;
+	bool moving_retirement_pending_ = false;
 	// Per-tick dirty-member root transform scratch (reused, not serialized).
 	std::vector<Basis> far_dirty_root_basis_scratch_;
 	std::vector<Vector3> far_dirty_root_origin_scratch_;

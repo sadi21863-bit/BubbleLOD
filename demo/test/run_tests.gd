@@ -50,6 +50,8 @@ var _t28_vec: Vector3 = Vector3.ZERO
 var _t28_spawned_handle: int = -1
 var _t28_velocity_handle: int = 0
 var _t28_deactivated_count: int = 0
+var _t28_pool_zero_handle: int = 0
+var _t28_pool_exhausted_seen: bool = false
 
 
 func _check(cond: bool, name: String) -> void:
@@ -87,6 +89,12 @@ func _t28_on_deactivated(_index: int, _gen: int) -> void:
 	elif _t28_mode == "velocity":
 		if _t28_velocity_handle != 0:
 			_t28_mgr.set_entity_velocity(_t28_velocity_handle, _t28_vec)
+
+
+func _t28_on_pool_exhausted(_archetype: StringName) -> void:
+	_t28_pool_exhausted_seen = true
+	if _t28_mgr != null and _t28_pool_zero_handle != 0:
+		_t28_mgr.set_entity_velocity(_t28_pool_zero_handle, Vector3.ZERO)
 
 
 func _pool_free(mgr: BubbleLODManager, arch: StringName = &"w") -> int:
@@ -130,6 +138,21 @@ func _point_in_aabb(bounds: AABB, point: Vector3, eps: float = 0.05) -> bool:
 		and point.y >= minimum.y and point.y <= maximum.y
 		and point.z >= minimum.z and point.z <= maximum.z
 	)
+
+
+func _multimesh_contains_origin(mm: MultiMesh, origin: Vector3, eps: float = 0.01) -> bool:
+	if mm == null:
+		return false
+	var buffer: PackedFloat32Array = mm.get_buffer()
+	var count: int = mm.visible_instance_count
+	if count < 0 or buffer.size() < count * 12:
+		return false
+	for i in count:
+		var base := i * 12
+		var instance_origin := Vector3(buffer[base + 3], buffer[base + 7], buffer[base + 11])
+		if instance_origin.distance_to(origin) <= eps:
+			return true
+	return false
 
 
 func _xform_close(a: Transform3D, b: Transform3D, eps: float = 0.003) -> bool:
@@ -2961,6 +2984,144 @@ func _run_tests() -> void:
 	_t28_mode = ""
 	_t28_mgr = null
 	t28_sig_v.free()
+
+	# Pool-exhausted callback during the post-integration activation pass can
+	# clear a tracked moving frozen far member's velocity via the public API.
+	# The moved transform must still be consumed this tick, zero-velocity
+	# entries must retire through moving-list compaction with valid inverse
+	# indices, removals after compaction/slot reuse must stay consistent, and
+	# clean ticks must return to zero far work.
+	var t28_poolz := BubbleLODManager.new()
+	root.add_child(t28_poolz)
+	t28_poolz.activate_radius = 100.0
+	t28_poolz.deactivate_radius = 100.0
+	t28_poolz.spawn_budget_per_frame = 16
+	t28_poolz.far_visual_radius = 450.0
+	t28_poolz.pool_allow_grow = false
+	t28_poolz.register_archetype("dirty_pool", load("res://Wanderer.tscn") as PackedScene, 0)
+	var t28_poolz_m1 := int(t28_poolz.spawn("dirty_pool", Vector3(300.0, 0.0, 0.0), 0.0))
+	var t28_poolz_m2 := int(t28_poolz.spawn("dirty_pool", Vector3(320.0, 0.0, 0.0), 0.0))
+	var t28_poolz_m3 := int(t28_poolz.spawn("dirty_pool", Vector3(340.0, 0.0, 0.0), 0.0))
+	var t28_poolz_near := int(t28_poolz.spawn("dirty_pool", Vector3(50.0, 0.0, 0.0), 0.0))
+	t28_poolz.debug_set_focus(Vector3.ZERO)
+	t28_poolz.debug_force_tick(1.0 / 30.0)
+	var t28_poolz_setup_ok := t28_poolz_m1 != 0 and t28_poolz_m2 != 0 and t28_poolz_m3 != 0 \
+			and t28_poolz_near != 0 and int(t28_poolz.debug_stats().get("far_visual", -1)) == 3
+	_t28_mgr = t28_poolz
+	_t28_pool_exhausted_seen = false
+	_t28_pool_zero_handle = t28_poolz_m1
+	t28_poolz.connect("pool_exhausted", Callable(self, "_t28_on_pool_exhausted"))
+	t28_poolz.set_entity_velocity(t28_poolz_m1, Vector3(3.0, 0.0, 0.0))
+	t28_poolz.set_entity_velocity(t28_poolz_m2, Vector3(3.0, 0.0, 0.0))
+	t28_poolz.set_entity_velocity(t28_poolz_m3, Vector3(3.0, 0.0, 0.0))
+	t28_poolz.set_profiling_enabled(true)
+	t28_poolz.debug_force_tick(1.0 / 30.0)
+	var t28_poolz_node := t28_poolz.get_node_or_null("FarVisual_dirty_pool") as MultiMeshInstance3D
+	var t28_poolz_mm: MultiMesh = t28_poolz_node.multimesh if t28_poolz_node != null else null
+	var t28_poolz_p1: Dictionary = t28_poolz.get_stage_profile()
+	var t28_poolz_pos1: Vector3 = t28_poolz.get_state(t28_poolz_m1).get("position", Vector3.ZERO)
+	var t28_poolz_pos2: Vector3 = t28_poolz.get_state(t28_poolz_m2).get("position", Vector3.ZERO)
+	var t28_poolz_pos3: Vector3 = t28_poolz.get_state(t28_poolz_m3).get("position", Vector3.ZERO)
+	var t28_poolz_aabb1: AABB = t28_poolz_mm.get_custom_aabb() if t28_poolz_mm != null else AABB()
+	_check(
+		t28_poolz_setup_ok and _t28_pool_exhausted_seen and t28_poolz_mm != null
+			and t28_poolz_pos1.distance_to(Vector3(300.1, 0.0, 0.0)) < 0.01
+			and t28_poolz.get_state(t28_poolz_m1).get("velocity", Vector3.ONE).length() < 0.0001
+			and int(t28_poolz_p1.get("slots_scanned", -1)) == 0
+			and int(t28_poolz_p1.get("dirty_entities", -1)) == 3
+			and int(t28_poolz_p1.get("transforms_written", -1)) == 3
+			and int(t28_poolz_p1.get("multi_mesh_uploads", -1)) == 1
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos1)
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos2)
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos3)
+			and _point_in_aabb(t28_poolz_aabb1, t28_poolz_pos1, 0.05)
+			and int(t28_poolz.debug_stats().get("far_visual", -1)) == 3,
+		"T28: pool_exhausted velocity clear still consumes moved slot and retires zero-velocity entry"
+	)
+	_t28_pool_zero_handle = 0
+	t28_poolz.debug_force_tick(1.0 / 30.0)
+	var t28_poolz_p2: Dictionary = t28_poolz.get_stage_profile()
+	var t28_poolz_pos2b: Vector3 = t28_poolz.get_state(t28_poolz_m2).get("position", Vector3.ZERO)
+	var t28_poolz_pos3b: Vector3 = t28_poolz.get_state(t28_poolz_m3).get("position", Vector3.ZERO)
+	_check(
+		int(t28_poolz_p2.get("slots_scanned", -1)) == 0
+			and int(t28_poolz_p2.get("dirty_entities", -1)) == 2
+			and int(t28_poolz_p2.get("transforms_written", -1)) == 2
+			and int(t28_poolz_p2.get("multi_mesh_uploads", -1)) == 1
+			and t28_poolz_mm != null
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos1)
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos2b)
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos3b)
+			and int(t28_poolz.debug_stats().get("far_visual", -1)) == 3,
+		"T28: retained moving entries after compaction keep valid inverse indices"
+	)
+	# Removing the compacted middle entry outside the tick uses swap-remove on
+	# the updated inverse index and must only update the remaining slot.
+	t28_poolz.set_entity_velocity(t28_poolz_m2, Vector3.ZERO)
+	t28_poolz.debug_force_tick(1.0 / 30.0)
+	var t28_poolz_p3: Dictionary = t28_poolz.get_stage_profile()
+	var t28_poolz_pos2c: Vector3 = t28_poolz.get_state(t28_poolz_m2).get("position", Vector3.ZERO)
+	var t28_poolz_pos3c: Vector3 = t28_poolz.get_state(t28_poolz_m3).get("position", Vector3.ZERO)
+	_check(
+		int(t28_poolz_p3.get("slots_scanned", -1)) == 0
+			and int(t28_poolz_p3.get("dirty_entities", -1)) == 1
+			and int(t28_poolz_p3.get("transforms_written", -1)) == 1
+			and int(t28_poolz_p3.get("multi_mesh_uploads", -1)) == 1
+			and t28_poolz_mm != null
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos1)
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos2c)
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos3c)
+			and int(t28_poolz.debug_stats().get("far_visual", -1)) == 3,
+		"T28: moving-list removal after compaction updates inverse index and leaves retained update intact"
+	)
+	# Despawn/free the slot, reuse it for a new far entity, and verify full
+	# rebuild plus slot recycling consistency.
+	var t28_poolz_m2_index := t28_poolz_m2 & 0xFFFFFFFF
+	t28_poolz.despawn(t28_poolz_m2)
+	var t28_poolz_repl := int(t28_poolz.spawn("dirty_pool", Vector3(280.0, 0.0, 0.0), 0.0))
+	t28_poolz.set_entity_velocity(t28_poolz_repl, Vector3(0.0, 0.0, 3.0))
+	t28_poolz.debug_force_tick(1.0 / 30.0)
+	var t28_poolz_p4: Dictionary = t28_poolz.get_stage_profile()
+	var t28_poolz_pos3d: Vector3 = t28_poolz.get_state(t28_poolz_m3).get("position", Vector3.ZERO)
+	var t28_poolz_posr: Vector3 = t28_poolz.get_state(t28_poolz_repl).get("position", Vector3.ZERO)
+	_check(
+		t28_poolz_repl != 0 and (t28_poolz_repl & 0xFFFFFFFF) == t28_poolz_m2_index
+			and int(t28_poolz_p4.get("slots_scanned", -1)) > 0
+			and int(t28_poolz_p4.get("far_entities", -1)) == 3
+			and int(t28_poolz_p4.get("dirty_entities", -1)) == 3
+			and int(t28_poolz_p4.get("transforms_written", -1)) == 3
+			and int(t28_poolz_p4.get("multi_mesh_uploads", -1)) == 1
+			and t28_poolz_mm != null
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos1)
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos3d)
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_posr)
+			and not _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos2c),
+		"T28: slot reuse after moving-list compaction/full rebuild updates all far transforms cleanly"
+	)
+	# Repeated removals of the remaining moving slots, then a clean tick.
+	t28_poolz.set_entity_velocity(t28_poolz_m3, Vector3.ZERO)
+	t28_poolz.set_entity_velocity(t28_poolz_repl, Vector3.ZERO)
+	t28_poolz.debug_force_tick(1.0 / 30.0)
+	var t28_poolz_p5: Dictionary = t28_poolz.get_stage_profile()
+	var t28_poolz_pos3e: Vector3 = t28_poolz.get_state(t28_poolz_m3).get("position", Vector3.ZERO)
+	var t28_poolz_posre: Vector3 = t28_poolz.get_state(t28_poolz_repl).get("position", Vector3.ZERO)
+	_check(
+		int(t28_poolz_p5.get("slots_scanned", -1)) == 0
+			and int(t28_poolz_p5.get("dirty_entities", -1)) == 0
+			and int(t28_poolz_p5.get("transforms_written", -1)) == 0
+			and int(t28_poolz_p5.get("multi_mesh_uploads", -1)) == 0
+			and int(t28_poolz_p5.get("aabb_updates", -1)) == 0
+			and int(t28_poolz_p5.get("visibility_writes", -1)) == 0
+			and t28_poolz_mm != null
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos1)
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos3e)
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_posre)
+			and int(t28_poolz.debug_stats().get("far_visual", -1)) == 3,
+		"T28: repeated moving-list removals and slot reuse preserve zero-work clean ticks"
+	)
+	_t28_mgr = null
+	_t28_pool_zero_handle = 0
+	t28_poolz.free()
 
 	# Bounded AABB growth: periodic exact-bounds refresh after 600 dirty updates.
 	var t28_periodic := BubbleLODManager.new()
