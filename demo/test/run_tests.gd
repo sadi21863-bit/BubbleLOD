@@ -21,15 +21,17 @@ class BadBoundsMesh extends Mesh:
 ## Headless test suite for the bubble_lod extension (BubbleLODManager).
 ## Run with:
 ##   godot --path demo --headless --script res://test/run_tests.gd
-## Exits 0 on success, 1 on any failure. Covers T1-T27: spawn/activation,
+## Exits 0 on success, 1 on any failure. Covers T1-T28: spawn/activation,
 ## hysteresis, budget, pooling and the hard cap, watchdog, despawn/reuse,
 ## save/load/corruption/versioning/fuzzing, time-scale gating, velocity
 ## integration, focus-loss freeze-all, the far-visual band (layers, baked
 ## materials, transforms and mesh-extent bounds), the pooled-node lifecycle
 ## hooks/payload protocol, archetype re-registration rules, external deletion
 ## of manager helper nodes, non-uniform-baseline yaw preservation, optional
-## stage profiling, and authored per-layer far-visual proxies (NodePath
-## matching, source material authority, proxy bounds, validation and reload).
+## stage profiling, authored per-layer far-visual proxies (NodePath matching,
+## source material authority, proxy bounds, validation and reload), and
+## Phase 2B-3 far-band dirty tracking/clean fast path, membership transitions,
+## external recovery, load/clear and signal/hook mutation invalidation.
 ## The suite waits one process frame so the SceneTree root is inside the tree,
 ## then drives every transition explicitly via debug_set_focus() +
 ## debug_force_tick() (T15 awaits real frames to exercise the time policy).
@@ -41,6 +43,15 @@ var _exhausted: bool = false
 var _captured_node: Node3D = null
 var _activated_nodes: Dictionary = {}
 var _focus_lost: bool = false
+# T28 signal-driven mutation hooks.
+var _t28_mgr: BubbleLODManager = null
+var _t28_mode: String = ""
+var _t28_vec: Vector3 = Vector3.ZERO
+var _t28_spawned_handle: int = -1
+var _t28_velocity_handle: int = 0
+var _t28_deactivated_count: int = 0
+var _t28_pool_zero_handle: int = 0
+var _t28_pool_exhausted_seen: bool = false
 
 
 func _check(cond: bool, name: String) -> void:
@@ -62,6 +73,28 @@ func _on_activated(index: int, _gen: int, node: Node3D) -> void:
 
 func _on_focus_lost() -> void:
 	_focus_lost = true
+
+
+func _t28_on_activated(_index: int, _gen: int, node: Node3D) -> void:
+	_captured_node = node
+	_activated_nodes[_index] = node
+	if _t28_mode == "teleport":
+		node.global_position = _t28_vec
+
+
+func _t28_on_deactivated(_index: int, _gen: int) -> void:
+	_t28_deactivated_count += 1
+	if _t28_mode == "spawn":
+		_t28_spawned_handle = int(_t28_mgr.spawn(&"dirty", _t28_vec, 0.4))
+	elif _t28_mode == "velocity":
+		if _t28_velocity_handle != 0:
+			_t28_mgr.set_entity_velocity(_t28_velocity_handle, _t28_vec)
+
+
+func _t28_on_pool_exhausted(_archetype: StringName) -> void:
+	_t28_pool_exhausted_seen = true
+	if _t28_mgr != null and _t28_pool_zero_handle != 0:
+		_t28_mgr.set_entity_velocity(_t28_pool_zero_handle, Vector3.ZERO)
 
 
 func _pool_free(mgr: BubbleLODManager, arch: StringName = &"w") -> int:
@@ -105,6 +138,21 @@ func _point_in_aabb(bounds: AABB, point: Vector3, eps: float = 0.05) -> bool:
 		and point.y >= minimum.y and point.y <= maximum.y
 		and point.z >= minimum.z and point.z <= maximum.z
 	)
+
+
+func _multimesh_contains_origin(mm: MultiMesh, origin: Vector3, eps: float = 0.01) -> bool:
+	if mm == null:
+		return false
+	var buffer: PackedFloat32Array = mm.get_buffer()
+	var count: int = mm.visible_instance_count
+	if count < 0 or buffer.size() < count * 12:
+		return false
+	for i in count:
+		var base := i * 12
+		var instance_origin := Vector3(buffer[base + 3], buffer[base + 7], buffer[base + 11])
+		if instance_origin.distance_to(origin) <= eps:
+			return true
+	return false
 
 
 func _xform_close(a: Transform3D, b: Transform3D, eps: float = 0.003) -> bool:
@@ -1617,6 +1665,10 @@ func _run_tests() -> void:
 		"total_ms", "integration_ms", "activation_scan_ms", "activation_sort_ms",
 		"node_acquire_ms", "activation_ms", "deactivation_ms", "far_collect_ms",
 		"far_transform_bounds_ms", "far_upload_ms",
+		"far_reset_ms", "far_archetype_resolve_ms", "far_slot_collect_ms",
+		"far_layer_prepare_ms", "far_transform_ms", "far_buffer_populate_ms",
+		"far_bounds_ms", "far_buffer_grow_ms", "far_visible_count_ms",
+		"far_buffer_upload_ms", "far_aabb_update_ms", "far_visibility_ms",
 	]
 	var profile_nonnegative := true
 	for key in profile_keys:
@@ -1625,22 +1677,146 @@ func _run_tests() -> void:
 	_check(
 		profile.get("enabled", false) == true and profile_nonnegative
 			and float(profile.get("total_ms", 0.0)) > 0.0
+			and int(profile.get("slots_scanned", -1)) >= 2
+			and int(profile.get("frozen_slots_scanned", -1)) == 1
 			and int(profile.get("far_entities", -1)) == 1
+			and int(profile.get("dirty_entities", -1)) == 1
 			and int(profile.get("far_layers", -1)) == 1
+			and int(profile.get("far_layers_total", -1)) == 1
+			and int(profile.get("transforms_written", -1)) == 1
+			and int(profile.get("multi_mesh_uploads", -1)) == 1
+			and int(profile.get("aabb_updates", -1)) == 1
+			and int(profile.get("buffer_reallocations", -1)) == 1
+			and int(profile.get("buffer_capacity", -1)) == 1
+			and int(profile.get("buffer_upload_bytes", -1)) == 48
+			and int(profile.get("visibility_writes", -1)) == 2
+			and int(profile.get("visibility_changes", -1)) == 2
 			and prof_active_handle != 0 and prof_far_handle != 0
 			and prof_mgr.get_state(prof_active_handle).get("state", "") == "active"
 			and prof_mgr.get_state(prof_far_handle).get("state", "") == "frozen",
-		"T26: enabled stage profile reports the latest tick and far layer counts"
+		"T26: enabled stage profile reports the latest tick and detailed far work counters"
 	)
+	prof_mgr.debug_force_tick(1.0 / 30.0)
+	var unchanged_profile: Dictionary = prof_mgr.get_stage_profile()
+	_check(
+		int(unchanged_profile.get("slots_scanned", -1)) == 0
+			and int(unchanged_profile.get("frozen_slots_scanned", -1)) == 0
+			and int(unchanged_profile.get("far_entities", -1)) == 1
+			and int(unchanged_profile.get("dirty_entities", -1)) == 0
+			and int(unchanged_profile.get("far_layers", -1)) == 0
+			and int(unchanged_profile.get("far_layers_total", -1)) == 1
+			and int(unchanged_profile.get("transforms_written", -1)) == 0
+			and int(unchanged_profile.get("multi_mesh_uploads", -1)) == 0
+			and int(unchanged_profile.get("aabb_updates", -1)) == 0
+			and int(unchanged_profile.get("buffer_reallocations", -1)) == 0
+			and int(unchanged_profile.get("buffer_capacity", -1)) == 0
+			and int(unchanged_profile.get("buffer_upload_bytes", -1)) == 0
+			and int(unchanged_profile.get("visibility_writes", -1)) == 0
+			and int(unchanged_profile.get("visibility_changes", -1)) == 0,
+		"T26: unchanged clean tick performs no far transform/upload/AABB/visibility work"
+	)
+	var prof_far_node := prof_mgr.get_node_or_null("FarVisual_prof") as MultiMeshInstance3D
+	var prof_mm: MultiMesh = prof_far_node.multimesh if prof_far_node != null else null
+	var prof_buffer: PackedFloat32Array = prof_mm.get_buffer() if prof_mm != null else PackedFloat32Array()
+	var prof_aabb: AABB = prof_mm.get_custom_aabb() if prof_mm != null else AABB()
+	var prof_visible_count: int = prof_mm.visible_instance_count if prof_mm != null else -1
+	var prof_node_visible: bool = prof_far_node.visible if prof_far_node != null else false
 	prof_mgr.set_profiling_enabled(false)
 	var cleared_profile: Dictionary = prof_mgr.get_stage_profile()
 	_check(
 		cleared_profile.get("enabled", true) == false
 			and float(cleared_profile.get("total_ms", -1.0)) == 0.0
-			and int(cleared_profile.get("far_layers", -1)) == 0,
+			and float(cleared_profile.get("far_transform_ms", -1.0)) == 0.0
+			and int(cleared_profile.get("far_layers", -1)) == 0
+			and int(cleared_profile.get("far_layers_total", -1)) == 0
+			and int(cleared_profile.get("transforms_written", -1)) == 0
+			and int(cleared_profile.get("multi_mesh_uploads", -1)) == 0,
 		"T26: disabling stage profiling clears the recorded values"
 	)
+	prof_mgr.debug_force_tick(1.0 / 30.0)
+	var disabled_far_node := prof_mgr.get_node_or_null("FarVisual_prof") as MultiMeshInstance3D
+	var disabled_mm: MultiMesh = disabled_far_node.multimesh if disabled_far_node != null else null
+	var disabled_profile: Dictionary = prof_mgr.get_stage_profile()
+	_check(
+		prof_mm != null and disabled_mm != null
+			and disabled_mm.get_buffer() == prof_buffer
+			and disabled_mm.get_custom_aabb() == prof_aabb
+			and disabled_mm.visible_instance_count == prof_visible_count
+			and disabled_far_node.visible == prof_node_visible
+			and disabled_profile.get("enabled", true) == false
+			and float(disabled_profile.get("total_ms", -1.0)) == 0.0
+			and float(disabled_profile.get("far_transform_ms", -1.0)) == 0.0,
+		"T26: disabled profiling path emits identical far data and stays zeroed"
+	)
 	prof_mgr.free()
+
+	# T26b: more than one profiling chunk (300 > 256) and non-power-of-two
+	# far count inside a 512-capacity buffer.
+	var prof_many := BubbleLODManager.new()
+	root.add_child(prof_many)
+	prof_many.activate_radius = 150.0
+	prof_many.deactivate_radius = 180.0
+	prof_many.spawn_budget_per_frame = 4
+	prof_many.far_visual_radius = 450.0
+	prof_many.pool_allow_grow = false
+	prof_many.register_archetype("prof_many", load("res://Wanderer.tscn") as PackedScene, 0)
+	var prof_many_handles: Array = []
+	for i in 300:
+		prof_many_handles.append(int(prof_many.spawn("prof_many", Vector3(200.0 + float(i) * 0.5, 0.0, 0.0), 0.0)))
+	prof_many.debug_set_focus(Vector3.ZERO)
+	prof_many.set_profiling_enabled(true)
+	prof_many.debug_force_tick(1.0 / 30.0)
+	var many_profile: Dictionary = prof_many.get_stage_profile()
+	var many_far := prof_many.get_node_or_null("FarVisual_prof_many") as MultiMeshInstance3D
+	var many_mm: MultiMesh = many_far.multimesh if many_far != null else null
+	_check(
+		int(many_profile.get("slots_scanned", -1)) == 512
+			and int(many_profile.get("frozen_slots_scanned", -1)) == 300
+			and int(many_profile.get("far_entities", -1)) == 300
+			and int(many_profile.get("dirty_entities", -1)) == 300
+			and int(many_profile.get("far_layers", -1)) == 1
+			and int(many_profile.get("transforms_written", -1)) == 300
+			and int(many_profile.get("multi_mesh_uploads", -1)) == 1
+			and int(many_profile.get("aabb_updates", -1)) == 1
+			and int(many_profile.get("buffer_reallocations", -1)) == 1
+			and int(many_profile.get("buffer_capacity", -1)) == 512
+			and int(many_profile.get("buffer_upload_bytes", -1)) == 512 * 12 * 4
+			and many_mm != null and many_mm.instance_count == 512
+			and many_mm.visible_instance_count == 300,
+		"T26: profiling split handles multiple chunks and capacity padding"
+	)
+	prof_many.set_entity_velocity(int(prof_many_handles[0]), Vector3(0.0, 0.0, 3.0))
+	prof_many.debug_force_tick(1.0 / 30.0)
+	var many_sparse_profile: Dictionary = prof_many.get_stage_profile()
+	_check(
+		int(many_sparse_profile.get("slots_scanned", -1)) == 0
+			and int(many_sparse_profile.get("frozen_slots_scanned", -1)) == 1
+			and int(many_sparse_profile.get("far_entities", -1)) == 300
+			and int(many_sparse_profile.get("dirty_entities", -1)) == 1
+			and int(many_sparse_profile.get("far_layers", -1)) == 1
+			and int(many_sparse_profile.get("transforms_written", -1)) == 1
+			and int(many_sparse_profile.get("multi_mesh_uploads", -1)) == 1
+			and int(many_sparse_profile.get("buffer_capacity", -1)) == 512
+			and int(many_sparse_profile.get("buffer_upload_bytes", -1)) == 512 * 12 * 4
+			and int(many_sparse_profile.get("buffer_reallocations", -1)) == 0,
+		"T26: sparse moving member uses incremental dirty update without full scan"
+	)
+	for handle in prof_many_handles:
+		prof_many.set_entity_velocity(int(handle), Vector3(0.0, 0.0, 3.0))
+	prof_many.debug_force_tick(1.0 / 30.0)
+	var many_all_moving_profile: Dictionary = prof_many.get_stage_profile()
+	_check(
+		int(many_all_moving_profile.get("slots_scanned", -1)) == 0
+			and int(many_all_moving_profile.get("frozen_slots_scanned", -1)) == 300
+			and int(many_all_moving_profile.get("far_entities", -1)) == 300
+			and int(many_all_moving_profile.get("dirty_entities", -1)) == 300
+			and int(many_all_moving_profile.get("far_layers", -1)) == 1
+			and int(many_all_moving_profile.get("transforms_written", -1)) == 300
+			and int(many_all_moving_profile.get("multi_mesh_uploads", -1)) == 1
+			and int(many_all_moving_profile.get("buffer_upload_bytes", -1)) == 512 * 12 * 4,
+		"T26: all-moving incremental path handles multiple 256-entity chunks"
+	)
+	prof_many.free()
 
 	# T27: authored far-visual proxies (Phase 2B-1). Source geometry stays on
 	# active nodes; explicit NodePath proxy maps replace only far layers with
@@ -2145,6 +2321,879 @@ func _run_tests() -> void:
 	)
 	load_plain_mgr.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(proxy_save_path))
+
+	# T28: far-band dirty tracking, clean fast path, incremental membership-stable
+	# updates, bounded conservative bounds, layer recovery, radius/focus/load and
+	# signal-driven mutation invalidation (Phase 2B-3).
+	var t28_single := BubbleLODManager.new()
+	root.add_child(t28_single)
+	t28_single.activate_radius = 0.0
+	t28_single.deactivate_radius = 0.0
+	t28_single.spawn_budget_per_frame = 16
+	t28_single.far_visual_radius = 450.0
+	t28_single.pool_allow_grow = false
+	t28_single.register_archetype("t28_single", load("res://Wanderer.tscn") as PackedScene, 0)
+	var t28_h_a := int(t28_single.spawn("t28_single", Vector3(300.0, 0.0, 0.0), 0.0))
+	var t28_h_b := int(t28_single.spawn("t28_single", Vector3(0.0, 0.0, 300.0), 0.0))
+	t28_single.debug_set_focus(Vector3.ZERO)
+	t28_single.debug_force_tick(1.0 / 30.0)
+	var t28_far_single := t28_single.get_node_or_null("FarVisual_t28_single") as MultiMeshInstance3D
+	var t28_mm_single: MultiMesh = t28_far_single.multimesh if t28_far_single != null else null
+	var t28_setup_aabb: AABB = t28_mm_single.get_custom_aabb() if t28_mm_single != null else AABB()
+	t28_single.set_profiling_enabled(true)
+	t28_single.debug_force_tick(1.0 / 30.0)
+	var t28_clean_profile: Dictionary = t28_single.get_stage_profile()
+	_check(
+		t28_h_a != 0 and t28_h_b != 0 and t28_mm_single != null
+			and int(t28_clean_profile.get("slots_scanned", -1)) == 0
+			and int(t28_clean_profile.get("frozen_slots_scanned", -1)) == 0
+			and int(t28_clean_profile.get("far_entities", -1)) == 2
+			and int(t28_clean_profile.get("dirty_entities", -1)) == 0
+			and int(t28_clean_profile.get("far_layers", -1)) == 0
+			and int(t28_clean_profile.get("far_layers_total", -1)) == 1
+			and int(t28_clean_profile.get("transforms_written", -1)) == 0
+			and int(t28_clean_profile.get("multi_mesh_uploads", -1)) == 0
+			and int(t28_clean_profile.get("aabb_updates", -1)) == 0
+			and int(t28_clean_profile.get("buffer_upload_bytes", -1)) == 0
+			and int(t28_clean_profile.get("visibility_writes", -1)) == 0
+			and t28_mm_single.get_custom_aabb() == t28_setup_aabb
+			and int(t28_single.debug_stats().get("far_visual", -1)) == 2,
+		"T28: clean unchanged tick skips all far scan/transform/bounds/upload/AABB/visibility work"
+	)
+	t28_single.set_entity_velocity(t28_h_a, Vector3(3.0, 0.0, 0.0))
+	t28_single.debug_force_tick(1.0 / 30.0)
+	var t28_sparse_profile: Dictionary = t28_single.get_stage_profile()
+	var t28_sparse_aabb: AABB = t28_mm_single.get_custom_aabb()
+	_check(
+		int(t28_sparse_profile.get("slots_scanned", -1)) == 0
+			and int(t28_sparse_profile.get("frozen_slots_scanned", -1)) == 1
+			and int(t28_sparse_profile.get("far_entities", -1)) == 2
+			and int(t28_sparse_profile.get("dirty_entities", -1)) == 1
+			and int(t28_sparse_profile.get("far_layers", -1)) == 1
+			and int(t28_sparse_profile.get("transforms_written", -1)) == 1
+			and int(t28_sparse_profile.get("multi_mesh_uploads", -1)) == 1
+			and int(t28_sparse_profile.get("aabb_updates", -1)) == 1
+			and int(t28_sparse_profile.get("buffer_reallocations", -1)) == 0
+			and int(t28_sparse_profile.get("buffer_capacity", -1)) == 2
+			and int(t28_sparse_profile.get("buffer_upload_bytes", -1)) == 2 * 12 * 4
+			and t28_sparse_aabb.size.x > t28_setup_aabb.size.x + 0.01
+			and int(t28_single.debug_stats().get("far_visual", -1)) == 2,
+		"T28: sparse movement updates one dirty member, expands conservative bounds and uploads full buffer"
+	)
+	t28_single.set_entity_velocity(t28_h_a, Vector3.ZERO)
+	t28_single.debug_force_tick(1.0 / 30.0)
+	var t28_settled_profile: Dictionary = t28_single.get_stage_profile()
+	_check(
+		int(t28_settled_profile.get("dirty_entities", -1)) == 0
+			and int(t28_settled_profile.get("transforms_written", -1)) == 0
+			and int(t28_settled_profile.get("multi_mesh_uploads", -1)) == 0
+			and int(t28_settled_profile.get("aabb_updates", -1)) == 0
+			and t28_mm_single.get_custom_aabb() == t28_sparse_aabb,
+		"T28: stopping sparse movement returns to zero-work clean ticks"
+	)
+	t28_single.free()
+
+	# Multi-layer incremental update: one dirty entity updates each layer and
+	# uploads each affected layer's full buffer.
+	var t28_multi := BubbleLODManager.new()
+	root.add_child(t28_multi)
+	t28_multi.activate_radius = 0.0
+	t28_multi.deactivate_radius = 0.0
+	t28_multi.spawn_budget_per_frame = 16
+	t28_multi.far_visual_radius = 450.0
+	t28_multi.pool_allow_grow = false
+	t28_multi.register_archetype("t28_multi", FarCases.make_multi_mesh_scene(), 0)
+	var t28_m1 := int(t28_multi.spawn("t28_multi", Vector3(300.0, 0.0, 0.0), 0.1))
+	t28_multi.spawn("t28_multi", Vector3(0.0, 0.0, 300.0), 0.2)
+	t28_multi.spawn("t28_multi", Vector3(0.0, 0.0, -300.0), 0.3)
+	t28_multi.debug_set_focus(Vector3.ZERO)
+	t28_multi.debug_force_tick(1.0 / 30.0)
+	var t28_multi_node_1 := t28_multi.get_node_or_null("FarVisual_t28_multi") as MultiMeshInstance3D
+	var t28_multi_node_2 := t28_multi.get_node_or_null("FarVisual_t28_multi_2") as MultiMeshInstance3D
+	var t28_multi_aabb_1: AABB = t28_multi_node_1.multimesh.get_custom_aabb() if t28_multi_node_1 != null else AABB()
+	var t28_multi_aabb_2: AABB = t28_multi_node_2.multimesh.get_custom_aabb() if t28_multi_node_2 != null else AABB()
+	t28_multi.set_profiling_enabled(true)
+	t28_multi.set_entity_velocity(t28_m1, Vector3(3.0, 0.0, 0.0))
+	t28_multi.debug_force_tick(1.0 / 30.0)
+	var t28_multi_profile: Dictionary = t28_multi.get_stage_profile()
+	_check(
+		t28_m1 != 0 and t28_multi_node_1 != null and t28_multi_node_2 != null
+			and int(t28_multi_profile.get("slots_scanned", -1)) == 0
+			and int(t28_multi_profile.get("far_entities", -1)) == 3
+			and int(t28_multi_profile.get("dirty_entities", -1)) == 1
+			and int(t28_multi_profile.get("far_layers", -1)) == 2
+			and int(t28_multi_profile.get("far_layers_total", -1)) == 2
+			and int(t28_multi_profile.get("transforms_written", -1)) == 2
+			and int(t28_multi_profile.get("multi_mesh_uploads", -1)) == 2
+			and int(t28_multi_profile.get("aabb_updates", -1)) == 2
+			and int(t28_multi_profile.get("buffer_capacity", -1)) == 8
+			and int(t28_multi_profile.get("buffer_upload_bytes", -1)) == 8 * 12 * 4
+			and t28_multi_node_1.multimesh.get_custom_aabb().size.x > t28_multi_aabb_1.size.x + 0.01
+			and t28_multi_node_2.multimesh.get_custom_aabb().size.x > t28_multi_aabb_2.size.x + 0.01,
+		"T28: multi-layer incremental update writes/uploads only affected layers (full-buffer uploads)"
+	)
+	t28_multi.free()
+
+	# Archetype ownership and dense-index isolation: moving one archetype's far
+	# entity only touches that archetype's layers; other archetypes stay clean.
+	var t28_owner := BubbleLODManager.new()
+	root.add_child(t28_owner)
+	t28_owner.activate_radius = 0.0
+	t28_owner.deactivate_radius = 0.0
+	t28_owner.spawn_budget_per_frame = 16
+	t28_owner.far_visual_radius = 1000.0
+	t28_owner.pool_allow_grow = false
+	t28_owner.register_archetype("t28_owner_single", load("res://Wanderer.tscn") as PackedScene, 0)
+	t28_owner.register_archetype("t28_owner_multi", FarCases.make_multi_mesh_scene(), 0)
+	var t28_owner_s := int(t28_owner.spawn("t28_owner_single", Vector3(300.0, 0.0, 0.0), 0.0))
+	var t28_owner_m := int(t28_owner.spawn("t28_owner_multi", Vector3(0.0, 0.0, 300.0), 0.1))
+	t28_owner.spawn("t28_owner_multi", Vector3(0.0, 0.0, -300.0), 0.2)
+	t28_owner.debug_set_focus(Vector3.ZERO)
+	t28_owner.debug_force_tick(1.0 / 30.0)
+	t28_owner.set_profiling_enabled(true)
+	t28_owner.set_entity_velocity(t28_owner_m, Vector3(2.0, 0.0, 0.0))
+	t28_owner.debug_force_tick(1.0 / 30.0)
+	var t28_owner_m_profile: Dictionary = t28_owner.get_stage_profile()
+	_check(
+		int(t28_owner_m_profile.get("dirty_entities", -1)) == 1
+			and int(t28_owner_m_profile.get("far_entities", -1)) == 3
+			and int(t28_owner_m_profile.get("far_layers", -1)) == 2
+			and int(t28_owner_m_profile.get("far_layers_total", -1)) == 3
+			and int(t28_owner_m_profile.get("transforms_written", -1)) == 2
+			and int(t28_owner_m_profile.get("multi_mesh_uploads", -1)) == 2
+			and int(t28_owner_m_profile.get("slots_scanned", -1)) == 0,
+		"T28: incremental dirty update resolves ownership and touches only the dirty entity's archetype layers"
+	)
+	t28_owner.set_entity_velocity(t28_owner_m, Vector3.ZERO)
+	t28_owner.set_entity_velocity(t28_owner_s, Vector3(3.0, 0.0, 0.0))
+	t28_owner.debug_force_tick(1.0 / 30.0)
+	var t28_owner_s_profile: Dictionary = t28_owner.get_stage_profile()
+	_check(
+		int(t28_owner_s_profile.get("dirty_entities", -1)) == 1
+			and int(t28_owner_s_profile.get("far_entities", -1)) == 3
+			and int(t28_owner_s_profile.get("far_layers", -1)) == 1
+			and int(t28_owner_s_profile.get("far_layers_total", -1)) == 3
+			and int(t28_owner_s_profile.get("transforms_written", -1)) == 1
+			and int(t28_owner_s_profile.get("multi_mesh_uploads", -1)) == 1
+			and int(t28_owner_s_profile.get("slots_scanned", -1)) == 0,
+		"T28: single-layer archetype dirty update leaves multi-layer archetype untouched"
+	)
+	t28_owner.free()
+
+	# Repurposed/recycled slot, despawn membership removal, full-rebuild resync
+	# and dense-index ownership after reuse.
+	var t28_reuse := BubbleLODManager.new()
+	root.add_child(t28_reuse)
+	t28_reuse.activate_radius = 0.0
+	t28_reuse.deactivate_radius = 0.0
+	t28_reuse.spawn_budget_per_frame = 16
+	t28_reuse.far_visual_radius = 1000.0
+	t28_reuse.pool_allow_grow = false
+	t28_reuse.register_archetype("t28_reuse", load("res://Wanderer.tscn") as PackedScene, 0)
+	t28_reuse.spawn("t28_reuse", Vector3(300.0, 0.0, 0.0), 0.0)
+	var t28_reuse_old := int(t28_reuse.spawn("t28_reuse", Vector3(0.0, 0.0, 300.0), 0.0))
+	t28_reuse.spawn("t28_reuse", Vector3(-300.0, 0.0, 0.0), 0.0)
+	t28_reuse.debug_set_focus(Vector3.ZERO)
+	t28_reuse.debug_force_tick(1.0 / 30.0)
+	var t28_reuse_far := t28_reuse.get_node_or_null("FarVisual_t28_reuse") as MultiMeshInstance3D
+	var t28_reuse_aabb_before: AABB = t28_reuse_far.multimesh.get_custom_aabb() if t28_reuse_far != null else AABB()
+	_check(
+		t28_reuse_old != 0 and int(t28_reuse.debug_stats().get("far_visual", -1)) == 3,
+		"T28: recycled-slot setup has three far entities before despawn/reuse"
+	)
+	t28_reuse.set_profiling_enabled(true)
+	t28_reuse.despawn(t28_reuse_old)
+	var t28_reuse_new := int(t28_reuse.spawn("t28_reuse", Vector3(300.0, 0.0, 300.0), 0.0))
+	t28_reuse.debug_force_tick(1.0 / 30.0)
+	var t28_reuse_full_profile: Dictionary = t28_reuse.get_stage_profile()
+	_check(
+		t28_reuse_new != 0
+			and (t28_reuse_new & 0xFFFFFFFF) == (t28_reuse_old & 0xFFFFFFFF)
+			and int(t28_reuse_full_profile.get("slots_scanned", -1)) > 0
+			and int(t28_reuse_full_profile.get("far_entities", -1)) == 3
+			and int(t28_reuse_full_profile.get("dirty_entities", -1)) == 3
+			and int(t28_reuse_full_profile.get("transforms_written", -1)) == 3
+			and int(t28_reuse_full_profile.get("multi_mesh_uploads", -1)) == 1
+			and int(t28_reuse.debug_stats().get("far_visual", -1)) == 3,
+		"T28: despawn plus recycled-slot spawn triggers full rebuild and restores membership count"
+	)
+	t28_reuse.set_entity_velocity(t28_reuse_new, Vector3(0.0, 0.0, 3.0))
+	t28_reuse.debug_force_tick(1.0 / 30.0)
+	var t28_reuse_inc_profile: Dictionary = t28_reuse.get_stage_profile()
+	var t28_reuse_aabb_after: AABB = t28_reuse_far.multimesh.get_custom_aabb()
+	_check(
+		int(t28_reuse_inc_profile.get("slots_scanned", -1)) == 0
+			and int(t28_reuse_inc_profile.get("far_entities", -1)) == 3
+			and int(t28_reuse_inc_profile.get("dirty_entities", -1)) == 1
+			and int(t28_reuse_inc_profile.get("transforms_written", -1)) == 1
+			and int(t28_reuse_inc_profile.get("multi_mesh_uploads", -1)) == 1
+			and t28_reuse_aabb_after.size.z > t28_reuse_aabb_before.size.z + 0.01,
+		"T28: recycled slot dense index updates the new owner and expands conservative bounds"
+	)
+	t28_reuse.free()
+
+	# Membership transitions: entering far band, leaving far band beyond the
+	# upper radius, and moving into the active bubble.
+	var t28_trans := BubbleLODManager.new()
+	root.add_child(t28_trans)
+	t28_trans.activate_radius = 150.0
+	t28_trans.deactivate_radius = 180.0
+	t28_trans.spawn_budget_per_frame = 16
+	t28_trans.far_visual_radius = 450.0
+	t28_trans.pool_allow_grow = true
+	t28_trans.register_archetype("t28_trans", load("res://Wanderer.tscn") as PackedScene, 2)
+	t28_trans.connect("entity_activated", Callable(self, "_on_activated"))
+	var t28_trans_enter := int(t28_trans.spawn("t28_trans", Vector3(600.0, 0.0, 0.0), 0.0))
+	t28_trans.debug_set_focus(Vector3.ZERO)
+	t28_trans.debug_force_tick(1.0 / 30.0)
+	var t28_enter_initially_out := int(t28_trans.debug_stats().get("far_visual", -1)) == 0
+	t28_trans.set_profiling_enabled(true)
+	t28_trans.set_entity_velocity(t28_trans_enter, Vector3(-1500.0, 0.0, 0.0))
+	var t28_enter_full_seen := false
+	for _i in 4:
+		t28_trans.debug_force_tick(1.0 / 30.0)
+		var p: Dictionary = t28_trans.get_stage_profile()
+		if int(t28_trans.debug_stats().get("far_visual", -1)) == 1 and int(p.get("slots_scanned", -1)) > 0:
+			t28_enter_full_seen = true
+	_check(
+		t28_trans_enter != 0 and t28_enter_initially_out and t28_enter_full_seen,
+		"T28: moving frozen entity entering far band triggers full membership rebuild"
+	)
+	t28_trans.set_entity_velocity(t28_trans_enter, Vector3(4500.0, 0.0, 0.0))
+	t28_trans.debug_force_tick(1.0 / 30.0)
+	var t28_leave_profile: Dictionary = t28_trans.get_stage_profile()
+	var t28_trans_far := t28_trans.get_node_or_null("FarVisual_t28_trans") as MultiMeshInstance3D
+	_check(
+		int(t28_trans.debug_stats().get("far_visual", -1)) == 0
+			and int(t28_leave_profile.get("slots_scanned", -1)) > 0
+			and int(t28_leave_profile.get("far_layers", -1)) == 0
+			and t28_trans_far != null and not t28_trans_far.visible,
+		"T28: moving far entity leaving beyond far_visual_radius rebuilds membership and hides layer"
+	)
+	t28_trans.set_entity_velocity(t28_trans_enter, Vector3.ZERO)
+	var t28_trans_active := int(t28_trans.spawn("t28_trans", Vector3(300.0, 0.0, 0.0), 0.0))
+	t28_trans.debug_set_focus(Vector3.ZERO)
+	t28_trans.debug_force_tick(1.0 / 30.0)
+	var t28_trans_was_far := int(t28_trans.debug_stats().get("far_visual", -1)) == 1
+	t28_trans.set_entity_velocity(t28_trans_active, Vector3(-3000.0, 0.0, 0.0))
+	t28_trans.debug_force_tick(1.0 / 30.0)
+	t28_trans.debug_force_tick(1.0 / 30.0)
+	_check(
+		t28_trans_active != 0 and t28_trans_was_far
+			and t28_trans.get_state(t28_trans_active).get("state", "") == "active"
+			and int(t28_trans.debug_stats().get("active", -1)) == 1
+			and int(t28_trans.debug_stats().get("far_visual", -1)) == 0 and _captured_node != null,
+		"T28: moving frozen entity into active bubble transitions to active node and leaves far band"
+	)
+	t28_trans.free()
+
+	# Focus changes, focus loss/restoration, radius changes and hide-once behavior.
+	var t28_focus := BubbleLODManager.new()
+	root.add_child(t28_focus)
+	t28_focus.activate_radius = 150.0
+	t28_focus.deactivate_radius = 180.0
+	t28_focus.spawn_budget_per_frame = 16
+	t28_focus.far_visual_radius = 450.0
+	t28_focus.pool_allow_grow = false
+	t28_focus.register_archetype("t28_focus", load("res://Wanderer.tscn") as PackedScene, 0)
+	var t28_focus_handle := int(t28_focus.spawn("t28_focus", Vector3(300.0, 0.0, 0.0), 0.0))
+	t28_focus.debug_set_focus(Vector3.ZERO)
+	t28_focus.debug_force_tick(1.0 / 30.0)
+	t28_focus.set_profiling_enabled(true)
+	t28_focus.debug_set_focus(Vector3(100.0, 0.0, 0.0))
+	t28_focus.debug_force_tick(1.0 / 30.0)
+	var t28_focus_change_profile: Dictionary = t28_focus.get_stage_profile()
+	_check(
+		t28_focus_handle != 0
+			and int(t28_focus_change_profile.get("slots_scanned", -1)) > 0
+			and int(t28_focus_change_profile.get("dirty_entities", -1)) == 1
+			and int(t28_focus_change_profile.get("transforms_written", -1)) == 1
+			and int(t28_focus_change_profile.get("multi_mesh_uploads", -1)) == 1
+			and int(t28_focus.debug_stats().get("far_visual", -1)) == 1,
+		"T28: focus change forces full far rebuild even when no entity moved"
+	)
+	t28_focus.debug_set_focus(Vector3(5000.0, 0.0, 0.0))
+	t28_focus.debug_force_tick(1.0 / 30.0)
+	var t28_focus_far := t28_focus.get_node_or_null("FarVisual_t28_focus") as MultiMeshInstance3D
+	var t28_focus_empty_profile: Dictionary = t28_focus.get_stage_profile()
+	_check(
+		int(t28_focus.debug_stats().get("far_visual", -1)) == 0
+			and int(t28_focus_empty_profile.get("slots_scanned", -1)) > 0
+			and int(t28_focus_empty_profile.get("far_layers", -1)) == 0
+			and t28_focus_far != null and not t28_focus_far.visible,
+		"T28: focus moving away hides empty far layer through full rebuild"
+	)
+	# Radius disable/enable and repeated disabled ticks hide only once.
+	t28_focus.debug_set_focus(Vector3.ZERO)
+	t28_focus.debug_force_tick(1.0 / 30.0)
+	var t28_focus_enabled_far := int(t28_focus.debug_stats().get("far_visual", -1)) == 1
+	t28_focus.set_profiling_enabled(true)
+	t28_focus.far_visual_radius = 0.0
+	var t28_disable_hidden := t28_focus_far != null and not t28_focus_far.visible
+	var t28_disable_stats_zero := int(t28_focus.debug_stats().get("far_visual", -1)) == 0
+	t28_focus.debug_force_tick(1.0 / 30.0)
+	var t28_disabled_first: Dictionary = t28_focus.get_stage_profile()
+	t28_focus.debug_force_tick(1.0 / 30.0)
+	var t28_disabled_second: Dictionary = t28_focus.get_stage_profile()
+	_check(
+		t28_focus_enabled_far and t28_disable_hidden and t28_disable_stats_zero
+			and int(t28_disabled_first.get("slots_scanned", -1)) == 0
+			and int(t28_disabled_first.get("visibility_writes", -1)) == 0
+			and int(t28_disabled_second.get("slots_scanned", -1)) == 0
+			and int(t28_disabled_second.get("visibility_writes", -1)) == 0,
+		"T28: disabling far radius hides immediately and repeated disabled ticks do no work"
+	)
+	t28_focus.far_visual_radius = 450.0
+	t28_focus.debug_force_tick(1.0 / 30.0)
+	var t28_reenabled_profile: Dictionary = t28_focus.get_stage_profile()
+	_check(
+		int(t28_focus.debug_stats().get("far_visual", -1)) == 1
+			and int(t28_reenabled_profile.get("slots_scanned", -1)) > 0
+			and int(t28_reenabled_profile.get("dirty_entities", -1)) == 1
+			and int(t28_reenabled_profile.get("transforms_written", -1)) == 1
+			and t28_focus_far != null and t28_focus_far.visible,
+		"T28: re-enabling far radius triggers full rebuild and restores visibility"
+	)
+	# Radius membership change without activation (spawn budget 0).
+	t28_focus.spawn_budget_per_frame = 0
+	t28_focus.activate_radius = 350.0
+	t28_focus.debug_force_tick(1.0 / 30.0)
+	_check(
+		int(t28_focus.debug_stats().get("far_visual", -1)) == 0
+			and int(t28_focus.debug_stats().get("active", -1)) == 0,
+		"T28: activate_radius increase excludes entity from far band without activation"
+	)
+	t28_focus.activate_radius = 150.0
+	t28_focus.spawn_budget_per_frame = 16
+	t28_focus.debug_force_tick(1.0 / 30.0)
+	_check(
+		int(t28_focus.debug_stats().get("far_visual", -1)) == 1
+			and t28_focus_far != null and t28_focus_far.visible,
+		"T28: restoring activate_radius rebuilds far membership"
+	)
+	t28_focus.free()
+
+	# Focus loss via player_path and restoration.
+	var t28_player_mgr := BubbleLODManager.new()
+	root.add_child(t28_player_mgr)
+	t28_player_mgr.activate_radius = 150.0
+	t28_player_mgr.deactivate_radius = 180.0
+	t28_player_mgr.spawn_budget_per_frame = 16
+	t28_player_mgr.far_visual_radius = 450.0
+	t28_player_mgr.pool_allow_grow = true
+	t28_player_mgr.register_archetype("t28_player", load("res://Wanderer.tscn") as PackedScene, 1)
+	t28_player_mgr.connect("entity_activated", Callable(self, "_on_activated"))
+	t28_player_mgr.connect("focus_lost", Callable(self, "_on_focus_lost"))
+	var t28_player := Node3D.new()
+	t28_player.name = "Player"
+	t28_player_mgr.add_child(t28_player)
+	t28_player_mgr.player_path = NodePath("Player")
+	t28_player_mgr.spawn("t28_player", Vector3(300.0, 0.0, 0.0), 0.0)
+	t28_player_mgr.debug_force_tick(1.0 / 30.0)
+	var t28_player_far := t28_player_mgr.get_node_or_null("FarVisual_t28_player") as MultiMeshInstance3D
+	t28_player_mgr.set_profiling_enabled(true)
+	t28_player_mgr.debug_force_tick(1.0 / 30.0)
+	var t28_player_clean: Dictionary = t28_player_mgr.get_stage_profile()
+	_focus_lost = false
+	t28_player_mgr.remove_child(t28_player)
+	t28_player.free()
+	t28_player_mgr.debug_force_tick(1.0 / 30.0)
+	var t28_focus_lost_profile: Dictionary = t28_player_mgr.get_stage_profile()
+	var t28_focus_lost_ok := _focus_lost \
+			and int(t28_player_mgr.debug_stats().get("far_visual", -1)) == 0 \
+			and int(t28_focus_lost_profile.get("visibility_writes", -1)) == 1 \
+			and int(t28_focus_lost_profile.get("visibility_changes", -1)) == 1 \
+			and t28_player_far != null and not t28_player_far.visible
+	t28_player_mgr.debug_force_tick(1.0 / 30.0)
+	var t28_no_focus_again: Dictionary = t28_player_mgr.get_stage_profile()
+	_check(
+		int(t28_player_clean.get("dirty_entities", -1)) == 0 and t28_focus_lost_ok
+			and int(t28_no_focus_again.get("visibility_writes", -1)) == 0
+			and int(t28_no_focus_again.get("slots_scanned", -1)) == 0,
+		"T28: focus loss hides far visuals once; repeated no-focus ticks do no work"
+	)
+	var t28_player_restored := Node3D.new()
+	t28_player_restored.name = "Player"
+	t28_player_mgr.add_child(t28_player_restored)
+	t28_player_mgr.debug_force_tick(1.0 / 30.0)
+	var t28_focus_restored_profile: Dictionary = t28_player_mgr.get_stage_profile()
+	_check(
+		int(t28_player_mgr.debug_stats().get("far_visual", -1)) == 1
+			and int(t28_focus_restored_profile.get("slots_scanned", -1)) > 0
+			and int(t28_focus_restored_profile.get("dirty_entities", -1)) == 1
+			and int(t28_focus_restored_profile.get("transforms_written", -1)) == 1
+			and t28_player_far != null and t28_player_far.visible,
+		"T28: restoring player focus triggers full rebuild and restores far visibility"
+	)
+	t28_player_mgr.free()
+
+	# External far layer deletion during a clean/static tick, and PoolRoot
+	# recreation after deletion in a clean far world.
+	var t28_ext := BubbleLODManager.new()
+	root.add_child(t28_ext)
+	t28_ext.activate_radius = 150.0
+	t28_ext.deactivate_radius = 180.0
+	t28_ext.spawn_budget_per_frame = 16
+	t28_ext.far_visual_radius = 450.0
+	t28_ext.pool_allow_grow = true
+	t28_ext.register_archetype("t28_ext", load("res://Wanderer.tscn") as PackedScene, 0)
+	t28_ext.spawn("t28_ext", Vector3(300.0, 0.0, 0.0), 0.0)
+	t28_ext.debug_set_focus(Vector3.ZERO)
+	t28_ext.debug_force_tick(1.0 / 30.0)
+	var t28_ext_first := t28_ext.get_node_or_null("FarVisual_t28_ext") as MultiMeshInstance3D
+	var t28_ext_first_id: int = t28_ext_first.get_instance_id() if t28_ext_first != null else 0
+	t28_ext.set_profiling_enabled(true)
+	t28_ext.debug_force_tick(1.0 / 30.0)
+	var t28_ext_clean: Dictionary = t28_ext.get_stage_profile()
+	if t28_ext_first != null:
+		t28_ext_first.free()
+	t28_ext.debug_force_tick(1.0 / 30.0)
+	var t28_ext_rebuilt := t28_ext.get_node_or_null("FarVisual_t28_ext") as MultiMeshInstance3D
+	var t28_ext_profile: Dictionary = t28_ext.get_stage_profile()
+	_check(
+		t28_ext_first_id != 0 and int(t28_ext_clean.get("dirty_entities", -1)) == 0
+			and t28_ext_rebuilt != null and t28_ext_rebuilt.get_instance_id() != t28_ext_first_id
+			and t28_ext_rebuilt.visible
+			and int(t28_ext_profile.get("slots_scanned", -1)) > 0
+			and int(t28_ext_profile.get("multi_mesh_uploads", -1)) == 1
+			and int(t28_ext.debug_stats().get("far_visual", -1)) == 1,
+		"T28: external far layer deletion on a clean tick is detected and fully rebuilt"
+	)
+	# External hiding of a populated far layer on a clean tick is restored.
+	var t28_ext_hide_detected := false
+	if t28_ext_rebuilt != null:
+		t28_ext_rebuilt.visible = false
+		t28_ext.debug_force_tick(1.0 / 30.0)
+		var t28_ext_hide_profile: Dictionary = t28_ext.get_stage_profile()
+		t28_ext_hide_detected = t28_ext_rebuilt.visible \
+				and int(t28_ext_hide_profile.get("slots_scanned", -1)) > 0 \
+				and int(t28_ext_hide_profile.get("visibility_changes", -1)) == 1 \
+				and int(t28_ext.debug_stats().get("far_visual", -1)) == 1
+	_check(t28_ext_hide_detected, "T28: external hiding of a populated far layer on a clean tick is restored")
+	# Empty far membership hides once; external un-hiding of the hidden layer is
+	# still detected and hidden again on a clean tick.
+	t28_ext.debug_set_focus(Vector3(5000.0, 0.0, 0.0))
+	t28_ext.debug_force_tick(1.0 / 30.0)
+	var t28_ext_empty_clean := t28_ext_rebuilt != null and not t28_ext_rebuilt.visible \
+			and int(t28_ext.debug_stats().get("far_visual", -1)) == 0
+	if t28_ext_rebuilt != null:
+		t28_ext_rebuilt.visible = true
+	t28_ext.debug_force_tick(1.0 / 30.0)
+	var t28_ext_empty_profile: Dictionary = t28_ext.get_stage_profile()
+	_check(
+		t28_ext_empty_clean and t28_ext_rebuilt != null and not t28_ext_rebuilt.visible
+			and int(t28_ext_empty_profile.get("visibility_changes", -1)) == 1
+			and int(t28_ext_empty_profile.get("visibility_writes", -1)) == 1
+			and int(t28_ext_empty_profile.get("far_entities", -1)) == 0,
+		"T28: external un-hiding of an empty hidden far layer is detected and hidden again"
+	)
+	t28_ext.free()
+
+	var t28_pool := BubbleLODManager.new()
+	root.add_child(t28_pool)
+	t28_pool.activate_radius = 150.0
+	t28_pool.deactivate_radius = 180.0
+	t28_pool.spawn_budget_per_frame = 16
+	t28_pool.far_visual_radius = 450.0
+	t28_pool.pool_allow_grow = true
+	t28_pool.register_archetype("t28_pool", load("res://Wanderer.tscn") as PackedScene, 0)
+	t28_pool.spawn("t28_pool", Vector3(300.0, 0.0, 0.0), 0.0)
+	t28_pool.debug_set_focus(Vector3.ZERO)
+	t28_pool.debug_force_tick(1.0 / 30.0)
+	t28_pool.set_profiling_enabled(true)
+	t28_pool.debug_force_tick(1.0 / 30.0)
+	var t28_pool_root_initial := t28_pool.get_node_or_null("PoolRoot")
+	if t28_pool_root_initial != null:
+		t28_pool_root_initial.free()
+	t28_pool.debug_force_tick(1.0 / 30.0)
+	var t28_pool_clean_after_free: Dictionary = t28_pool.get_stage_profile()
+	var t28_pool_clean_ok := int(t28_pool_clean_after_free.get("dirty_entities", -1)) == 0 \
+			and int(t28_pool.debug_stats().get("far_visual", -1)) == 1 \
+			and t28_pool.get_node_or_null("PoolRoot") == null
+	t28_pool.spawn("t28_pool", Vector3(40.0, 0.0, 0.0), 0.0)
+	t28_pool.debug_force_tick(1.0 / 30.0)
+	var t28_pool_active_ok := int(t28_pool.debug_stats().get("active", -1)) == 1
+	t28_pool.debug_set_focus(Vector3(1000.0, 0.0, 0.0))
+	t28_pool.debug_force_tick(1.0 / 30.0)
+	_check(
+		t28_pool_clean_ok and t28_pool_active_ok
+			and int(t28_pool.debug_stats().get("active", -1)) == 0
+			and t28_pool.get_node_or_null("PoolRoot") != null
+			and _pool_free(t28_pool, &"t28_pool") >= 1,
+		"T28: clean far tick survives PoolRoot deletion; deactivation recreates PoolRoot and parks node"
+	)
+	t28_pool.free()
+
+	# Load/clear replaces runtime membership/moving tracking; loaded velocity is
+	# rebuilt from snapshot data and drives incremental updates on later ticks.
+	var t28_load_src := BubbleLODManager.new()
+	root.add_child(t28_load_src)
+	t28_load_src.activate_radius = 150.0
+	t28_load_src.deactivate_radius = 180.0
+	t28_load_src.spawn_budget_per_frame = 16
+	t28_load_src.far_visual_radius = 450.0
+	t28_load_src.pool_allow_grow = false
+	t28_load_src.register_archetype("t28_load", load("res://Wanderer.tscn") as PackedScene, 0)
+	var t28_load_handle := int(t28_load_src.spawn("t28_load", Vector3(300.0, 0.0, 0.0), 0.0))
+	t28_load_src.set_entity_velocity(t28_load_handle, Vector3(3.0, 0.0, 0.0))
+	var t28_load_path := "user://bubble_lod_t28_dirty.bin"
+	var t28_save_ok := t28_load_src.save_world(t28_load_path) == OK
+	t28_load_src.free()
+
+	var t28_load_dst := BubbleLODManager.new()
+	root.add_child(t28_load_dst)
+	t28_load_dst.activate_radius = 150.0
+	t28_load_dst.deactivate_radius = 180.0
+	t28_load_dst.spawn_budget_per_frame = 16
+	t28_load_dst.far_visual_radius = 450.0
+	t28_load_dst.pool_allow_grow = false
+	t28_load_dst.register_archetype("t28_load", load("res://Wanderer.tscn") as PackedScene, 0)
+	t28_load_dst.spawn("t28_load", Vector3(-300.0, 0.0, 0.0), 0.0)
+	t28_load_dst.debug_set_focus(Vector3.ZERO)
+	t28_load_dst.debug_force_tick(1.0 / 30.0)
+	var t28_load_ok := t28_load_dst.load_world(t28_load_path) == OK
+	t28_load_dst.set_profiling_enabled(true)
+	t28_load_dst.debug_set_focus(Vector3.ZERO)
+	t28_load_dst.debug_force_tick(1.0 / 30.0)
+	var t28_load_profile: Dictionary = t28_load_dst.get_stage_profile()
+	var t28_load_far := t28_load_dst.get_node_or_null("FarVisual_t28_load") as MultiMeshInstance3D
+	var t28_load_aabb: AABB = t28_load_far.multimesh.get_custom_aabb() if t28_load_far != null else AABB()
+	var t28_load_pos_ok := _point_in_aabb(t28_load_aabb, Vector3(300.1, 0.0, 0.0), 0.05) \
+			and not _point_in_aabb(t28_load_aabb, Vector3(-300.0, 0.0, 0.0), 0.05)
+	t28_load_dst.debug_force_tick(1.0 / 30.0)
+	var t28_load_inc: Dictionary = t28_load_dst.get_stage_profile()
+	_check(
+		t28_save_ok and t28_load_ok and t28_load_far != null
+			and int(t28_load_profile.get("slots_scanned", -1)) > 0
+			and int(t28_load_profile.get("far_entities", -1)) == 1
+			and int(t28_load_profile.get("dirty_entities", -1)) == 1
+			and int(t28_load_profile.get("transforms_written", -1)) == 1
+			and t28_load_pos_ok,
+		"T28: load_world resets runtime membership and rebuilds far visuals from loaded state"
+	)
+	_check(
+		int(t28_load_inc.get("slots_scanned", -1)) == 0
+			and int(t28_load_inc.get("far_entities", -1)) == 1
+			and int(t28_load_inc.get("dirty_entities", -1)) == 1
+			and int(t28_load_inc.get("transforms_written", -1)) == 1
+			and int(t28_load_inc.get("multi_mesh_uploads", -1)) == 1,
+		"T28: loaded frozen velocity is rebuilt into moving tracking and updates incrementally"
+	)
+	t28_load_dst.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(t28_load_path))
+
+	# Signal-driven mutations and active-node teleports during activation /
+	# deactivation callbacks must invalidate through the correct path.
+	var t28_sig := BubbleLODManager.new()
+	root.add_child(t28_sig)
+	t28_sig.activate_radius = 10.0
+	t28_sig.deactivate_radius = 20.0
+	t28_sig.spawn_budget_per_frame = 16
+	t28_sig.far_visual_radius = 450.0
+	t28_sig.pool_allow_grow = true
+	t28_sig.register_archetype("dirty", load("res://Wanderer.tscn") as PackedScene, 0)
+	t28_sig.connect("entity_activated", Callable(self, "_t28_on_activated"))
+	t28_sig.connect("entity_deactivated", Callable(self, "_t28_on_deactivated"))
+	_t28_mgr = t28_sig
+	_t28_mode = "teleport"
+	_t28_vec = Vector3(300.0, 0.0, 0.0)
+	t28_sig.spawn("dirty", Vector3.ZERO, 0.0)
+	t28_sig.debug_set_focus(Vector3.ZERO)
+	t28_sig.debug_force_tick(1.0 / 30.0)
+	var t28_sig_active_teleported: bool = _captured_node != null and _captured_node.global_position.distance_to(_t28_vec) < 0.01
+	t28_sig.set_profiling_enabled(true)
+	t28_sig.debug_set_focus(Vector3(40.0, 0.0, 0.0))
+	t28_sig.debug_force_tick(1.0 / 30.0)
+	var t28_sig_teleport_profile: Dictionary = t28_sig.get_stage_profile()
+	var t28_sig_far := t28_sig.get_node_or_null("FarVisual_dirty") as MultiMeshInstance3D
+	var t28_sig_aabb: AABB = t28_sig_far.multimesh.get_custom_aabb() if t28_sig_far != null else AABB()
+	_check(
+		t28_sig_active_teleported
+			and int(t28_sig.debug_stats().get("active", -1)) == 0
+			and int(t28_sig.debug_stats().get("far_visual", -1)) == 1
+			and int(t28_sig_teleport_profile.get("slots_scanned", -1)) > 0
+			and int(t28_sig_teleport_profile.get("multi_mesh_uploads", -1)) == 1
+			and t28_sig_far != null and _point_in_aabb(t28_sig_aabb, Vector3(300.0, 0.0, 0.0), 0.1),
+		"T28: active-node teleport in entity_activated callback is captured on deactivation/full rebuild"
+	)
+	# Signal-driven spawn during deactivation at new focus (1000): spawned
+	# position 800 is inside the far band relative to the new focus.
+	_t28_mode = "spawn"
+	_t28_vec = Vector3(800.0, 0.0, 0.0)
+	_t28_spawned_handle = -1
+	var t28_sig_hold := int(t28_sig.spawn("dirty", Vector3(40.0, 0.0, 0.0), 0.0))
+	t28_sig.debug_set_focus(Vector3(40.0, 0.0, 0.0))
+	t28_sig.debug_force_tick(1.0 / 30.0)
+	t28_sig.set_profiling_enabled(true)
+	t28_sig.debug_set_focus(Vector3(1000.0, 0.0, 0.0))
+	t28_sig.debug_force_tick(1.0 / 30.0)
+	var t28_sig_spawn_profile: Dictionary = t28_sig.get_stage_profile()
+	var t28_sig_spawn_node := t28_sig.get_node_or_null("FarVisual_dirty") as MultiMeshInstance3D
+	var t28_sig_spawn_aabb: AABB = t28_sig_spawn_node.multimesh.get_custom_aabb() if t28_sig_spawn_node != null else AABB()
+	_check(
+		t28_sig_hold != 0 and _t28_spawned_handle > 0
+			and t28_sig.get_state(_t28_spawned_handle).get("state", "") == "frozen"
+			and int(t28_sig.debug_stats().get("far_visual", -1)) == 1
+			and int(t28_sig_spawn_profile.get("slots_scanned", -1)) > 0
+			and int(t28_sig_spawn_profile.get("dirty_entities", -1)) == 1
+			and _point_in_aabb(t28_sig_spawn_aabb, Vector3(800.0, 0.0, 0.0), 0.1),
+		"T28: signal-driven spawn during deactivation invalidates far membership/collects new far entity"
+	)
+	# Signal-driven set_entity_velocity on another far entity: moving tracking
+	# update must apply on the next tick even though the position did not change
+	# during the deactivation tick itself.
+	_t28_mode = ""
+	t28_sig.free()
+	var t28_sig_v := BubbleLODManager.new()
+	root.add_child(t28_sig_v)
+	t28_sig_v.activate_radius = 10.0
+	t28_sig_v.deactivate_radius = 20.0
+	t28_sig_v.spawn_budget_per_frame = 16
+	t28_sig_v.far_visual_radius = 450.0
+	t28_sig_v.pool_allow_grow = true
+	t28_sig_v.register_archetype("dirty", load("res://Wanderer.tscn") as PackedScene, 0)
+	t28_sig_v.connect("entity_activated", Callable(self, "_t28_on_activated"))
+	t28_sig_v.connect("entity_deactivated", Callable(self, "_t28_on_deactivated"))
+	_t28_mgr = t28_sig_v
+	var t28_sig_v_moving := int(t28_sig_v.spawn("dirty", Vector3(400.0, 0.0, 0.0), 0.0))
+	var t28_sig_v_hold := int(t28_sig_v.spawn("dirty", Vector3(0.0, 0.0, 0.0), 0.0))
+	t28_sig_v.debug_set_focus(Vector3.ZERO)
+	t28_sig_v.debug_force_tick(1.0 / 30.0)
+	var t28_sig_v_far := t28_sig_v.get_node_or_null("FarVisual_dirty") as MultiMeshInstance3D
+	var t28_sig_v_aabb: AABB = t28_sig_v_far.multimesh.get_custom_aabb() if t28_sig_v_far != null else AABB()
+	_t28_mode = "velocity"
+	_t28_vec = Vector3(3.0, 0.0, 0.0)
+	_t28_velocity_handle = t28_sig_v_moving
+	t28_sig_v.set_profiling_enabled(true)
+	t28_sig_v.debug_set_focus(Vector3(50.0, 0.0, 0.0))
+	t28_sig_v.debug_force_tick(1.0 / 30.0)
+	var t28_sig_v_deact_profile: Dictionary = t28_sig_v.get_stage_profile()
+	t28_sig_v.debug_force_tick(1.0 / 30.0)
+	var t28_sig_v_inc_profile: Dictionary = t28_sig_v.get_stage_profile()
+	var t28_sig_v_aabb_after: AABB = t28_sig_v_far.multimesh.get_custom_aabb()
+	_check(
+		t28_sig_v_moving != 0 and t28_sig_v_hold != 0
+			and int(t28_sig_v_deact_profile.get("slots_scanned", -1)) > 0
+			and int(t28_sig_v_inc_profile.get("slots_scanned", -1)) == 0
+			and int(t28_sig_v_inc_profile.get("dirty_entities", -1)) == 1
+			and int(t28_sig_v_inc_profile.get("transforms_written", -1)) == 1
+			and int(t28_sig_v_inc_profile.get("multi_mesh_uploads", -1)) == 1
+			and t28_sig_v_aabb_after.size.x > t28_sig_v_aabb.size.x + 0.01,
+		"T28: signal-driven velocity change is tracked and drives next-tick incremental dirty update"
+	)
+	_t28_mode = ""
+	_t28_mgr = null
+	t28_sig_v.free()
+
+	# Pool-exhausted callback during the post-integration activation pass can
+	# clear a tracked moving frozen far member's velocity via the public API.
+	# The moved transform must still be consumed this tick, zero-velocity
+	# entries must retire through moving-list compaction with valid inverse
+	# indices, removals after compaction/slot reuse must stay consistent, and
+	# clean ticks must return to zero far work.
+	var t28_poolz := BubbleLODManager.new()
+	root.add_child(t28_poolz)
+	t28_poolz.activate_radius = 100.0
+	t28_poolz.deactivate_radius = 100.0
+	t28_poolz.spawn_budget_per_frame = 16
+	t28_poolz.far_visual_radius = 450.0
+	t28_poolz.pool_allow_grow = false
+	t28_poolz.register_archetype("dirty_pool", load("res://Wanderer.tscn") as PackedScene, 0)
+	var t28_poolz_m1 := int(t28_poolz.spawn("dirty_pool", Vector3(300.0, 0.0, 0.0), 0.0))
+	var t28_poolz_m2 := int(t28_poolz.spawn("dirty_pool", Vector3(320.0, 0.0, 0.0), 0.0))
+	var t28_poolz_m3 := int(t28_poolz.spawn("dirty_pool", Vector3(340.0, 0.0, 0.0), 0.0))
+	var t28_poolz_near := int(t28_poolz.spawn("dirty_pool", Vector3(50.0, 0.0, 0.0), 0.0))
+	t28_poolz.debug_set_focus(Vector3.ZERO)
+	t28_poolz.debug_force_tick(1.0 / 30.0)
+	var t28_poolz_setup_ok := t28_poolz_m1 != 0 and t28_poolz_m2 != 0 and t28_poolz_m3 != 0 \
+			and t28_poolz_near != 0 and int(t28_poolz.debug_stats().get("far_visual", -1)) == 3
+	_t28_mgr = t28_poolz
+	_t28_pool_exhausted_seen = false
+	_t28_pool_zero_handle = t28_poolz_m1
+	t28_poolz.connect("pool_exhausted", Callable(self, "_t28_on_pool_exhausted"))
+	t28_poolz.set_entity_velocity(t28_poolz_m1, Vector3(3.0, 0.0, 0.0))
+	t28_poolz.set_entity_velocity(t28_poolz_m2, Vector3(3.0, 0.0, 0.0))
+	t28_poolz.set_entity_velocity(t28_poolz_m3, Vector3(3.0, 0.0, 0.0))
+	t28_poolz.set_profiling_enabled(true)
+	t28_poolz.debug_force_tick(1.0 / 30.0)
+	var t28_poolz_node := t28_poolz.get_node_or_null("FarVisual_dirty_pool") as MultiMeshInstance3D
+	var t28_poolz_mm: MultiMesh = t28_poolz_node.multimesh if t28_poolz_node != null else null
+	var t28_poolz_p1: Dictionary = t28_poolz.get_stage_profile()
+	var t28_poolz_pos1: Vector3 = t28_poolz.get_state(t28_poolz_m1).get("position", Vector3.ZERO)
+	var t28_poolz_pos2: Vector3 = t28_poolz.get_state(t28_poolz_m2).get("position", Vector3.ZERO)
+	var t28_poolz_pos3: Vector3 = t28_poolz.get_state(t28_poolz_m3).get("position", Vector3.ZERO)
+	var t28_poolz_aabb1: AABB = t28_poolz_mm.get_custom_aabb() if t28_poolz_mm != null else AABB()
+	_check(
+		t28_poolz_setup_ok and _t28_pool_exhausted_seen and t28_poolz_mm != null
+			and t28_poolz_pos1.distance_to(Vector3(300.1, 0.0, 0.0)) < 0.01
+			and t28_poolz.get_state(t28_poolz_m1).get("velocity", Vector3.ONE).length() < 0.0001
+			and int(t28_poolz_p1.get("slots_scanned", -1)) == 0
+			and int(t28_poolz_p1.get("dirty_entities", -1)) == 3
+			and int(t28_poolz_p1.get("transforms_written", -1)) == 3
+			and int(t28_poolz_p1.get("multi_mesh_uploads", -1)) == 1
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos1)
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos2)
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos3)
+			and _point_in_aabb(t28_poolz_aabb1, t28_poolz_pos1, 0.05)
+			and int(t28_poolz.debug_stats().get("far_visual", -1)) == 3,
+		"T28: pool_exhausted velocity clear still consumes moved slot and retires zero-velocity entry"
+	)
+	_t28_pool_zero_handle = 0
+	t28_poolz.debug_force_tick(1.0 / 30.0)
+	var t28_poolz_p2: Dictionary = t28_poolz.get_stage_profile()
+	var t28_poolz_pos2b: Vector3 = t28_poolz.get_state(t28_poolz_m2).get("position", Vector3.ZERO)
+	var t28_poolz_pos3b: Vector3 = t28_poolz.get_state(t28_poolz_m3).get("position", Vector3.ZERO)
+	_check(
+		int(t28_poolz_p2.get("slots_scanned", -1)) == 0
+			and int(t28_poolz_p2.get("dirty_entities", -1)) == 2
+			and int(t28_poolz_p2.get("transforms_written", -1)) == 2
+			and int(t28_poolz_p2.get("multi_mesh_uploads", -1)) == 1
+			and t28_poolz_mm != null
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos1)
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos2b)
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos3b)
+			and int(t28_poolz.debug_stats().get("far_visual", -1)) == 3,
+		"T28: retained moving entries after compaction keep valid inverse indices"
+	)
+	# Removing the compacted middle entry outside the tick uses swap-remove on
+	# the updated inverse index and must only update the remaining slot.
+	t28_poolz.set_entity_velocity(t28_poolz_m2, Vector3.ZERO)
+	t28_poolz.debug_force_tick(1.0 / 30.0)
+	var t28_poolz_p3: Dictionary = t28_poolz.get_stage_profile()
+	var t28_poolz_pos2c: Vector3 = t28_poolz.get_state(t28_poolz_m2).get("position", Vector3.ZERO)
+	var t28_poolz_pos3c: Vector3 = t28_poolz.get_state(t28_poolz_m3).get("position", Vector3.ZERO)
+	_check(
+		int(t28_poolz_p3.get("slots_scanned", -1)) == 0
+			and int(t28_poolz_p3.get("dirty_entities", -1)) == 1
+			and int(t28_poolz_p3.get("transforms_written", -1)) == 1
+			and int(t28_poolz_p3.get("multi_mesh_uploads", -1)) == 1
+			and t28_poolz_mm != null
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos1)
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos2c)
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos3c)
+			and int(t28_poolz.debug_stats().get("far_visual", -1)) == 3,
+		"T28: moving-list removal after compaction updates inverse index and leaves retained update intact"
+	)
+	# Despawn/free the slot, reuse it for a new far entity, and verify full
+	# rebuild plus slot recycling consistency.
+	var t28_poolz_m2_index := t28_poolz_m2 & 0xFFFFFFFF
+	t28_poolz.despawn(t28_poolz_m2)
+	var t28_poolz_repl := int(t28_poolz.spawn("dirty_pool", Vector3(280.0, 0.0, 0.0), 0.0))
+	t28_poolz.set_entity_velocity(t28_poolz_repl, Vector3(0.0, 0.0, 3.0))
+	t28_poolz.debug_force_tick(1.0 / 30.0)
+	var t28_poolz_p4: Dictionary = t28_poolz.get_stage_profile()
+	var t28_poolz_pos3d: Vector3 = t28_poolz.get_state(t28_poolz_m3).get("position", Vector3.ZERO)
+	var t28_poolz_posr: Vector3 = t28_poolz.get_state(t28_poolz_repl).get("position", Vector3.ZERO)
+	_check(
+		t28_poolz_repl != 0 and (t28_poolz_repl & 0xFFFFFFFF) == t28_poolz_m2_index
+			and int(t28_poolz_p4.get("slots_scanned", -1)) > 0
+			and int(t28_poolz_p4.get("far_entities", -1)) == 3
+			and int(t28_poolz_p4.get("dirty_entities", -1)) == 3
+			and int(t28_poolz_p4.get("transforms_written", -1)) == 3
+			and int(t28_poolz_p4.get("multi_mesh_uploads", -1)) == 1
+			and t28_poolz_mm != null
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos1)
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos3d)
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_posr)
+			and not _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos2c),
+		"T28: slot reuse after moving-list compaction/full rebuild updates all far transforms cleanly"
+	)
+	# Repeated removals of the remaining moving slots, then a clean tick.
+	t28_poolz.set_entity_velocity(t28_poolz_m3, Vector3.ZERO)
+	t28_poolz.set_entity_velocity(t28_poolz_repl, Vector3.ZERO)
+	t28_poolz.debug_force_tick(1.0 / 30.0)
+	var t28_poolz_p5: Dictionary = t28_poolz.get_stage_profile()
+	var t28_poolz_pos3e: Vector3 = t28_poolz.get_state(t28_poolz_m3).get("position", Vector3.ZERO)
+	var t28_poolz_posre: Vector3 = t28_poolz.get_state(t28_poolz_repl).get("position", Vector3.ZERO)
+	_check(
+		int(t28_poolz_p5.get("slots_scanned", -1)) == 0
+			and int(t28_poolz_p5.get("dirty_entities", -1)) == 0
+			and int(t28_poolz_p5.get("transforms_written", -1)) == 0
+			and int(t28_poolz_p5.get("multi_mesh_uploads", -1)) == 0
+			and int(t28_poolz_p5.get("aabb_updates", -1)) == 0
+			and int(t28_poolz_p5.get("visibility_writes", -1)) == 0
+			and t28_poolz_mm != null
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos1)
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_pos3e)
+			and _multimesh_contains_origin(t28_poolz_mm, t28_poolz_posre)
+			and int(t28_poolz.debug_stats().get("far_visual", -1)) == 3,
+		"T28: repeated moving-list removals and slot reuse preserve zero-work clean ticks"
+	)
+	_t28_mgr = null
+	_t28_pool_zero_handle = 0
+	t28_poolz.free()
+
+	# Bounded AABB growth: periodic exact-bounds refresh after 600 dirty updates.
+	var t28_periodic := BubbleLODManager.new()
+	root.add_child(t28_periodic)
+	t28_periodic.activate_radius = 0.0
+	t28_periodic.deactivate_radius = 0.0
+	t28_periodic.spawn_budget_per_frame = 16
+	t28_periodic.far_visual_radius = 450.0
+	t28_periodic.pool_allow_grow = false
+	t28_periodic.register_archetype("t28_periodic", load("res://Wanderer.tscn") as PackedScene, 0)
+	var t28_periodic_move := int(t28_periodic.spawn("t28_periodic", Vector3(300.0, 0.0, 0.0), 0.0))
+	t28_periodic.spawn("t28_periodic", Vector3(0.0, 0.0, 300.0), 0.0)
+	t28_periodic.spawn("t28_periodic", Vector3(-300.0, 0.0, 0.0), 0.0)
+	t28_periodic.debug_set_focus(Vector3.ZERO)
+	t28_periodic.debug_force_tick(1.0 / 30.0)
+	t28_periodic.set_entity_velocity(t28_periodic_move, Vector3(0.001, 0.0, 0.0))
+	t28_periodic.set_profiling_enabled(true)
+	for _i in 600:
+		t28_periodic.debug_force_tick(1.0 / 30.0)
+	var t28_periodic_600: Dictionary = t28_periodic.get_stage_profile()
+	t28_periodic.debug_force_tick(1.0 / 30.0)
+	var t28_periodic_601: Dictionary = t28_periodic.get_stage_profile()
+	t28_periodic.debug_force_tick(1.0 / 30.0)
+	var t28_periodic_602: Dictionary = t28_periodic.get_stage_profile()
+	_check(
+		int(t28_periodic_600.get("slots_scanned", -1)) == 0
+			and int(t28_periodic_600.get("dirty_entities", -1)) == 1
+			and int(t28_periodic_601.get("slots_scanned", -1)) > 0
+			and int(t28_periodic_601.get("far_entities", -1)) == 3
+			and int(t28_periodic_601.get("dirty_entities", -1)) == 3
+			and int(t28_periodic_601.get("transforms_written", -1)) == 3
+			and int(t28_periodic_601.get("multi_mesh_uploads", -1)) == 1
+			and int(t28_periodic_602.get("slots_scanned", -1)) == 0
+			and int(t28_periodic_602.get("dirty_entities", -1)) == 1,
+		"T28: periodic bounded-bounds policy forces exact full rebuild after 600 dirty updates then resumes incremental"
+	)
+	t28_periodic.free()
+
+	# Bounded AABB growth: diagonal-growth threshold triggers exact bounds
+	# recompute earlier than the periodic limit and shrinks the conservative AABB.
+	var t28_growth := BubbleLODManager.new()
+	root.add_child(t28_growth)
+	t28_growth.activate_radius = 0.0
+	t28_growth.deactivate_radius = 0.0
+	t28_growth.spawn_budget_per_frame = 16
+	t28_growth.far_visual_radius = 450.0
+	t28_growth.pool_allow_grow = false
+	t28_growth.register_archetype("t28_growth", load("res://Wanderer.tscn") as PackedScene, 0)
+	var t28_growth_handle := int(t28_growth.spawn("t28_growth", Vector3(200.0, 0.0, 0.0), 0.0))
+	t28_growth.debug_set_focus(Vector3.ZERO)
+	t28_growth.debug_force_tick(1.0 / 30.0)
+	var t28_growth_far := t28_growth.get_node_or_null("FarVisual_t28_growth") as MultiMeshInstance3D
+	t28_growth.set_entity_velocity(t28_growth_handle, Vector3(10.0, 0.0, 0.0))
+	t28_growth.set_profiling_enabled(true)
+	var t28_growth_trigger := -1
+	var t28_growth_before := AABB()
+	var t28_growth_after := AABB()
+	for i in 200:
+		t28_growth_before = t28_growth_far.multimesh.get_custom_aabb()
+		t28_growth.debug_force_tick(1.0 / 30.0)
+		var gp: Dictionary = t28_growth.get_stage_profile()
+		if int(gp.get("slots_scanned", -1)) > 0:
+			t28_growth_trigger = i + 1
+			t28_growth_after = t28_growth_far.multimesh.get_custom_aabb()
+			break
+	_check(
+		t28_growth_handle != 0 and t28_growth_trigger > 0 and t28_growth_trigger < 600
+			and t28_growth_after.size.x < t28_growth_before.size.x - 0.01
+			and int(t28_growth.debug_stats().get("far_visual", -1)) == 1,
+		"T28: AABB growth threshold triggers earlier exact bounds recompute and shrinks retained bounds"
+	)
+	t28_growth.free()
 
 	# Cleanup: freeing the manager also frees its pooled child nodes; this
 	# proves no dangling node issues on teardown.

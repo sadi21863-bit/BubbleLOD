@@ -24,6 +24,7 @@ extends SceneTree
 
 const FarCases = preload("res://test/far_visual_cases.gd")
 const ProxyCases = preload("res://test/far_proxy_cases.gd")
+const BenchScenarios = preload("res://test/far_benchmark_scenarios.gd")
 
 const DEFAULT_COUNT := 10000
 const DEFAULT_WARMUP_SECONDS := 1.5
@@ -41,7 +42,10 @@ const MAX_SIM_TICKS_PER_FRAME := 4
 const BACKGROUND_COLOR := Color(0.02, 0.03, 0.05, 1.0)
 const EXPECTED_RESOLUTION := Vector2i(1280, 720)
 
-const SCENARIOS := ["active_only", "frozen_no_far", "frozen_far", "mixed"]
+const SCENARIOS := [
+	"active_only", "frozen_no_far", "frozen_far", "mixed",
+	"frozen_far_sparse", "frozen_far_moving", "mixed_sparse", "mixed_moving", "transitions",
+]
 const ARCHETYPES := ["single", "multi"]
 
 # Parsed arguments.
@@ -110,6 +114,10 @@ var _frame_sim_cpu_ms := 0.0
 var _frame_sim_ticks := 0
 var _warmup_frames := 0
 var _warmup_seconds_actual := 0.0
+var _sim_tick_index := 0
+var _motion_horizon_seconds := 0.0
+var _moving_entities_assigned := 0
+var _moving_far_candidate_count := 0
 var _finishing := false
 var _sampled_sum_frame_ms := 0.0
 var _frame_ms: Array = []
@@ -457,6 +465,9 @@ func _build_scenario() -> bool:
 	var active_target := 0
 	var far_target := 0
 	var frozen_outside_target := 0
+	var far_ordinal := 0
+	_moving_entities_assigned = 0
+	_motion_horizon_seconds = _arg_warmup + _arg_max_duration + 1.0
 	var spawn_start := Time.get_ticks_usec()
 	for i in _arg_count:
 		var x: float = rng.randf_range(-FIELD_HALF_EXTENT, FIELD_HALF_EXTENT)
@@ -476,17 +487,27 @@ func _build_scenario() -> bool:
 					active_target += 1
 			"frozen_no_far":
 				frozen_outside_target += 1
-			"frozen_far":
+			"frozen_far", "frozen_far_sparse", "frozen_far_moving", "transitions":
 				if dist_sq > 0.0 and dist_sq <= 2000.0 * 2000.0:
 					far_target += 1
-			"mixed":
+			"mixed", "mixed_sparse", "mixed_moving":
 				if dist_sq <= 150.0 * 150.0:
 					active_target += 1
 				elif dist_sq <= 450.0 * 450.0:
 					far_target += 1
 				else:
 					frozen_outside_target += 1
+		if BenchScenarios.is_far_candidate(_arg_scenario, dist_sq):
+			if BenchScenarios.should_move_far(_arg_scenario, far_ordinal):
+				var velocity := BenchScenarios.velocity_for_far_entity(
+					_arg_scenario, i, pos, _motion_horizon_seconds
+				)
+				if velocity != Vector3.ZERO:
+					_manager.set_entity_velocity(handle, velocity)
+					_moving_entities_assigned += 1
+			far_ordinal += 1
 	_spawn_ms = float(Time.get_ticks_usec() - spawn_start) / 1000.0
+	_moving_far_candidate_count = far_ordinal
 	_expected_active = active_target
 	_expected_far = far_target
 	_expected_frozen_outside = frozen_outside_target
@@ -499,6 +520,7 @@ func _build_scenario() -> bool:
 		_errors.append("initial spawned stats unexpected: %s" % str(initial_stats))
 
 	_manager.debug_set_focus(CAMERA_TARGET)
+	_sim_tick_index = 0
 	var tick_start := Time.get_ticks_usec()
 	_manager.debug_force_tick(1.0 / 30.0)
 	_setup_tick_ms = float(Time.get_ticks_usec() - tick_start) / 1000.0
@@ -525,23 +547,10 @@ func _build_scenario() -> bool:
 
 
 func _apply_scenario_radii() -> void:
-	match _arg_scenario:
-		"active_only":
-			_manager.activate_radius = 2000.0
-			_manager.deactivate_radius = 2100.0
-			_manager.far_visual_radius = 0.0
-		"frozen_no_far":
-			_manager.activate_radius = 0.0
-			_manager.deactivate_radius = 0.0
-			_manager.far_visual_radius = 0.0
-		"frozen_far":
-			_manager.activate_radius = 0.0
-			_manager.deactivate_radius = 0.0
-			_manager.far_visual_radius = 2000.0
-		"mixed":
-			_manager.activate_radius = 150.0
-			_manager.deactivate_radius = 180.0
-			_manager.far_visual_radius = 450.0
+	var radii := BenchScenarios.radii(_arg_scenario)
+	_manager.activate_radius = float(radii["activate"])
+	_manager.deactivate_radius = float(radii["deactivate"])
+	_manager.far_visual_radius = float(radii["far"])
 
 
 func _add_controlled_environment(world: Node3D, background_color: Color = BACKGROUND_COLOR) -> void:
@@ -828,6 +837,9 @@ func _on_process_frame() -> void:
 		var start := Time.get_ticks_usec()
 		while _sim_accum_sec >= period and steps < MAX_SIM_TICKS_PER_FRAME:
 			_sim_accum_sec -= period
+			_sim_tick_index += 1
+			if BenchScenarios.is_transition_scenario(_arg_scenario):
+				_manager.debug_set_focus(BenchScenarios.focus_for_tick(_arg_scenario, _sim_tick_index))
 			_manager.debug_force_tick(period)
 			steps += 1
 		if steps > 0:
@@ -1276,6 +1288,12 @@ func _workload_info() -> Dictionary:
 		"deactivate_radius": _manager.deactivate_radius if _manager != null else -1.0,
 		"far_visual_radius": _manager.far_visual_radius if _manager != null else -1.0,
 		"sim_tick_hz": _manager.sim_tick_hz if _manager != null else -1.0,
+		"motion_mode": BenchScenarios.motion_mode(_arg_scenario),
+		"moving_entities_assigned": _moving_entities_assigned,
+		"moving_far_candidate_count": _moving_far_candidate_count,
+		"motion_horizon_seconds": _motion_horizon_seconds,
+		"scenario_metadata": BenchScenarios.metadata(_arg_scenario),
+		"simulation_ticks_executed": _sim_tick_index,
 		"spawn_budget_per_frame": _manager.spawn_budget_per_frame if _manager != null else -1,
 		"pool_size_registered": 0,
 		"pool_allow_grow": true,
@@ -1339,6 +1357,11 @@ func _print_success(result: Dictionary) -> void:
 		int(counts["far_proxy_layers_verified"]), int(counts["active_primitives_per_entity"]),
 		int(counts["far_primitives_per_entity"]), str(_far_layer_primitives),
 		str(bool(counts["far_proxy_verification_passed"]))
+	])
+	print("[render-motion] scenario=%s mode=%s moving_assigned=%d far_candidates=%d horizon_s=%.2f ticks_executed=%d" % [
+		String(workload["scenario"]), String(workload["motion_mode"]),
+		int(workload["moving_entities_assigned"]), int(workload["moving_far_candidate_count"]),
+		float(workload["motion_horizon_seconds"]), int(workload["simulation_ticks_executed"])
 	])
 	print("[render-frame] avg_fps=%s one_percent_low_fps=%s frame_ms mean=%.4f p50=%.4f p95=%.4f p99=%.4f max=%.4f" % [
 		_fmt(ft["average_fps"]), _fmt(ft["one_percent_low_fps"]),

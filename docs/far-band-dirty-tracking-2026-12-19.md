@@ -1,0 +1,260 @@
+# Far-band clean fast path and incremental dirty tracking (Phase 2B-3, 2026-12-19)
+
+Status: **Implementation, post-audit fixes, correctness verification, profiling, and windowed benchmarks complete locally. Local commits are ahead of `origin/main` and have not been pushed or published pending review.** Fix commit `ff36652` addresses the independent audit findings described in section 9. The GitHub CI matrix was not executed because pushing is deferred; local verification covers cpp/hybrid 4.6/4.7.2/4.8 suites, cpp/hybrid determinism, proxy/source/motion parity on Forward+/Mobile/Compatibility, and rendered benchmarks on all three backends (raw benchmark evidence was not altered by the audit fixes).
+
+Starting point: `1ea2757` (`docs: record far-band profiling baseline and dirty-tracking design`), with `origin/main` at `c8aa082`. The approved profiling baseline and design are in [`far-band-profiling-2026-12-19.md`](far-band-profiling-2026-12-19.md) and [`evidence/2026-12-19-far-band-profiling/`](evidence/2026-12-19-far-band-profiling/profiling-summary.md).
+
+## 1. Summary
+
+This phase adds a runtime-only far-band clean fast path and membership-stable incremental dirty updates to `BubbleLODManager`:
+
+- Unchanged ticks with valid far layers now skip far slot scanning, transform/bounds/population, `MultiMesh.set_buffer()`, custom-AABB and visibility work. Only cheap O(archetypes + layers) layer-node validation, the unchanged simulation tick work, and profile bookkeeping (when opt-in profiling is enabled) remain.
+- Frozen moving slots are tracked by every manager mutation path without changing Rust FFI. When no membership/focus/structural invalidation occurred and moving slots stay in their bands, only their root transforms are computed (once per entity) and written at their exact dense buffer positions; each affected layer still performs **one full packed-capacity `set_buffer()` call** (no partial GPU range upload exists in the MultiMesh API).
+- Structural changes, membership crossings, focus/radius changes, external layer deletion/hiding, load/clear, and bounded-bounds refreshes use the existing full rebuild path. Conservative layer boundaries expand on dirty updates and trigger an exact recompute on the next full rebuild after 600 dirty updates or when the conservative diagonal exceeds 2x the last exact diagonal.
+- Existing full-rebuild behavior, public API, save format v2, proxy/material rules, overlays, transforms, bounds guard, lifecycle hooks/signals, and opt-in stage profiling semantics are preserved. No Rust FFI, ECS, renderer, spatial indexing/chunking, multithreading, decimation, or proxy-swap changes were made.
+
+Key measured outcomes (details in sections 6-7, with host/sample caveats):
+
+- **Headless clean frozen-far ticks:** 50k single disabled tick fell from 10.247 ms to 0.652 ms median (**-93.6%**); 50k multi from 18.846 ms to 0.770 ms (**-95.9%**). Steady profiling counters are all zero for scans, transforms, uploads, AABB updates, upload bytes and visibility writes on clean ticks.
+- **Headless sparse movement (500 of 50k far members moving, membership stable):** 1.750 ms single / 2.653 ms multi, with 500 dirty members and 500/1000 transforms written; however each affected layer still uploaded its full packed buffer (3,145,728 B/tick single, 6,291,456 B/tick multi, 1/2 uploads). The fixed full-buffer upload plus tick overhead dominates sparse movement at this scale.
+- **Rendered Forward+ proxy 50k multi frozen-far vs historical Phase 2B-2 proxy baseline:** frame mean 146.76 -> **27.57 ms** median (ranges 27.57 only in this run), CPU process mean 142.01 -> **1.42 ms**, GPU mean 21.96 -> 24.93 ms (current host GPU was slower on matched cells; see caveat). Clean-frame elimination removed the previous CPU bottleneck.
+- **Mixed static:** far-band steady counters are all zero while active-node/activation work remains; 50k mixed CPU process mean is 14.92 ms single / 13.36 ms multi vs historical baseline 39.02 / 66.93 ms, with current GPU slower (79.14 / 77.94 ms vs 64.56 / 63.96 ms), so frame mean is higher on this host.
+- **All-moving and transitions:** all-moving uses shared root transforms across layers and bounded bounds expansion, but still uploads every affected layer's full buffer each tick; transition focus toggles show clean ticks between periodic full-rebuild spikes (profile max dirty 50,000, max upload bytes 3,145,728/6,291,456, clean median 0). All-moving 100k proxy completed 6/6 functional checks but overloaded the benchmark driver (4 ticks/frame cap, only 9-11 samples for moving cells); static/sparse 100k cells were stable.
+
+### Five requested refinements
+
+| Refinement | Implementation and evidence |
+|---|---|
+| Audit every position/yaw/state mutation path, including teleports/restores/signals/callback mutations | Central invalidation/moving helpers are called from radius setters, `register_archetype`, `spawn`, `despawn`, `set_entity_velocity`, `activate_index`, `deactivate`/`freeze_all_active`, `mark_unsynced`, `load_world`/`clear_world`, focus changes, and external layer validation. Active-node transforms/teleports/restores are captured on deactivation write-back before full rebuild; T28 covers teleport in activation callbacks, signal-driven spawn/velocity, active/far transitions, load with velocity, and PoolRoot/focus/radius recovery. |
+| Exact global slot-to-dense-index invariant (ownership, recycled slots, duplicates, capacity) | Runtime-only `far_dense_index_[slot]` maps to the exact dense index in the owning archetype's `far_indices`. `validate_far_membership_invariant()` checks capacity, frozen state, owning archetype, in-band membership, unique dense index back-reference, duplicates/count conservation and no extra positive dense entries; debug builds `DEV_ASSERT` it after every full rebuild. T28 recycles/despawns slots, exercises 300+ chunk boundaries and 512 capacity padding, membership transitions, and ownership checks across archetypes. |
+| Bounded conservative AABB growth with exact recompute | Full rebuild stores raw exact union and exact diagonal; incremental updates only `expand_to` per new transform, upload the existing 0.01-guarded copy only when changed, and force the next tick's full rebuild at 600 dirty updates or 2x conservative diagonal. T28 pins periodic 600-tick and earlier 2x-growth recompute with shrink; `far_dirty_parity.gd` checks transformed corners against the custom AABB. |
+| Preserve external-deletion/PoolRoot/focus-loss/radius/load-clear/signal recovery | Clean/incremental pre-validation checks layer node instance/queue/visibility/bounds/capacity, including empty-archetype un-hiding; missing/hidden layers force full rebuild. Focus loss/no-focus/disabled ticks hide once; PoolRoot is recreated on parking/deactivation; radius changes invalidate; load/clear reset runtime state and rebuild moving tracking from loaded velocity. T24/T27/T28 and dirty parity cover these paths. |
+| Benchmark clean ticks and sparse movement separately; report affected layers/full-buffer uploads honestly | Profiling counters now distinguish clean (0 dirty/layers/uploads), sparse (`dirty_entities=1%`, affected layers still upload full buffer) and full rebuild/all-moving. New headless and rendered scenarios cover static `frozen_far`/`mixed`, sparse movement, all-moving, and transitions; summaries report upload counts, upload bytes, AABB updates, reallocations, transforms written and slots scanned. No partial-upload claim is made. |
+
+## 2. Implementation summary
+
+### Existing public/runtime contracts preserved
+
+- `register_archetype(name, scene, pool_size, far_proxies={})`, proxies, source material authority, overlays, layer transforms/bounds, active restoration, lifecycle signals, hooks, save format v2 and Rust `sim_tick` FFI are unchanged.
+- `ArchetypeRuntime::far_layers`, new tracking fields and scratch buffers are runtime-only; no serialization format changes.
+- Profiling disabled path keeps zero per-entity clocks and production loops; the clean fast path returns before scan/transform/bounds/upload/AABB/visibility work. Profiling-enabled detailed stages remain opt-in and split/chunked.
+
+### Runtime tracking and invariant
+
+- `FarLayer` retains raw conservative `bounds`, `has_bounds`, `exact_bounds_diagonal`, `dirty_bounds_updates`; `ArchetypeRuntime` retains persistent `far_indices` plus per-tick `dirty_far_indices` scratch.
+- Manager state: `far_full_rebuild_`, `far_membership_valid_`, `far_visuals_hidden_`, `far_last_focus_`/`far_has_last_focus_`, `far_dense_index_`, moving tracking (`moving_slot_index_`, `moving_slots_`), and reusable root-transform scratch vectors.
+- Invariant while `far_membership_valid_`: for every slot `s`, `far_dense_index_[s] == k` iff `s` is the unique slot at `archetype.far_indices[k]` of `s`'s owning archetype, `s` is `FROZEN`, has far layers, and satisfies `activate_radius < distance <= far_visual_radius`; all entries are owner-matched/unique and capacity bounds hold.
+- Structural invalidation sets `far_full_rebuild_ = true, far_membership_valid_ = false`; full rebuild clears/rebuilds membership and dense indices deterministically in capacity order and asserts the invariant under `DEBUG_ENABLED`.
+
+### Tick paths
+
+1. **Disabled/no-focus/focus-lost path:** hides far visuals once (`far_visuals_hidden_`) and clears membership/dense/bounds tracker; repeated disabled/no-focus ticks only reset tracking flags without per-layer calls. Focus restoration or enabling invalidates and rebuilds.
+2. **Clean fast path (valid membership, no focus change, no structural invalidation):** validates every archetype's layer node existence/queued deletion/local visibility, raw bounds presence and capacity; empty archetypes detect external un-hiding so layers are hidden again. Scans only the manager-maintained moving-slot list to detect band crossings and collect dirty far members; if none, returns before transforms/bounds/uploads/AABB/visibility. No full-capacity scan occurs.
+3. **Membership-stable incremental path:** scans moving slots, verifies dense ownership/state/archetype for dirty far members (falls back to full rebuild if inconsistent), computes each dirty entity's root transform once per archetype, updates every affected layer's CPU buffer at dense indices, expands conservative raw bounds, uploads one full `set_buffer` per affected layer, calls `set_custom_aabb` only when raw bounds changed, and updates bounds-growth counters. Root transform reuse avoids recomputing the same rotated baseline basis per layer for multi-layer archetypes.
+4. **Full rebuild fallback:** first update, focus change/loss/restoration, radius changes, spawn/despawn, activation/deactivation/unsynced, membership crossing, new archetype registration, load/clear, external layer deletion/hiding/invalid state, and bounded-bounds refresh clear/rebuild `far_indices` + dense map, run existing collect/transform/populate/bounds/upload/visibility, store exact raw bounds and diagonal, reset dirty counter, and assert the invariant.
+
+### Mutation audit highlights
+
+- `spawn` (including recycled slots) grows runtime arrays, clears stale dense/moving state and invalidates; `despawn` clears moving/dense and invalidates; `set_entity_velocity` refreshes moving membership immediately; active slots are removed from moving tracking and re-added on freeze if their slot velocity is non-zero.
+- Deactivation and `freeze_all_active` write back live node global position and slot yaw, release/park the node, refresh moving tracking from velocity, then invalidate; this captures active teleports/restores/callbacks before far output.
+- `mark_unsynced` removes moving tracking and invalidates; load/clear resets all runtime tracking and rebuilds moving slots from loaded frozen velocities (loaded snapshots convert ACTIVE to FROZEN in `deserialize`).
+- Signals/hooks called during deactivation/activation run synchronously before `update_far_visuals`; manager mutators update flags/membership so the same tick's far update reflects spawn/teleport/velocity mutations. Hook mutator refusals remain unchanged.
+- External layer deletion or hiding on clean ticks is detected by instance ID/queued-deletion/visibility validation; `PoolRoot` is recreated lazily when parking active nodes, and `hide_far_visuals_if_needed` no longer repeatedly touches layers.
+- **External MultiMesh mutation contract:** BubbleLOD recovers supported external deletion/hiding of far-layer nodes, but the clean fast path does not promise to repair arbitrary external modifications to retained MultiMesh internals (buffer contents, `visible_instance_count`, custom AABB, or replacing a node's MultiMesh/mesh/material resource) made outside manager APIs. Because clean ticks intentionally skip per-layer uploads/visibility/AABB writes, those external edits require a structural/full rebuild (focus/radius/load/etc.) or reload/re-registration to resynchronize; the manager assumes retained MultiMesh state is manager-owned between rebuilds.
+
+## 3. Local commits, files, and evidence
+
+| Commit | Purpose | Files |
+|---|---|---|
+| `88e8297` | Opt-in detailed far-band profiling instrumentation and harness | `src/bubble_lod_manager.h/.cpp`, `demo/test/run_tests.gd`, `demo/test/profile_far_band.gd`, `docs/api.md`, `docs/architecture.md`, `doc_classes/BubbleLODManager.xml` |
+| `1ea2757` | Profiling baseline report and approved design/evidence | `docs/far-band-profiling-2026-12-19.md`, `docs/evidence/2026-12-19-far-band-profiling/` |
+| `f4a3848` | **Core Phase 2B-3 implementation**: clean fast path, persistent membership/dense invariant, moving-slot tracking, incremental dirty updates, conservative bounded bounds, fallback invalidation, T26/T28 tests, API/architecture docs | `src/bubble_lod_manager.h/.cpp`, `demo/test/run_tests.gd`, `doc_classes/BubbleLODManager.xml`, `docs/api.md`, `docs/architecture.md` |
+| `8085d8f` | Windowed motion/dirty parity verification | `demo/test/far_dirty_parity.gd` |
+| `fc03b61` | Benchmark scenario/profiling tooling and evidence harness | `demo/test/far_benchmark_scenarios.gd`, `demo/test/profile_far_band.gd`, `demo/test/rendered_benchmark.gd`, `tools/summarize_far_profile.py`, `tools/summarize_rendered_benchmark.py` |
+| `ff36652` | **Post-audit fixes:** defer post-integration moving-slot retirement, fix moving-list compaction inverse indices and defensive swap-remove, add debug moving-list invariant and five T28 regression checks | `src/bubble_lod_manager.h/.cpp`, `demo/test/run_tests.gd` |
+| This post-audit docs/evidence commit | Final report, corrected benchmark documentation, external MultiMesh-mutation contract, post-audit test evidence | `docs/far-band-dirty-tracking-2026-12-19.md`, `docs/architecture.md`, `docs/api.md`, `docs/evidence/2026-12-19-far-band-dirty/post-audit-fixes/` |
+
+No commits were pushed (`origin/main` remains `c8aa082`). The benchmark commit recorded in rendered run metadata is `fc03b61` with tracked worktree clean at measurement. The post-audit fix commit is also local, and the historical raw benchmark evidence/run logs were left untouched.
+
+## 4. Correctness verification
+
+Pre-audit verification logs are under [`docs/evidence/2026-12-19-far-band-dirty/verification/`](evidence/2026-12-19-far-band-dirty/verification/). Final post-audit fix verification logs are under [`docs/evidence/2026-12-19-far-band-dirty/post-audit-fixes/`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/). The tested tracked tree corresponds to the post-audit fix commit `ff36652` (and the prior implementation/tooling commits).
+
+### Headless suites and determinism
+
+| Run | Result | Log |
+|---|---|---|
+| Godot 4.7.2-stable, cpp template_debug (MinGW GCC 16.2.0), 246 checks | `TESTS PASS (0 failures)` | [`tests-godot-4.7.2-cpp.txt`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/tests-godot-4.7.2-cpp.txt) |
+| Godot 4.7.2-stable, hybrid template_debug (Rust GNU staticlib + MinGW), 246 checks | `TESTS PASS (0 failures)` | [`tests-godot-4.7.2-hybrid.txt`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/tests-godot-4.7.2-hybrid.txt) |
+| Godot 4.6-stable, cpp, 246 checks | `TESTS PASS (0 failures)` | [`tests-godot-4.6-cpp.txt`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/tests-godot-4.6-cpp.txt) |
+| Godot 4.8-stable, cpp, 246 checks | `TESTS PASS (0 failures)` | [`tests-godot-4.8-cpp.txt`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/tests-godot-4.8-cpp.txt) |
+| Determinism cpp (`determinism.gd`, 1000 entities x 10,000 ticks) | hash `-5838515512877347396` | [`determinism-cpp.txt`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/determinism-cpp.txt) |
+| Determinism hybrid | same hash `-5838515512877347396` | [`determinism-hybrid.txt`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/determinism-hybrid.txt) |
+
+T26 covers detailed profiling counters, disabled/enabled equivalence, clean-tick zero far work, sparse incremental update and 300-entity multi-chunk/capacity padding (8 PASS lines). T27 remains 38 proxy checks. T28 now adds 36 checks (31 original lifecycle/dirty checks plus 5 post-audit moving-list/signal regressions; coverage described in section 1 and below). Total final suite: 246 checks, 0 failures/errors, including existing T1-T27 regressions. Pre-audit logs with 241 checks remain under `verification/` for history; final post-audit logs are under `post-audit-fixes/`.
+
+### Windowed parity (Godot 4.7.2 unless noted)
+
+| Verification | Result | Evidence |
+|---|---|---|
+| New dirty/motion parity (`far_dirty_parity.gd`, 3 cases: sparse multi source, all-moving multi proxy, clean layer-deletion recovery) on Forward+, Mobile, Compatibility | PASS 3/3 each backend; transform error 0.0, bounds/static-unchanged/deleted checks true. Clean recovery case 0/921,600 differing pixels (max delta 0). Moving multi cases had edge raster differences under the existing 0.4% tolerance (0.03-0.13% of pixels; coverage matches within tolerance; transforms/bounds exact). | [`dirty-parity-forward_plus.txt`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/dirty-parity-forward_plus.txt), [`dirty-parity-mobile.txt`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/dirty-parity-mobile.txt), [`dirty-parity-gl_compatibility.txt`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/dirty-parity-gl_compatibility.txt) |
+| New dirty/motion parity on Forward+ with Godot 4.6-stable and 4.8-stable | PASS 3/3 each | [`dirty-parity-forward_plus-godot-4.6.txt`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/dirty-parity-forward_plus-godot-4.6.txt), [`dirty-parity-forward_plus-godot-4.8.txt`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/dirty-parity-forward_plus-godot-4.8.txt) |
+| Existing proxy parity (`far_proxy_parity.gd`, 7 cases: single, nested, multi, partial, root, overlay, null-material) on Forward+, Mobile, Compatibility | PASS 7/7 each; **0/921,600** differing pixels, max delta 0, xform error 0.0, bounds/materials/overlays/proxy-use true | [`proxy-parity-forward_plus.txt`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/proxy-parity-forward_plus.txt), [`proxy-parity-mobile.txt`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/proxy-parity-mobile.txt), [`proxy-parity-gl_compatibility.txt`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/proxy-parity-gl_compatibility.txt) |
+| Proxy parity on Forward+ Godot 4.6/4.8 | PASS 7/7 each, 0 differing pixels | [`proxy-parity-forward_plus-godot-4.6.txt`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/proxy-parity-forward_plus-godot-4.6.txt), [`proxy-parity-forward_plus-godot-4.8.txt`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/proxy-parity-forward_plus-godot-4.8.txt) |
+| Existing source parity (`rendered_benchmark.gd --verify-only`, 4 cases: single, multi, nested transform, large offset bounds) on Forward+, Mobile, Compatibility | PASS 4/4 each; **0/921,600** differing pixels, max delta 0, xform error 0.0, bounds/transitions/hidden checks true | [`source-parity-forward_plus.txt`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/source-parity-forward_plus.txt), [`source-parity-mobile.txt`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/source-parity-mobile.txt), [`source-parity-gl_compatibility.txt`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/source-parity-gl_compatibility.txt) |
+
+### T28 coverage added
+
+T28 (31 checks) covers: clean-tick zero counters/buffer/AABB/visibility equality; sparse movement updates one member, expands bounds and uploads full buffer; stopping movement returns to clean ticks; multi-layer update touches only affected layers; archetype ownership isolation; despawning/recycled-slot spawn full rebuild and dense ownership after reuse (300+ capacity path covered by T26); entering/leaving far band and moving into active bubble; focus changes/empty band/external hiding behavior; radius disable/hide-once/re-enable and `activate_radius` membership changes; `player_path` focus loss/restoration open/close behavior; external clean-tick layer deletion and hiding recovery; PoolRoot deletion in clean far state and recreation on deactivation; `save_world`/`load_world` runtime reset with loaded velocity; signal-driven active-node teleport, spawn and velocity mutation invalidation; periodic 600-dirty-update exact bounds rebuild then incremental resume; earlier 2x-diagonal growth exact recompute with bounds shrink.
+
+## 5. Benchmark methodology and caveats
+
+- **Machine:** Windows 10 19045, AMD A9-9420 Radeon R5 (2 cores/2 logical), AMD Radeon R5 M330, Godot 4.7.2-stable console, Vulkan 1.2.170 Forward+ primary; Mobile Vulkan and OpenGL ES 3.0 Compatibility 10k cross-checks. 1280x720 window, VSync off, max_fps 0, MSAA/AA/TAA/SSAO/SSIL/SDFGI/glow/fog off, shadowless sun; fixed camera/field/seed from the existing benchmark.
+- **Geometry:** proxy far geometry (single 80 primitives/entity, multi 82) is primary for far-band CPU attribution; active entities retain source geometry (4,224/4,228 primitives). Existing source/proxy parity is verified above; the historical Phase 2B-2 source-vs-proxy evidence remains in [`far-visual-proxies-2026-12-19.md`](far-visual-proxies-2026-12-19.md). Proxy cells verify configured==verified layers and exact mesh/surface/primitive counts every frame; all cells passed exact primitive count assertions.
+- **Headless profile matrix:** `profile_far_band.gd` via cpp build, 3 independent processes, 120 profiling steady ticks + 120 disabled control ticks per case, counts 10000/25000/50000, single/multi, scenarios `frozen_far`, `frozen_far_sparse` (1% of far members moving), `frozen_far_moving`, `mixed`, `mixed_sparse`, `mixed_moving`, `transitions` (focus toggle every 15 ticks; counts constant). Raw logs [`profile_headless/run-1.txt`](evidence/2026-12-19-far-band-dirty/profile_headless/run-1.txt), [`run-2.txt`](evidence/2026-12-19-far-band-dirty/profile_headless/run-2.txt), [`run-3.txt`](evidence/2026-12-19-far-band-dirty/profile_headless/run-3.txt); summaries [`profile-summary.json`](evidence/2026-12-19-far-band-dirty/profile-summary.json), [`profile-summary.md`](evidence/2026-12-19-far-band-dirty/profile-summary.md). Profiling-enabled stage timings include split/chunk instrumentation overhead (~16-17% in the baseline report); the disabled tick column is the normal-path cost. **Caveat:** one of the three headless trials had host spikes (moving 50k single disabled: trial-1 mean 35.58 ms / max 136.38 ms vs clean trials ~11.8 ms; moving 50k multi disabled: trial-1 mean 42.36 ms / max 143.3 ms vs clean trials ~14.9 ms); medians/ranges include it.
+- **Rendered matrix:** Forward+ proxy, 84 independent fresh-process runs = 42 cells x 2 trials/cell (7 scenarios x 3 counts x 2 archetypes), counts 10000/25000/50000, single/multi, all 7 scenarios. Run metadata commit `fc03b61`, clean tracked worktree. Raw logs/JSONL/run-set are under [`rendered_forward_plus_proxy/`](evidence/2026-12-19-far-band-dirty/rendered_forward_plus_proxy/frozen/run-set.json); combined 42-cell summary [`rendered-forward-plus-proxy-summary.md`](evidence/2026-12-19-far-band-dirty/rendered-forward-plus-proxy-summary.md) / [`.json`](evidence/2026-12-19-far-band-dirty/rendered-forward-plus-proxy-summary.json). Warm-up 1.5 s, target 3.0 s, min 5 samples, max 15 s; sample counts/ranges are in the summary. GPU timer available on Vulkan, unavailable on Compatibility (JSON null).
+- **Historical baseline caveat:** Phase 2B-2 numbers (`5d34d0c`, 3 trials) were collected on the same machine model earlier but current GPU timings on matched static cells are ~11-23% slower (e.g. mixed 50k single GPU 64.56 -> 79.14 ms); treat absolute frame comparisons across dates as host-sensitive and use per-tick headless/profile and CPU-process metrics for optimization attribution. Current renders use 2 trials/cell vs historical 3; ranges are reported, not p95/p99 as reliable estimates for small-sample cells.
+- **Moving scenarios:** sparse selects every 100th far member in spawn order (1%); all-moving moves every far member. Velocities are deterministic, horizon-safe paths that keep membership stable during the measured window (outward radial for frozen-far; inward/tangent for mixed). Transitions toggles focus between origin and `(150,0,150)` every 15 ticks with all entities staying in the 2000 m far band. These scenarios intentionally isolate dirty-member updates and full-rebuild fallback; arbitrary real gameplay crossing events and active/far thrash are correctness-tested in T28/dirty parity, not this performance matrix.
+- **No partial GPU uploads:** every dirty layer performs one full `MultiMesh.set_buffer()` of its full packed capacity (`capacity * 12` floats), including hidden tail capacity. Clean ticks perform zero uploads. Per-instance `set_instance_transform` was not used (API probe showed 50k per-instance calls ~13 ms vs bulk ~3.6 ms and no range-update API).
+- **CI remainder:** GitHub Actions workflow (including Linux/macOS/Android/web matrix, MSVC build, CMake, Linux 4.6/4.8 smoke and cpp/hybrid determinism jobs) was not triggered because no branch/PR was pushed per instruction. MSVC and CMake builds were not locally re-run in this pass; local MinGW cpp/hybrid builds, 4.6/4.7.2/4.8 tests and all three render backends passed.
+
+## 6. Headless profiling results
+
+Full per-stage/counter summaries are in [`profile-summary.md`](evidence/2026-12-19-far-band-dirty/profile-summary.md) and range/raw data in [`profile-summary.json`](evidence/2026-12-19-far-band-dirty/profile-summary.json). Values below are medians across the three trials; disabled tick ranges are in brackets. "Upload" columns are full-buffer `set_buffer` calls/bytes, not partial uploads.
+
+### 6.1 Clean frozen-far ticks vs Phase 2B-2 baseline (headless, proxy geometry)
+
+| Arch | Count | Baseline disabled tick ms | Current disabled tick ms (range) | Reduction | Baseline upload bytes/tick | Current upload bytes/tick | Current slots/transforms/uploads/AABB |
+|---|---:|---:|---:|---:|---:|---:|---|
+| single | 10000 | 2.007 | 0.121 (0.086-0.124) | 94.0% | 786,432 | 0 | 0 / 0 / 0 / 0 |
+| single | 25000 | 4.972 | 0.270 (0.269-0.342) | 94.6% | 1,572,864 | 0 | 0 / 0 / 0 / 0 |
+| single | 50000 | 10.247 | 0.652 (0.621-0.790) | 93.6% | 3,145,728 | 0 | 0 / 0 / 0 / 0 |
+| multi | 10000 | 3.752 | 0.117 (0.117-0.117) | 96.9% | 1,572,864 | 0 | 0 / 0 / 0 / 0 |
+| multi | 25000 | 9.263 | 0.269 (0.269-0.360) | 97.1% | 3,145,728 | 0 | 0 / 0 / 0 / 0 |
+| multi | 50000 | 18.846 | 0.770 (0.642-0.791) | 95.9% | 6,291,456 | 0 | 0 / 0 / 0 / 0 |
+
+Remaining disabled tick time is the unchanged per-tick activation scan over capacity plus runtime bookkeeping; steady reallocations are 0 and setup retains the existing growth (1/2 reallocations per layer). Steady clean counters report `dirty_entities=0`, `transforms_written=0`, `multi_mesh_uploads=0`, `aabb_updates=0`, `buffer_upload_bytes=0`, `visibility_writes/changes=0`, `slots_scanned=0`, while `far_entities` remains the band membership count and `far_layers_total` remains configured layers.
+
+### 6.2 50k single/multi scenario breakdown (headless, proxy)
+
+| Scenario | Arch | Moving far | Disabled tick ms (range) | Profiled total ms | Collect ms | Transform+bounds ms | Upload ms | Dirty med/max | Layers med/max | Uploads med/max | AABB max | Upload bytes med/max | Slots scanned max | Realloc max |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| frozen_far | single | 0 | 0.652 (0.621-0.790) | 0.652 | 0.000 | 0.000 | 0.000 | 0/0 | 0/0 | 0/0 | 0 | 0/0 | 0 | 0 |
+| frozen_far | multi | 0 | 0.770 (0.642-0.791) | 0.680 | 0.000 | 0.000 | 0.000 | 0/0 | 0/0 | 0/0 | 0 | 0/0 | 0 | 0 |
+| frozen_far_sparse | single | 500 | 1.750 (1.693-1.983) | 1.772 | 0.084 | 0.095 | 0.869 | 500/500 | 1/1 | 1/1 | 1 | 3,145,728/3,145,728 | 0 | 0 |
+| frozen_far_sparse | multi | 500 | 2.653 (2.501-3.202) | 2.599 | 0.084 | 0.131 | 1.624 | 500/500 | 2/2 | 2/2 | 2 | 6,291,456/6,291,456 | 0 | 0 |
+| frozen_far_moving | single | 50000 | 11.598 (11.543-13.953) | 12.203 | 1.336 | 8.706 | 0.801 | 50000/50000 | 1/1 | 1/1 | 1 | 3,145,728/3,145,728 | 0 | 0 |
+| frozen_far_moving | multi | 50000 | 14.732 (14.715-31.710) | 15.968 | 1.333 | 11.614 | 1.577 | 50000/50000 | 2/2 | 2/2 | 2 | 6,291,456/6,291,456 | 0 | 0 |
+| mixed | single | 0 | 3.584 (3.569-4.133) | 3.627 | 0.000 | 0.000 | 0.000 | 0/0 | 0/0 | 0/0 | 0 | 0/0 | 0 | 0 |
+| mixed | multi | 0 | 3.202 (3.182-3.804) | 3.262 | 0.000 | 0.000 | 0.000 | 0/0 | 0/0 | 0/0 | 0 | 0/0 | 0 | 0 |
+| mixed_sparse | single | 284 | 4.097 (4.076-4.827) | 4.171 | 0.046 | 0.067 | 0.406 | 284/284 | 1/1 | 1/1 | 0 | 1,572,864/1,572,864 | 0 | 0 |
+| mixed_sparse | multi | 284 | 4.269 (4.164-5.013) | 4.216 | 0.046 | 0.091 | 0.811 | 284/284 | 2/2 | 2/2 | 0 | 3,145,728/3,145,728 | 0 | 0 |
+| mixed_moving | single | 28308 | 10.713 (10.626-12.993) | 11.092 | 1.209 | 5.117 | 0.380 | 28308/28308 | 1/1 | 1/1 | 0 | 1,572,864/1,572,864 | 0 | 0 |
+| mixed_moving | multi | 28308 | 12.098 (12.094-14.757) | 12.819 | 1.175 | 6.778 | 0.761 | 28308/28308 | 2/2 | 2/2 | 0 | 3,145,728/3,145,728 | 0 | 0 |
+| transitions | single | 0 | 0.643 (0.633-0.787) | 0.696 | 0.000 | 0.000 | 0.000 | 0/50000 | 0/1 | 0/1 | 1 | 0/3,145,728 | 65536 | 0 |
+| transitions | multi | 0 | 0.686 (0.669-0.791) | 0.733 | 0.000 | 0.000 | 0.000 | 0/50000 | 0/2 | 0/2 | 2 | 0/6,291,456 | 65536 | 0 |
+
+Interpretation: clean ticks zero all far work; sparse movement scales transform/bounds work with dirty members (~0.07-0.13 ms at 50k) but pays one full-buffer upload and fixed per-layer work (upload bytes unchanged by sparse percentage). All-moving avoids full-capacity scan and reuses root transforms in multi (11.6 vs 8.7 ms transform+bounds single/multi? Note multi adds two layers at 50k; baseline full multi was ~18.8 ms disabled) while still uploading full buffers and expanding bounds every tick for the outward frozen-far path. `mixed` static clean far counters are zero; remaining tick time is activation/detection lifecycle work (~3.2-3.6 ms). `mixed_moving` motion stays inside the retained conservative hull, so AABB updates remain 0 (exact shrink not needed); `frozen_far_sparse` AABB updates occur only for selected members that cross existing bounds. Transitions show clean median rows and periodic full-rebuild max rows (600 ticks not reached in 120 steady ticks; reallocations 0 after setup).
+
+## 7. Rendered Forward+ proxy results
+
+Full 42-cell tables (frame mean/p50/p95/p99/max, ranges, FPS, 1% low FPS, CPU mean/render/sim, GPU, registration/setup, counts, memory) are in [`rendered-forward-plus-proxy-summary.md`](evidence/2026-12-19-far-band-dirty/rendered-forward-plus-proxy-summary.md) / [`.json`](evidence/2026-12-19-far-band-dirty/rendered-forward-plus-proxy-summary.json). Raw runs: [`frozen`](evidence/2026-12-19-far-band-dirty/rendered_forward_plus_proxy/frozen/raw-output.txt), [`mixed`](evidence/2026-12-19-far-band-dirty/rendered_forward_plus_proxy/mixed/raw-output.txt), [`mixed_motion`](evidence/2026-12-19-far-band-dirty/rendered_forward_plus_proxy/mixed_motion/raw-output.txt), [`transitions`](evidence/2026-12-19-far-band-dirty/rendered_forward_plus_proxy/transitions/raw-output.txt). All 42 cells × 2 trials exited 0 with `ok=True`, exact primitive validation, zero invariant errors, and 0 failures.
+
+### 7.1 Historical Phase 2B-2 proxy baseline vs current (Forward+, medians)
+
+Baseline values are from [`docs/evidence/2026-12-19-far-visual-proxies/summary.json`](evidence/2026-12-19-far-visual-proxies/summary.json) (`far_geometry=proxy`, 3 trials); current values are from this 2-trial matrix. Current GPU was slower on matched cells (see section 5 caveat), so frame comparisons are secondary to CPU-process/headless tick attribution.
+
+| Scenario | Count | Arch | Baseline frame mean ms | Current frame mean ms [range] | Baseline CPU process ms | Current CPU process ms [range] | Baseline GPU mean ms | Current GPU mean ms [range] |
+|---|---:|---|---:|---:|---:|---:|---:|---:|
+| frozen_far | 10000 | single | 8.09 | 8.02 [8.01-8.03] | 1.12 | 0.11 [0.10-0.11] | 5.55 | 5.55 [5.55-5.55] |
+| frozen_far | 10000 | multi | 8.35 | 8.01 [8.00-8.01] | 2.08 | 0.16 [0.16-0.17] | 5.50 | 5.50 [5.50-5.50] |
+| frozen_far | 25000 | single | 14.47 | 15.72 [15.57-15.86] | 4.39 | 0.52 [0.52-0.52] | 11.69 | 13.12 [12.99-13.26] |
+| frozen_far | 25000 | multi | 17.45 | 15.57 [15.56-15.57] | 9.66 | 0.49 [0.49-0.50] | 11.66 | 12.99 [12.99-12.99] |
+| frozen_far | 50000 | single | 25.41 | 27.93 [27.92-27.94] | 15.00 | 1.52 [1.47-1.57] | 21.79 | 25.33 [25.33-25.33] |
+| frozen_far | 50000 | multi | 146.76 | 27.57 [27.57-27.57] | 142.01 | 1.42 [1.42-1.42] | 21.96 | 24.93 [24.91-24.95] |
+| mixed | 10000 | single | 16.66 | 18.71 [18.66-18.75] | 1.96 | 0.89 [0.89-0.89] | 13.98 | 16.13 [16.08-16.19] |
+| mixed | 10000 | multi | 16.58 | 18.62 [18.59-18.65] | 2.89 | 0.82 [0.81-0.83] | 13.78 | 16.05 [16.02-16.07] |
+| mixed | 25000 | single | 36.68 | 43.23 [43.17-43.30] | 10.40 | 4.28 [4.22-4.34] | 33.55 | 40.59 [40.45-40.72] |
+| mixed | 25000 | multi | 36.74 | 42.82 [42.79-42.86] | 15.50 | 3.68 [3.66-3.69] | 33.13 | 40.03 [40.02-40.04] |
+| mixed | 50000 | single | 69.93 | 82.51 [82.34-82.67] | 39.02 | 14.92 [14.82-15.03] | 64.56 | 79.14 [78.98-79.29] |
+| mixed | 50000 | multi | 83.01 | 81.53 [81.50-81.55] | 66.93 | 13.36 [13.27-13.45] | 63.96 | 77.94 [77.89-77.98] |
+
+CPU process reductions vs historical proxy baseline: frozen-far 90% (10k single) to 99% (50k multi); mixed 55-80%. The mixed frame means are higher despite lower CPU because the current host's GPU was ~15-23% slower on those cells; the 50k multi frozen-far historical 146.76 ms frame was CPU-bound at 142 ms process, while now frame mean is GPU-bound ~27.6 ms at 1.42 ms CPU process.
+
+### 7.2 Current 50k Forward+ proxy cells (all metrics compact view)
+
+All cells shown are proxy geometry; counts validate exact primitives (4,000,000 single / 4,100,000 multi frozen-far; active mixed primitives in summary), draws are 1 and 3 for frozen/transition single/multi (3 and 9 for mixed because active source nodes add draws), and every cell passed proxy layer mesh/surface/primitive verification. Static/video memory deltas are relative to before-world snapshots; full 10k/25k values and p50/p95/p99/max are in the linked summary.
+
+| Scenario | Arch | Frame mean ms [trial range] | p95 ms | p99 ms | Frame max ms | CPU process ms | Sim CPU ms | GPU mean ms | Samples | Draws | Primitives | Static delta MB | Video delta MB |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| frozen_far | single | 27.93 [27.92-27.94] | 28.59 | 28.80 | 35.15 | 1.52 | 1.40 | 25.33 | 108 | 1 | 4,000,000 | 16.7 | 31.3 |
+| frozen_far | multi | 27.57 [27.57-27.57] | 28.33 | 28.47 | 35.82 | 1.42 | 1.31 | 24.93 | 109 | 3 | 4,100,000 | 28.6 | 37.0 |
+| frozen_far_sparse | single | 28.80 [28.77-28.84] | 29.71 | 29.90 | 39.11 | 3.05 | 2.92 | 25.27 | 105 | 1 | 4,000,000 | 16.7 | 34.5 |
+| frozen_far_sparse | multi | 29.66 [29.65-29.67] | 30.38 | 33.55 | 43.51 | 4.52 | 4.38 | 24.99 | 102 | 3 | 4,100,000 | 28.6 | 43.5 |
+| frozen_far_moving | single | 29.55 [29.45-29.64] | 29.93 | 46.70 | 76.28 | 19.55 | 19.41 | 25.56 | 102 | 1 | 4,000,000 | 16.7 | 37.5 |
+| frozen_far_moving | multi | 33.24 [32.75-33.73] | 47.32 | 88.53 | 88.53 | 28.84 | 28.68 | 25.06 | 90 | 3 | 4,100,000 | 28.6 | 55.5 |
+| mixed | single | 82.51 [82.34-82.67] | 87.21 | 113.75 | 113.75 | 14.92 | 14.78 | 79.14 | 37 | 3 | 17,145,792 | 29.7 | 28.3 |
+| mixed | multi | 81.53 [81.50-81.55] | 82.52 | 117.74 | 117.74 | 13.36 | 13.22 | 77.94 | 37 | 9 | 17,216,500 | 82.4 | 35.2 |
+| mixed_sparse | single | 84.19 [83.89-84.49] | 94.99 | 118.58 | 118.58 | 18.68 | 18.52 | 79.23 | 36 | 3 | 17,145,792 | 29.7 | 35.3 |
+| mixed_sparse | multi | 86.05 [84.98-87.13] | 85.92 | 183.79 | 183.79 | 23.73 | 23.55 | 78.06 | 35 | 9 | 17,216,500 | 82.4 | 49.2 |
+| mixed_moving | single | 85.27 [85.10-85.43] | 86.39 | 162.95 | 162.95 | 48.21 | 48.05 | 79.09 | 36 | 3 | 17,145,792 | 29.7 | 37.5 |
+| mixed_moving | multi | 87.51 [86.39-88.63] | 95.81 | 188.81 | 188.81 | 58.46 | 58.30 | 77.94 | 34 | 9 | 17,216,500 | 82.4 | 53.7 |
+| transitions | single | 29.17 [29.05-29.28] | 30.17 | 31.78 | 58.93 | 3.08 | 2.93 | 26.35 | 103 | 1 | 4,000,000 | 16.7 | 31.5 |
+| transitions | multi | 29.45 [29.44-29.46] | 40.79 | 45.83 | 78.32 | 3.77 | 3.65 | 25.75 | 102 | 3 | 4,100,000 | 28.6 | 37.5 |
+
+Observations: at 50k frozen-far static clean ticks, CPU process is ~1.4-1.5 ms and frame time is GPU-bound (~25-28 ms); sparse 1% adds ~1.5-3.1 ms/frame CPU because a full 3.1/6.3 MB buffer upload per affected layer still happens on each tick; all-moving adds ~18-27 ms/frame CPU at 50k (shared root transforms help multi, but every member is rewritten and uploaded full buffer); transitions add ~1.7 ms average CPU across clean ticks plus periodic full-rebuild spikes; mixed static far path is clean but active source nodes dominate GPU/CPU frame time.
+
+### 7.3 Bounded 100k Forward+ proxy run
+
+All 6 cells passed exact validation/primitive checks and exited 0; one trial per cell due bounded stability probe. Summary: [`rendered-100k-forward-plus-proxy-summary.md`](evidence/2026-12-19-far-band-dirty/rendered-100k-forward-plus-proxy-summary.md) / [`.json`](evidence/2026-12-19-far-band-dirty/rendered-100k-forward-plus-proxy-summary.json); raw [`rendered_100k_forward_plus_proxy/`](evidence/2026-12-19-far-band-dirty/rendered_100k_forward_plus_proxy/run-set.json).
+
+| Scenario | Arch | Samples | Frame mean ms | CPU process ms | GPU mean ms | Notes |
+|---|---|---:|---:|---:|---:|---|
+| frozen_far | single | 39 | 51.83 | 4.47 | 49.04 | Stable, GPU/FPS bound |
+| frozen_far | multi | 40 | 50.94 | 4.41 | 48.11 | Stable, GPU/FPS bound |
+| frozen_far_sparse | single | 36 | 55.73 | 11.01 | 48.71 | Stable, full-buffer upload adds CPU |
+| frozen_far_sparse | multi | 34 | 59.27 | 17.82 | 47.54 | Stable, full-buffer upload adds CPU |
+| frozen_far_moving | single | 11 | 182.25 | 174.30 | 43.78 | Stable functional pass but sample-limited/overloaded: driver reached 4 ticks/frame cap; not a steady 30 Hz result |
+| frozen_far_moving | multi | 9 | 227.50 | 216.89 | 45.74 | Same overload/sample caveat; 9 samples, 1 trial |
+
+CPU process ms in this table is the raw summary's `cpu_process_mean_ms` (not CPU frame-time mean, which includes render submission); the historical raw benchmark summary is unchanged. No TDR/driver failure occurred. The moving 100k cells are reported honestly as bounded functional checks with insufficient samples for distribution reliability, not as stable frame-time targets.
+
+### 7.4 Mobile and Compatibility 10k proxy cross-checks
+
+14 cells each backend (all 7 scenarios, single/multi, 1 trial/cell), 0 failures, exact primitive validation, sample counts/ranges in summaries. Mobile frames roughly match Forward+ at 10k while FPS is higher due lower render overhead (e.g. frozen_far single 5.98 ms frame / GPU 3.54 ms, sparse 6.12 ms, moving 6.10 ms, mixed 12.66 ms, transitions 6.09 ms; multi 6.21/6.45/6.54/13.10/6.39 ms). Compatibility reports GPU as unavailable (JSON null, never 0) and shows expected OpenGL overhead (frozen_far single 6.83 ms, multi 6.72 ms; moving single 7.43 ms, multi 7.94 ms; mixed single 16.52 ms, multi 24.65 ms; transitions single 6.97 ms, multi 6.85 ms). Evidence: [`rendered-mobile-10k-proxy-summary.md`](evidence/2026-12-19-far-band-dirty/rendered-mobile-10k-proxy-summary.md)/[`.json`](evidence/2026-12-19-far-band-dirty/rendered-mobile-10k-proxy-summary.json), [`rendered-gl-compatibility-10k-proxy-summary.md`](evidence/2026-12-19-far-band-dirty/rendered-gl-compatibility-10k-proxy-summary.md)/[`.json`](evidence/2026-12-19-far-band-dirty/rendered-gl-compatibility-10k-proxy-summary.json), raw logs in `rendered_mobile_10k_proxy/` and `rendered_gl_compatibility_10k_proxy/`.
+
+## 8. Remaining limitations and follow-ups
+
+- **No partial GPU upload:** every dirty layer still calls full padded-buffer `set_buffer`; sparse movement is bounded by full-buffer upload and per-layer call cost at large counts. A future microbenchmark of per-instance updates or renderer range updates would require separate review; none was added here.
+- **Conservative bounds:** incremental bounds never shrink; exact recompute happens only through full rebuild (periodic 600 updates or 2x diagonal growth). This trades occasional full rebuild cost for avoiding per-tick exact union work.
+- **Active entities:** far visuals intentionally do not track active nodes; active teleport/restore/signal changes are reflected on deactivation write-back. Arbitrary runtime movement of a frozen slot must go through manager APIs (velocity/load/deactivation) as documented; direct engine-state edits are not observed.
+- **Benchmark coverage:** rendered primary matrix is Forward+ proxy at 10k/25k/50k with 2 trials/cell; historical source-vs-proxy baseline is cited rather than re-running the full source matrix. 100k is a bounded proxy stability check only; moving 100k cells are overloaded/sample-limited. Headless profile trial 1 had host spikes; rendered GPU timings differ from historical baseline due host load. Compatibility lacks GPU timers. CI/MSVC/CMake jobs remain pending review/push; no push or release was performed.
+- **External MultiMesh mutation contract:** the clean fast path recovers supported external far-layer node deletion/hiding, but does not promise to repair arbitrary external modifications to retained MultiMesh internals (buffer contents, `visible_instance_count`, custom AABB, or node MultiMesh/mesh/material assignment) between rebuilds; see section 3. Such edits require a structural/full rebuild or reload/re-registration to resynchronize.
+- **Post-integration mutation lifecycle:** tracked FROZEN moving slots whose velocity is cleared during callbacks/signals after integration are consumed once as transform-dirty in that tick (or pruned by the full rebuild) before retirement, so pending updates are not lost while clean ticks remain zero-work; see section 9.
+
+## 9. Post-audit mandatory fixes (2026-12-19 follow-up)
+
+An independent read-only audit of commit `6bc0715` found two correctness defects and two report inaccuracies. Fix commit `ff36652` and this documentation follow-up address them; no public API, save format, Rust FFI, proxy/material behavior, benchmark scenario, or raw benchmark evidence was changed.
+
+### 9.1 Fix 1 — post-integration `pool_exhausted` stale transform
+
+- **Root cause:** `run_tick()` integrates frozen positions first, then runs the activation pass. `pool_exhausted` is emitted during that pass without necessarily any successful activation/deactivation, so a `pool_exhausted` handler clearing a moving frozen far member's velocity via `set_entity_velocity(..., 0)` called `refresh_slot_moving()`, which removed the slot from `moving_slots_`. The later incremental `update_far_visuals()` saw no dirty moving slots and returned through the clean fast path, leaving the far MultiMesh instance at its pre-integration transform while the simulation position had advanced; because velocity was now zero, subsequent clean ticks never repaired it.
+- **Fix:** `integration_completed_` marks the post-integration window of a tick. While it is true, `refresh_slot_moving()` defers retiring an already-tracked FROZEN slot instead of clearing it immediately; `moving_retirement_pending_` records the need for cleanup. `update_far_visuals()` treats a tracked FROZEN slot with zero velocity as moved once: it validates/collects its dense membership and transform as dirty, then retires it from the moving list during compaction. The full-rebuild path and hide/disabled paths prune deferred retirements with `prune_moving_slots()` and clear the pending flag. This preserves incremental updates and normal zero-work clean ticks without forcing all entities dirty; only the affected tracked slot is consumed for the mutation tick.
+- **Regression coverage:** T28 creates exhausted-pool activation with moving frozen far members, clears one velocity from the `pool_exhausted` handler, and verifies (a) the target tick has `slots_scanned=0`, `dirty_entities=3`, `transforms_written=3`, one full-buffer upload, the moved transform in the MultiMesh buffer, and updated AABB; (b) the next tick updates only retained moving members; (c) later clean ticks have zero far work.
+
+### 9.2 Fix 2 — moving-list compaction inverse indices and defensive swap-remove
+
+- **Root cause:** the incremental scan's compaction loop wrote retained slots to lower vector positions without updating `moving_slot_index_` for shifted entries. A later `clear_moving_slot()` could use a stale index, perform an out-of-bounds write, corrupt `moving_slots_`, or remove the wrong slot. `clear_moving_slot()` also trusted the inverse index without checking bounds/match.
+- **Fix:** retained slots now update `moving_slot_index_[index] = write_pos` whenever compaction shifts them (zero-velocity or defensive non-frozen entries retired). `clear_moving_slot()` checks `pos < moving_slots_.size()` and `moving_slots_[pos] == p_index` before swap-remove, updates the swapped last entry's inverse index, pops only on a match, and clears the removed slot's sentinel; mismatches safely clear only the mapping. `prune_moving_slots()` applies the same bounds/mapping maintenance on full rebuilds. `validate_moving_slot_invariant()` is debug-asserted after compaction, after a prune that changes the list, and after runtime tracking resets; it checks vector/inverse consistency, frozen state, non-zero velocity and positive-index count conservation.
+- **Regression coverage:** T28 exercises a zero-velocity entry alongside multiple retained moving entries (compaction with shifts), removal of the compacted middle entry outside a tick (updated inverse index used by swap-remove), despawn/slot-reuse/full rebuild across the recycled slot, repeated removals of the remaining moving slots, and a final cut clean tick with zero far work.
+
+### 9.3 Documentation corrections and verification
+
+- Corrected section 7.3's 100k table to use actual `cpu_process_ms` values from the unchanged raw summary: frozen-far single 4.47, multi 4.41; sparse single 11.01, multi 17.82; all-moving single 174.30, multi 216.89 ms. Raw benchmark evidence was not edited.
+- Corrected section 5's host-spike example to the actual trial-1 figures: moving 50k single mean 35.58 / max 136.38 ms, moving 50k multi mean 42.36 / max 143.3 ms (clean trials ~11.8/~14.9 ms).
+- Added the external-MultiMesh-mutation contract to sections 3/8 and `docs/architecture.md`/`docs/api.md`.
+- **Post-fix verification (`ff36652`):**
+  - Headless: Godot 4.7.2 cpp **246/246 PASS**, Godot 4.7.2 hybrid **246/246 PASS**, Godot 4.6 cpp **246/246 PASS**, Godot 4.8 cpp **246/246 PASS**; logs in [`post-audit-fixes/`](evidence/2026-12-19-far-band-dirty/post-audit-fixes/).
+  - Determinism: cpp and hybrid both hash `-5838515512877347396`.
+  - Parity: dirty/motion parity 3/3 on Forward+/Mobile/Compatibility and Forward+ 4.6/4.8; proxy parity 7/7 and source parity 4/4 on all three backends; all PASS, logs in `post-audit-fixes/`.
+  - Clean-tick zero-work behavior preserved: new clean-tick regression asserts `slots_scanned=0`, `dirty_entities=0`, `transforms_written=0`, `multi_mesh_uploads=0`, `aabb_updates=0`, `visibility_writes=0`; existing static clean profile/T26/T28 checks remain green.

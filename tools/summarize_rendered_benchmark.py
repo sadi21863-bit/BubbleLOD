@@ -249,6 +249,13 @@ def summarize(records: list[dict]) -> dict:
                 "setup_total_ms": median([get_path(r, "workload.setup_total_ms") for r in results]),
                 "setup_tick_ms": median([get_path(r, "workload.setup_tick_ms") for r in results]),
                 "spawn_ms": median([get_path(r, "workload.spawn_ms") for r in results]),
+                "motion_mode": get_path(results[0], "workload.motion_mode"),
+                "moving_entities_assigned": get_path(results[0], "workload.moving_entities_assigned"),
+                "moving_far_candidate_count": get_path(results[0], "workload.moving_far_candidate_count"),
+                "motion_horizon_seconds": get_path(results[0], "workload.motion_horizon_seconds"),
+                "simulation_ticks_executed": median([
+                    get_path(r, "workload.simulation_ticks_executed") for r in results
+                ]),
             }
         cells.append(cell)
     return {
