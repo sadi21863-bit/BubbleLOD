@@ -207,7 +207,8 @@ private:
 	MultiMeshInstance3D *far_layer_instance(const ArchetypeRuntime::FarLayer &p_layer) const;
 	void ensure_far_instances(ArchetypeRuntime &r_archetype);
 	void update_far_visuals(const Vector3 &p_focus);
-	void hide_far_visuals();
+	void hide_far_visuals(bool p_profile = false);
+	double set_far_layer_visibility(MultiMeshInstance3D *p_instance, bool p_visible, bool p_profile);
 
 	// Watchdog callback. Bound to both slot index and generation so a stale
 	// connection cannot corrupt a recycled slot.
@@ -263,11 +264,38 @@ private:
 	double prof_far_upload_ms_ = 0.0;
 	int64_t prof_far_layers_ = 0;
 	int64_t prof_far_entities_ = 0;
+	// Detailed far-band breakdown (all zeroed unless profiling_enabled_).
+	double prof_far_reset_ms_ = 0.0;
+	double prof_far_archetype_resolve_ms_ = 0.0;
+	double prof_far_slot_collect_ms_ = 0.0;
+	double prof_far_layer_prepare_ms_ = 0.0;
+	double prof_far_transform_ms_ = 0.0;
+	double prof_far_buffer_populate_ms_ = 0.0;
+	double prof_far_bounds_ms_ = 0.0;
+	double prof_far_buffer_grow_ms_ = 0.0;
+	double prof_far_visible_count_ms_ = 0.0;
+	double prof_far_buffer_upload_ms_ = 0.0;
+	double prof_far_aabb_update_ms_ = 0.0;
+	double prof_far_visibility_ms_ = 0.0;
+	int64_t prof_slots_scanned_ = 0;
+	int64_t prof_frozen_slots_scanned_ = 0;
+	int64_t prof_dirty_entities_ = 0;
+	int64_t prof_far_layers_total_ = 0;
+	int64_t prof_transforms_written_ = 0;
+	int64_t prof_multi_mesh_uploads_ = 0;
+	int64_t prof_aabb_updates_ = 0;
+	int64_t prof_buffer_reallocations_ = 0;
+	int64_t prof_buffer_capacity_ = 0;
+	int64_t prof_buffer_upload_bytes_ = 0;
+	int64_t prof_visibility_writes_ = 0;
+	int64_t prof_visibility_changes_ = 0;
 
 	// Reused scratch buffers (no per-tick allocations once warmed up).
 	std::vector<uint32_t> deactivate_scratch_;
 	std::vector<ActivationCandidate> activation_scratch_;
 	std::vector<uint32_t> exhausted_scratch_;
+	// Profiling-only per-slot archetype resolution cache (pre-sized to capacity).
+	std::vector<ArchetypeRuntime *> prof_slot_archetypes_;
 };
 
 } // namespace godot

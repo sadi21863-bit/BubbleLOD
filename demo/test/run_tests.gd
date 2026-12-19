@@ -1617,6 +1617,10 @@ func _run_tests() -> void:
 		"total_ms", "integration_ms", "activation_scan_ms", "activation_sort_ms",
 		"node_acquire_ms", "activation_ms", "deactivation_ms", "far_collect_ms",
 		"far_transform_bounds_ms", "far_upload_ms",
+		"far_reset_ms", "far_archetype_resolve_ms", "far_slot_collect_ms",
+		"far_layer_prepare_ms", "far_transform_ms", "far_buffer_populate_ms",
+		"far_bounds_ms", "far_buffer_grow_ms", "far_visible_count_ms",
+		"far_buffer_upload_ms", "far_aabb_update_ms", "far_visibility_ms",
 	]
 	var profile_nonnegative := true
 	for key in profile_keys:
@@ -1625,22 +1629,114 @@ func _run_tests() -> void:
 	_check(
 		profile.get("enabled", false) == true and profile_nonnegative
 			and float(profile.get("total_ms", 0.0)) > 0.0
+			and int(profile.get("slots_scanned", -1)) >= 2
+			and int(profile.get("frozen_slots_scanned", -1)) == 1
 			and int(profile.get("far_entities", -1)) == 1
+			and int(profile.get("dirty_entities", -1)) == 1
 			and int(profile.get("far_layers", -1)) == 1
+			and int(profile.get("far_layers_total", -1)) == 1
+			and int(profile.get("transforms_written", -1)) == 1
+			and int(profile.get("multi_mesh_uploads", -1)) == 1
+			and int(profile.get("aabb_updates", -1)) == 1
+			and int(profile.get("buffer_reallocations", -1)) == 1
+			and int(profile.get("buffer_capacity", -1)) == 1
+			and int(profile.get("buffer_upload_bytes", -1)) == 48
+			and int(profile.get("visibility_writes", -1)) == 2
+			and int(profile.get("visibility_changes", -1)) == 2
 			and prof_active_handle != 0 and prof_far_handle != 0
 			and prof_mgr.get_state(prof_active_handle).get("state", "") == "active"
 			and prof_mgr.get_state(prof_far_handle).get("state", "") == "frozen",
-		"T26: enabled stage profile reports the latest tick and far layer counts"
+		"T26: enabled stage profile reports the latest tick and detailed far work counters"
 	)
+	prof_mgr.debug_force_tick(1.0 / 30.0)
+	var unchanged_profile: Dictionary = prof_mgr.get_stage_profile()
+	_check(
+		int(unchanged_profile.get("slots_scanned", -1)) >= 2
+			and int(unchanged_profile.get("frozen_slots_scanned", -1)) == 1
+			and int(unchanged_profile.get("far_entities", -1)) == 1
+			and int(unchanged_profile.get("dirty_entities", -1)) == 1
+			and int(unchanged_profile.get("far_layers", -1)) == 1
+			and int(unchanged_profile.get("far_layers_total", -1)) == 1
+			and int(unchanged_profile.get("transforms_written", -1)) == 1
+			and int(unchanged_profile.get("multi_mesh_uploads", -1)) == 1
+			and int(unchanged_profile.get("aabb_updates", -1)) == 1
+			and int(unchanged_profile.get("buffer_reallocations", -1)) == 0
+			and int(unchanged_profile.get("buffer_capacity", -1)) == 1
+			and int(unchanged_profile.get("buffer_upload_bytes", -1)) == 48
+			and int(unchanged_profile.get("visibility_writes", -1)) == 1
+			and int(unchanged_profile.get("visibility_changes", -1)) == 0,
+		"T26: unchanged tick still reports full transform/upload/AABB work (baseline)"
+	)
+	var prof_far_node := prof_mgr.get_node_or_null("FarVisual_prof") as MultiMeshInstance3D
+	var prof_mm: MultiMesh = prof_far_node.multimesh if prof_far_node != null else null
+	var prof_buffer: PackedFloat32Array = prof_mm.get_buffer() if prof_mm != null else PackedFloat32Array()
+	var prof_aabb: AABB = prof_mm.get_custom_aabb() if prof_mm != null else AABB()
+	var prof_visible_count: int = prof_mm.visible_instance_count if prof_mm != null else -1
+	var prof_node_visible: bool = prof_far_node.visible if prof_far_node != null else false
 	prof_mgr.set_profiling_enabled(false)
 	var cleared_profile: Dictionary = prof_mgr.get_stage_profile()
 	_check(
 		cleared_profile.get("enabled", true) == false
 			and float(cleared_profile.get("total_ms", -1.0)) == 0.0
-			and int(cleared_profile.get("far_layers", -1)) == 0,
+			and float(cleared_profile.get("far_transform_ms", -1.0)) == 0.0
+			and int(cleared_profile.get("far_layers", -1)) == 0
+			and int(cleared_profile.get("far_layers_total", -1)) == 0
+			and int(cleared_profile.get("transforms_written", -1)) == 0
+			and int(cleared_profile.get("multi_mesh_uploads", -1)) == 0,
 		"T26: disabling stage profiling clears the recorded values"
 	)
+	prof_mgr.debug_force_tick(1.0 / 30.0)
+	var disabled_far_node := prof_mgr.get_node_or_null("FarVisual_prof") as MultiMeshInstance3D
+	var disabled_mm: MultiMesh = disabled_far_node.multimesh if disabled_far_node != null else null
+	var disabled_profile: Dictionary = prof_mgr.get_stage_profile()
+	_check(
+		prof_mm != null and disabled_mm != null
+			and disabled_mm.get_buffer() == prof_buffer
+			and disabled_mm.get_custom_aabb() == prof_aabb
+			and disabled_mm.visible_instance_count == prof_visible_count
+			and disabled_far_node.visible == prof_node_visible
+			and disabled_profile.get("enabled", true) == false
+			and float(disabled_profile.get("total_ms", -1.0)) == 0.0
+			and float(disabled_profile.get("far_transform_ms", -1.0)) == 0.0,
+		"T26: disabled profiling path emits identical far data and stays zeroed"
+	)
 	prof_mgr.free()
+
+	# T26b: more than one profiling chunk (300 > 256) and non-power-of-two
+	# far count inside a 512-capacity buffer.
+	var prof_many := BubbleLODManager.new()
+	root.add_child(prof_many)
+	prof_many.activate_radius = 150.0
+	prof_many.deactivate_radius = 180.0
+	prof_many.spawn_budget_per_frame = 4
+	prof_many.far_visual_radius = 450.0
+	prof_many.pool_allow_grow = false
+	prof_many.register_archetype("prof_many", load("res://Wanderer.tscn") as PackedScene, 0)
+	for i in 300:
+		prof_many.spawn("prof_many", Vector3(200.0 + float(i) * 0.5, 0.0, 0.0), 0.0)
+	prof_many.debug_set_focus(Vector3.ZERO)
+	prof_many.set_profiling_enabled(true)
+	prof_many.debug_force_tick(1.0 / 30.0)
+	var many_profile: Dictionary = prof_many.get_stage_profile()
+	var many_far := prof_many.get_node_or_null("FarVisual_prof_many") as MultiMeshInstance3D
+	var many_mm: MultiMesh = many_far.multimesh if many_far != null else null
+	_check(
+		int(many_profile.get("slots_scanned", -1)) == 512
+			and int(many_profile.get("frozen_slots_scanned", -1)) == 300
+			and int(many_profile.get("far_entities", -1)) == 300
+			and int(many_profile.get("dirty_entities", -1)) == 300
+			and int(many_profile.get("far_layers", -1)) == 1
+			and int(many_profile.get("transforms_written", -1)) == 300
+			and int(many_profile.get("multi_mesh_uploads", -1)) == 1
+			and int(many_profile.get("aabb_updates", -1)) == 1
+			and int(many_profile.get("buffer_reallocations", -1)) == 1
+			and int(many_profile.get("buffer_capacity", -1)) == 512
+			and int(many_profile.get("buffer_upload_bytes", -1)) == 512 * 12 * 4
+			and many_mm != null and many_mm.instance_count == 512
+			and many_mm.visible_instance_count == 300,
+		"T26: profiling split handles multiple chunks and capacity padding"
+	)
+	prof_many.free()
 
 	# T27: authored far-visual proxies (Phase 2B-1). Source geometry stays on
 	# active nodes; explicit NodePath proxy maps replace only far layers with

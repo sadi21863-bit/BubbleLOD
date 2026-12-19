@@ -206,15 +206,18 @@ The tick delta is always the exact period, not the frame delta, so simulation ti
 
 ## Stage profiling
 
-`set_profiling_enabled(true)` enables optional stage timing for the latest `run_tick()` invocation; it is disabled by default and clears all recorded values on either transition. Normal ticks execute only boolean flag checks and no profiling clock calls. `get_stage_profile()` returns `total_ms`, `integration_ms`, `activation_scan_ms`, `activation_sort_ms`, `node_acquire_ms`, `activation_ms`, `deactivation_ms`, `far_collect_ms`, `far_transform_bounds_ms`, `far_upload_ms`, `far_layers`, `far_entities`, and `enabled`.
+`set_profiling_enabled(true)` enables optional stage timing/counters for the latest `run_tick()` invocation; it is disabled by default and clears all recorded values on either transition. Normal ticks execute no profiling clock calls and keep the original single-pass far loops; the enabled path uses a profiling-only archetype-resolution cache pass and profiling-only 256-entity chunked transform/populate/bounds passes so the details can be separated without per-entity clock calls. `get_stage_profile()` returns the original fields (`total_ms`, `integration_ms`, `activation_scan_ms`, `activation_sort_ms`, `node_acquire_ms`, `activation_ms`, `deactivation_ms`, `far_collect_ms`, `far_transform_bounds_ms`, `far_upload_ms`, `far_layers`, `far_entities`, `enabled`) plus detailed far-band timing and counter fields.
 
 - `integration_ms`: frozen-position integration loop (C++ or hybrid Rust call).
 - `activation_scan_ms`: full-capacity scan collecting activation candidates; `activation_sort_ms`: candidate sort; `node_acquire_ms`: `acquire_node()` calls; `activation_ms`: `activate_index()` including watchdog, restore hook and `entity_activated` signal.
 - `deactivation_ms`: deactivation pass including write-back, capture/reset hooks, parking and `entity_deactivated`; on focus loss it includes `freeze_all_active()`.
-- `far_collect_ms`: clearing band lists and scanning capacity for frozen band entities. `far_transform_bounds_ms`: filling per-layer transform buffers and computing each layer's custom AABB. `far_upload_ms`: capacity growth/`set_instance_count`/`set_visible_instance_count`, `set_buffer()`, `set_custom_aabb()` and visibility updates. `far_layers` counts updated layer buffers and `far_entities` counts entities collected for the band.
-- `total_ms` is whole-tick wall time (the same tick duration stored in `sim_ms_last_tick_`). Focus resolution, `pull_active_positions()` (outside the tick) and small bookkeeping are not assigned to a stage, so stage sums are normally at most `total_ms`.
+- `far_collect_ms` (aggregate): band-list reset + archetype resolution + slot collection. Detailed leaf timings: `far_reset_ms`, `far_archetype_resolve_ms`, `far_slot_collect_ms`.
+- `far_transform_bounds_ms` (aggregate): `far_transform_ms` (basis/origin calculation) + `far_buffer_populate_ms` (12-float transform buffer writes) + `far_bounds_ms` (conservative per-instance AABB expansion).
+- `far_upload_ms` (aggregate): `far_layer_prepare_ms` is tracked separately; the aggregate covers `far_buffer_grow_ms` (resize + `set_instance_count`), `far_visible_count_ms` (`set_visible_instance_count`), `far_buffer_upload_ms` (`set_buffer`), `far_aabb_update_ms` (`set_custom_aabb`), and timed show visibility (`far_visibility_ms` also covers hide calls).
+- Work counters: `slots_scanned`, `frozen_slots_scanned`, `far_entities`, `dirty_entities` (current full-rebuild baseline equals far-visible entities), `far_layers`, `far_layers_total`, `transforms_written`, `multi_mesh_uploads`, `aabb_updates`, `buffer_reallocations`, `buffer_capacity`, `buffer_upload_bytes`, `visibility_writes`, and `visibility_changes`.
+- `total_ms` is whole-tick wall time (the same tick duration stored in `sim_ms_last_tick_`). Focus resolution, `pull_active_positions()` (outside the tick) and small bookkeeping are not assigned to a stage. Aggregate fields are sums of detailed leaf fields when profiling is enabled and include the split-instrumentation overhead; detailed timings are diagnostic comparisons, not production frame timings.
 
-Timing uses `std::chrono::steady_clock`; clock calls happen only inside enabled branches. Profiling is main-thread diagnostic instrumentation, not GPU timing.
+Timing uses `std::chrono::steady_clock`; clock calls happen only inside enabled branches and never inside the per-entity loops of the disabled path. Profiling is main-thread diagnostic instrumentation, not GPU timing.
 
 ## Build profiles
 

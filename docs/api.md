@@ -121,13 +121,37 @@ Returns the latest tick's stage timings when profiling is enabled, or zeroed val
 | `node_acquire_ms` | `float` | Pool lookup/instantiation (`acquire_node()`) for attempted activations. |
 | `activation_ms` | `float` | `activate_index()` calls: acquire-to-activate transition, watchdog, restore hook, `entity_activated`. |
 | `deactivation_ms` | `float` | Deactivation pass: write-back, capture/reset hooks, parking, `entity_deactivated` (and `freeze_all_active()` on focus loss). |
-| `far_collect_ms` | `float` | Clearing band lists and scanning capacity for frozen far-band entities. |
-| `far_transform_bounds_ms` | `float` | Per-layer multi-instance transform buffer generation and custom-AABB calculation. |
-| `far_upload_ms` | `float` | Layer capacity growth/setup, `set_visible_instance_count()`, `set_buffer()`, `set_custom_aabb()`, and visibility update. |
+| `far_collect_ms` | `float` | Aggregate far collection total: band-list reset, archetype resolution and slot collection. |
+| `far_transform_bounds_ms` | `float` | Aggregate per-layer transform work: transform calculation + buffer population + bounds. |
+| `far_upload_ms` | `float` | Aggregate far upload work: capacity growth, `set_visible_instance_count()`, `set_buffer()`, `set_custom_aabb()`, and layer show visibility. |
 | `far_layers` | `int` | Far-visual layers updated during the latest tick. |
 | `far_entities` | `int` | Frozen band entities counted during the latest tick (same entity count as `debug_stats()["far_visual"]` after a tick). |
+| `far_reset_ms` | `float` | Clearing per-archetype band lists and counting configured far layers. |
+| `far_archetype_resolve_ms` | `float` | Profiling split path: scanning frozen slots and resolving each slot's archetype/layer availability. |
+| `far_slot_collect_ms` | `float` | Profiling split path: scanning frozen slots, distance test and pushing far-band indices through the resolution cache. |
+| `far_layer_prepare_ms` | `float` | `ensure_far_instances()` and per-layer instance lookup. |
+| `far_transform_ms` | `float` | Computing per-instance far basis and origin. |
+| `far_buffer_populate_ms` | `float` | Writing the 12 transform floats per instance into the CPU far buffer. |
+| `far_bounds_ms` | `float` | Computing conservative per-instance AABBs and expanding the layer bounds. |
+| `far_buffer_grow_ms` | `float` | Buffer resize and `set_instance_count()` when layer capacity grows. |
+| `far_visible_count_ms` | `float` | `set_visible_instance_count()` call per layer. |
+| `far_buffer_upload_ms` | `float` | `MultiMesh.set_buffer()` call. |
+| `far_aabb_update_ms` | `float` | `MultiMesh.set_custom_aabb()` call. |
+| `far_visibility_ms` | `float` | Timed `set_visible()` calls during far update/hide. |
+| `slots_scanned` | `int` | Slot capacity inspected by the far collection scan. |
+| `frozen_slots_scanned` | `int` | Frozen-state slots inspected during far collection. |
+| `dirty_entities` | `int` | Entities treated as dirty/rebuilt for far output. Current full-rebuild baseline reports every far-visible entity; future dirty tracking reduces this. |
+| `far_layers_total` | `int` | Configured far layers across all archetypes. |
+| `transforms_written` | `int` | Far instance transforms written across updated layers. |
+| `multi_mesh_uploads` | `int` | `set_buffer()` bulk upload calls. |
+| `aabb_updates` | `int` | `set_custom_aabb()` calls. |
+| `buffer_reallocations` | `int` | Layer buffer capacity growth events during the tick. |
+| `buffer_capacity` | `int` | Sum of instance capacities of updated layers (includes hidden tail capacity). |
+| `buffer_upload_bytes` | `int` | Bytes in buffers passed to `set_buffer()` (`buffer.size() * 4`). |
+| `visibility_writes` | `int` | Instrumented `set_visible()` calls. |
+| `visibility_changes` | `int` | Instrumented `set_visible()` calls that changed the layer's visible state. |
 
-Stage timings are per-tick values overwritten each tick; the stages exclude focus resolution and small bookkeeping, so their sum is normally at most `total_ms`. Hooks and signals run inside the activation/deactivation stages. See [Stage profiling](architecture.md#stage-profiling) for measurement notes.
+Stage timings are per-tick values overwritten each tick; the stages exclude focus resolution and small bookkeeping. The three aggregate `far_*_ms` fields are the sums of their detailed leaf fields (with profiling overhead included); leaf fields are only collected while profiling is enabled. Normal disabled ticks execute no profiling clock calls and keep the original single-pass production loops. Profiling-enabled collection uses a profiling-only archetype-resolution cache pass and profiling-only 256-entity chunked transform/populate/bounds passes, so detailed timings include the cost of that split instrumentation and are diagnostic comparisons, not production frame timings. See [Stage profiling](architecture.md#stage-profiling) for measurement notes.
 
 ### `save_world(path: String) -> Error`
 
