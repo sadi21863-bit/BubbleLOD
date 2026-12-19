@@ -54,10 +54,13 @@ def aggregate_group(trials):
         "multi_mesh_uploads",
         "buffer_upload_bytes",
         "aabb_updates",
+        "visibility_writes",
+        "visibility_changes",
     ]
     for key in counter_keys:
         counters[key] = 0
     counter_ticks = 0
+    visibility_present = False
     for trial in trials:
         c = trial["counters"]
         counter_ticks += int(trial["config"]["counter_ticks"])
@@ -76,6 +79,10 @@ def aggregate_group(trials):
             "aabb_updates",
         ]:
             counters[key] += int(totals[key])
+        for key in ["visibility_writes", "visibility_changes"]:
+            if key in totals and totals[key] is not None:
+                counters[key] += int(totals[key])
+                visibility_present = True
     per_tick = {}
     for key in [
         "slots_scanned",
@@ -86,8 +93,13 @@ def aggregate_group(trials):
         "multi_mesh_uploads",
         "buffer_upload_bytes",
         "aabb_updates",
+        "visibility_writes",
+        "visibility_changes",
     ]:
-        per_tick[key] = counters[key] / float(counter_ticks) if counter_ticks else 0.0
+        if key in ("visibility_writes", "visibility_changes") and not visibility_present:
+            per_tick[key] = None
+        else:
+            per_tick[key] = counters[key] / float(counter_ticks) if counter_ticks else 0.0
     return {
         "trials": len(trials),
         "samples": len(ordered),
@@ -110,6 +122,8 @@ def aggregate_group(trials):
         "totals": {k: counters[k] for k in per_tick},
         "per_tick": per_tick,
         "counter_sources": sorted(set(str(t["counters"]["source"]) for t in trials)),
+        "visibility_counter_source": "measured" if visibility_present else "not_instrumented_in_baseline",
+        "build_configs": sorted(set((str(t.get("build", {}).get("config", "unknown")), str(t.get("build", {}).get("profile", "unknown")), str(t.get("build", {}).get("runtime", "unknown"))) for t in trials)),
         "profile_means_ms": {
             "far_collect": sum(float(t["counters"].get("profiled_far_collect_ms_mean", 0.0)) for t in trials) / len(trials),
             "far_transform_bounds": sum(float(t["counters"].get("profiled_far_transform_bounds_ms_mean", 0.0)) for t in trials) / len(trials),
@@ -173,6 +187,8 @@ def main():
     lines.append(f"- CPU: {metadata.get('processor')} logical_cpus={metadata.get('logical_cpus')}")
     lines.append(f"- Display driver: {metadata.get('display_driver')} host={metadata.get('machine')} UTC={metadata.get('utc_datetime')}")
     lines.append(f"- Labels: {', '.join(labels_order)}")
+    build_configs = sorted(set(b for g in summary_groups.values() for b in g.get("build_configs", [])))
+    lines.append(f"- Build configurations: {build_configs}")
     lines.append("")
     lines.append("## Tick time (normal path, profiling disabled)")
     lines.append("")
@@ -191,17 +207,18 @@ def main():
     lines.append("")
     lines.append("## Far-band work counters (profiling pass, per tick average)")
     lines.append("")
-    lines.append("| Count | Archetype | Label | Counter ticks | Full rebuilds | Clean | Slots scanned | Dirty entities | Transform writes | Uploads | Upload bytes | AABB updates | Far layers | Source |")
-    lines.append("|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
+    lines.append("| Count | Archetype | Label | Counter ticks | Full rebuilds | Clean | Slots scanned | Dirty entities | Transform writes | Uploads | Upload bytes | AABB updates | Visibility changes | Far layers | Source |")
+    lines.append("|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
     for key in sorted(summary_groups.keys(), key=lambda k: (int(k.split('|')[0]), k.split('|')[1], labels_order.index(k.split('|')[2]) if k.split('|')[2] in labels_order else 99)):
         count, arch, label = key.split("|")
         g = summary_groups[key]
         pt = g["per_tick"]
+        visibility_text = "n/a" if pt["visibility_changes"] is None else format_num(pt["visibility_changes"])
         lines.append(
             f"| {count} | {arch} | {label} | {g['counter_ticks']} | {g['full_rebuild_ticks']} | {g['clean_ticks']} | "
             f"{format_num(pt['slots_scanned'])} | {format_num(pt['dirty_entities'])} | {format_num(pt['transforms_written'])} | "
             f"{format_num(pt['multi_mesh_uploads'])} | {format_num(pt['buffer_upload_bytes'])} | "
-            f"{format_num(pt['aabb_updates'])} | {format_num(pt['far_layers'])} | {', '.join(g['counter_sources'])} |"
+            f"{format_num(pt['aabb_updates'])} | {visibility_text} | {format_num(pt['far_layers'])} | {', '.join(g['counter_sources'])} |"
         )
     text = "\n".join(lines) + "\n"
     if args.out_md:

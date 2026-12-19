@@ -42,6 +42,10 @@ func _parse_args() -> Dictionary:
 	var result := {
 		"label": "current",
 		"commit": "unknown",
+		"build_config": "unknown",
+		"profile": "unknown",
+		"runtime": "unknown",
+		"binary_sha256": "unknown",
 		"count": 50000,
 		"archetype": "single",
 		"warmup": 20,
@@ -60,7 +64,7 @@ func _parse_args() -> Dictionary:
 		var value := body.substr(eq + 1)
 		if key in ["count", "warmup", "ticks", "counter_ticks", "trial"]:
 			result[key] = int(value)
-		elif key in ["label", "commit", "archetype"]:
+		elif key in ["label", "commit", "build_config", "profile", "runtime", "binary_sha256", "archetype"]:
 			result[key] = value
 	return result
 
@@ -199,6 +203,8 @@ func _run() -> void:
 		"multi_mesh_uploads": 0,
 		"buffer_upload_bytes": 0,
 		"aabb_updates": 0,
+		"visibility_writes": 0,
+		"visibility_changes": 0,
 	}
 	var derived := {
 		"slots_scanned": 0,
@@ -250,6 +256,8 @@ func _run() -> void:
 			measured["multi_mesh_uploads"] += int(p.get("multi_mesh_uploads", -1))
 			measured["buffer_upload_bytes"] += int(p.get("buffer_upload_bytes", -1))
 			measured["aabb_updates"] += int(p.get("aabb_updates", -1))
+			measured["visibility_writes"] += int(p.get("visibility_writes", -1))
+			measured["visibility_changes"] += int(p.get("visibility_changes", -1))
 		profile_total_ms_sum += float(p.get("total_ms", 0.0))
 		profile_far_collect_ms_sum += float(p.get("far_collect_ms", 0.0))
 		profile_far_transform_bounds_ms_sum += float(p.get("far_transform_bounds_ms", 0.0))
@@ -281,6 +289,12 @@ func _run() -> void:
 		"label": String(args["label"]),
 		"commit": String(args["commit"]),
 		"trial": int(args["trial"]),
+		"build": {
+			"config": String(args["build_config"]),
+			"profile": String(args["profile"]),
+			"runtime": String(args["runtime"]),
+			"binary_sha256": String(args["binary_sha256"]),
+		},
 		"config": {
 			"count": count,
 			"archetype": archetype,
@@ -313,7 +327,10 @@ func _run() -> void:
 				"multi_mesh_uploads": float(counters["multi_mesh_uploads"]) / float(maxi(counter_ticks, 1)),
 				"buffer_upload_bytes": float(counters["buffer_upload_bytes"]) / float(maxi(counter_ticks, 1)),
 				"aabb_updates": float(counters["aabb_updates"]) / float(maxi(counter_ticks, 1)),
+				"visibility_writes": (float(measured["visibility_writes"]) / float(maxi(counter_ticks, 1))) if detailed_present else null,
+				"visibility_changes": (float(measured["visibility_changes"]) / float(maxi(counter_ticks, 1))) if detailed_present else null,
 			},
+			"visibility_counter_source": "measured" if detailed_present else "not_instrumented_in_baseline",
 			"profiled_tick_total_ms_mean": float(profile_total_ms_sum) / float(maxi(counter_ticks, 1)),
 			"profiled_far_collect_ms_mean": float(profile_far_collect_ms_sum) / float(maxi(counter_ticks, 1)),
 			"profiled_far_transform_bounds_ms_mean": float(profile_far_transform_bounds_ms_sum) / float(maxi(counter_ticks, 1)),
