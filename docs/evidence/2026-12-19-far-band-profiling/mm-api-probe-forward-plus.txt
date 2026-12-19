@@ -1,0 +1,11 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.2.170 - Forward+ - Using Device #0: AMD - AMD Radeon (TM) R5 M330
+
+[mm-probe] api=["_get_transform_2d_array", "_get_transform_array", "_set_transform_2d_array", "_set_transform_array", "get_buffer", "get_custom_aabb", "get_instance_transform", "get_instance_transform_2d", "get_transform_format", "get_visible_instance_count", "set_buffer", "set_buffer_interpolated", "set_custom_aabb", "set_instance_transform", "set_instance_transform_2d", "set_transform_format", "set_visible_instance_count"]
+[mm-probe] rs_api=["multimesh_get_buffer", "multimesh_get_buffer_rd_rid", "multimesh_get_command_buffer_rd_rid", "multimesh_get_custom_aabb", "multimesh_get_visible_instances", "multimesh_instance_get_transform", "multimesh_instance_get_transform_2d", "multimesh_instance_set_transform", "multimesh_instance_set_transform_2d", "multimesh_set_buffer", "multimesh_set_buffer_interpolated", "multimesh_set_custom_aabb", "multimesh_set_visible_instances"]
+[mm-probe] set_buffer_us_runs=[3602, 3531, 3864, 4320, 3672, 3667] warm_median_us=4320
+[mm-probe] get_buffer_us=14781 size=600000
+[mm-probe] N=50000 set_instance_transform_1000_us=5117 set_instance_transform_all_us=12971
+[mm-probe] before0=[X: (1.0, 0.0, 0.0), Y: (0.0, 1.0, 0.0), Z: (0.0, 0.0, 1.0), O: (0.0, 0.0, 0.0)] after0=[X: (1.0, 0.0, 0.0), Y: (0.0, 1.0, 0.0), Z: (0.0, 0.0, 1.0), O: (0.0, 0.0, 0.0)] after7=[X: (1.0, 0.0, 0.0), Y: (0.0, 1.0, 0.0), Z: (0.0, 0.0, 1.0), O: (11.0, 22.0, 33.0)] after8=[X: (1.0, 0.0, 0.0), Y: (0.0, 1.0, 0.0), Z: (0.0, 0.0, 1.0), O: (8.0, 0.0, 0.0)]
+[mm-probe] buf_size_after=600000 idx7_slice=[11.0, 22.0, 33.0]
+[mm-probe] idx8_slice=[8.0, 0.0, 0.0]
