@@ -8,6 +8,8 @@ All notable changes to BubbleLOD are recorded here. The format follows
 
 ### Added
 
+- Optional authored far-visual proxy meshes: `register_archetype()` accepts a fourth `far_proxies: Dictionary = {}` mapping strict relative source `NodePath` keys (`.` for a root mesh) to non-null `Mesh` resources. Active nodes always use the original scene; mapped far layers use proxies with source-authoritative per-surface materials (including null clearing on a private copy) and preserved `material_overlay`, unmapped layers fall back to source, and registration validates paths/targets/surface counts/proxy AABBs atomically. Normalized proxy configuration participates in idempotent re-registration and rejection; save format remains version 2. Headless T27 adds 38 checks (suite now 205) and a separate windowed `far_proxy_parity.gd` verifies proxies on Forward+, Mobile and Compatibility.
+- Rendered benchmark `--far-geometry=source|proxy` supports source-vs-proxy comparisons with general surface primitive-type/element accounting, per-layer proxy mesh/surface/primitive verification and registration/setup cost fields. The Phase 2B report and raw Forward+ 10k/25k/50k plus Mobile/Compatibility 10k evidence are in `docs/far-visual-proxies-2026-12-19.md` and `docs/evidence/2026-12-19-far-visual-proxies/`.
 - Optional pooled-node lifecycle hooks on the archetype root script:
   `_bubble_lod_capture_state(handle)`, `_bubble_lod_reset_state()` and
   `_bubble_lod_restore_state(payload, handle)`, so game-owned state survives
@@ -51,6 +53,8 @@ All notable changes to BubbleLOD are recorded here. The format follows
 
 ### Changed
 
+- Re-registering an existing archetype name now also compares normalized far-proxy configuration: same scene + same resolved proxy mapping remains an idempotent no-op, while a different/missing proxy configuration is rejected with an error and leaves runtime state untouched.
+- The rendered benchmark derives expected primitive counts from mesh surface primitive types and array/index element counts instead of assuming triangles, and verifies proxy layers actually render their configured proxy meshes.
 - `register_archetype()` no longer replaces or appends to an existing
   archetype. Re-registering the exact same `PackedScene` resource is an
   idempotent no-op (its `pool_size` is ignored); passing a different scene

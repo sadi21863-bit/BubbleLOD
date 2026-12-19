@@ -1,0 +1,16 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Godot_v4.7.2-stable_win64_console.exe : WARNING: Your video card drivers are known to have low quality OpenGL 3.3 
+support, switching to ANGLE.
+At line:16 char:1
++ & $godot --path demo --rendering-driver opengl3 --resolution 480x360  ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (WARNING: Your v...ching to ANGLE.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+   at: DisplayServerWindows (platform/windows/display_server_windows.cpp:8229)
+OpenGL API OpenGL ES 3.0 (ANGLE 2.1.1 git hash: aaebda1c5a40) - Compatibility - Using Device: Google Inc. (AMD) - ANGLE (AMD, AMD Radeon (TM) R5 M330 (0x00006660) Direct3D11 vs_5_0 ps_5_0, D3D11-27.20.20903.8001)
+
+FAR_VISUAL_PARITY nested_transform PASS layers=1/1 xform_err=0.0 bounds_ok=true bad_pixels=0/172800 max_delta=0 active_cov=12129 far_cov=12129 bounds_case_len=4.776
+FAR_VISUAL_PARITY multi_mesh PASS layers=2/2 xform_err=0.0 bounds_ok=true bad_pixels=0/172800 max_delta=0 active_cov=5096 far_cov=5096 bounds_case_len=7.285
+FAR_VISUAL_PARITY large_offset_bounds PASS layers=1/1 xform_err=0.0 bounds_ok=true bad_pixels=0/172800 max_delta=0 active_cov=27726 far_cov=27726 bounds_case_len=8.642
+FAR_VISUAL_PARITY_SUMMARY PASS (0 failures)

@@ -261,3 +261,7 @@ All raw outputs, parsed per-run JSON, verification outputs and the consolidated 
 2. **Reduce per-tick far update/upload CPU, especially multi-layer and Compatibility.** Measure far collect/transform/bounds/upload separately (stage profiler exists), evaluate throttled/dirty updates and lower-overhead per-layer buffer submission; the windowed Compatibility sim/upload cost and the 2x multi-layer CPU cost are clear targets. Keep correctness checks (visible instance counts, bounds, materials) around any change.
 3. **Re-evaluate spatial chunking/indexing after those two changes**, using representative camera visibility fractions and target hardware; the current all-visible benchmark does not justify it first. Also avoid adding multithreading/Rayon until measurement shows post-optimization CPU remains a bottleneck.
 4. Re-run this benchmark matrix (including Mobile/Compatibility cross-checks and the Mobile 100k fallback) and record before/after numbers for the optimization phase; no optimization was applied in Phase 2A.
+
+## Phase 2B follow-up (2026-12-19)
+
+Authored far-visual proxies and the source-vs-proxy remeasurement (including source/proxy parity and updated benchmark tooling) are documented in [far-visual-proxies-2026-12-19.md](far-visual-proxies-2026-12-19.md), with raw evidence in [evidence/2026-12-19-far-visual-proxies/](evidence/2026-12-19-far-visual-proxies/summary.md). The Phase 2A tables above remain the source-mesh baseline.

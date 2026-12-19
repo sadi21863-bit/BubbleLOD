@@ -1,0 +1,34 @@
+Verification summary (2026-12-19, final code commit 67fdc55 + benchmark tools 5d34d0c)
+
+Headless suite (T1-T27, 205 checks):
+- Godot 4.7.2-stable cpp template_debug (Windows MinGW-w64 GCC 16.2.0): TESTS PASS (0 failures), 205 [PASS] lines.
+- Godot 4.7.2-stable hybrid template_debug (Rust 1.99.1 GNU + MinGW-w64): TESTS PASS (0 failures), 205 [PASS] lines.
+- Godot 4.6-stable cpp build: TESTS PASS (0 failures), 205 [PASS] lines.
+- Godot 4.8-stable cpp build: TESTS PASS (0 failures), 205 [PASS] lines.
+
+Determinism (1000 entities, 10000 ticks):
+- cpp hash=-5838515512877347396
+- hybrid hash=-5838515512877347396
+
+Windowed source-mesh parity (rendered_benchmark.gd --verify-only, 4 cases: single, multi, nested_transform, large_offset_bounds):
+- Forward+ (Vulkan 1.2.170, AMD Radeon R5 M330): PASS, 0/921600 differing pixels on every case, max_delta=0.
+- Mobile (Vulkan): PASS, 0/921600 differing pixels on every case, max_delta=0.
+- Compatibility (OpenGL ES 3.0 via ANGLE): PASS, 0/921600 differing pixels on every case, max_delta=0.
+- Legacy far_visual_parity.gd left unchanged; its documented OpenGL invocation passes 3/3 (0/172800 differing pixels). It assumes RGBA8 and does not itself normalize Godot 4.7 Vulkan's RGB8 viewport image; Vulkan/Mobile source parity is covered by rendered_benchmark.gd --verify-only above.
+
+Windowed authored-proxy parity (far_proxy_parity.gd, 7 cases: single_proxy, nested_proxy, multi_proxy, partial_proxy, root_proxy, overlay_proxy, null_material_proxy):
+- Forward+ (Godot 4.7.2): 7/7 PASS, 0/921600 differing pixels each, max_delta=0, xform_err=0.0, bounds/materials/overlays/proxy_used OK.
+- Mobile (Godot 4.7.2): 7/7 PASS, 0/921600 differing pixels each, max_delta=0.
+- Compatibility (Godot 4.7.2): 7/7 PASS, 0/921600 differing pixels each, max_delta=0.
+- Forward+ on Godot 4.6-stable and 4.8-stable: 7/7 PASS each.
+- Coverage examples: single_proxy 109114; nested_proxy 26141; multi_proxy 18314; partial_proxy 19310; root_proxy 119858; overlay_proxy 129576; null_material_proxy 76242 (reference and far identical); all cases include real geometry coverage, not background-only.
+
+Benchmark evidence:
+- Forward+ primary matrix: 3 counts (10k/25k/50k) x 2 archetypes x 4 scenarios x 3 trials x 2 far geometries = 144 runs, 0 failures; all 48 cells 3/3 valid, every proxy cell far_proxy_verification_passed=true.
+- Mobile 10k cross-check: 2 trials x 2 archetypes x 4 scenarios x 2 geometries = 32 runs, 0 failures; 16 cells 2/2 valid.
+- Compatibility 10k cross-check: 32 runs, 0 failures; 16 cells 2/2 valid.
+- Alternating 25k active_only recheck: 12 runs (single/multi x source/proxy x 3) in active_only_25k_recheck/.
+
+Notes:
+- Sample counts vary widely by scenario/speed (for example Forward+ 50k frozen_far source has 5 samples/trial while 10k frozen_far proxy has 371-372); tail percentiles on slow source cells are sample-limited and are reported with that caveat.
+- The proxy geometry deliberately substitutes lower-detail authored meshes for distant visuals; parity verifies against an expected active reference built with the same proxy meshes and source-resolved materials, not pixel parity against the full-detail source silhouette.

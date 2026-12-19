@@ -29,6 +29,7 @@ A hysteresis pair (`deactivate_radius` above `activate_radius`) prevents churn w
 - Pooled-node lifecycle hooks and data-only per-entity payloads, so game-owned state can survive pool reuse and save/load.
 - Fixed-rate frozen kinematics with SceneTree-pause and `time_scale == 0` gating.
 - One MultiMesh far-band layer per visible static `MeshInstance3D` (one for the common single-mesh archetype), each uploaded with a single `set_buffer()` per tick.
+- Optional authored far-visual proxy meshes via `far_proxies` (relative source `NodePath` -> `Mesh` map), with source-authoritative materials/overlays, proxy-derived bounds, atomic validation and source fallback per unmapped layer.
 - Versioned binary save/load with magic, size and FNV-1a checksum validation, atomic writes, and fuzz-tested rejection of corrupt files.
 - Signals: `entity_activated`, `entity_deactivated`, `pool_exhausted`, `focus_lost`.
 - `get_state()`, `query_radius()` and `debug_stats()` for tooling, plus a demo scene with a debug overlay.
@@ -59,6 +60,10 @@ extends Node3D
 func _ready() -> void:
     sim.player_path = ^"../Player"            # the focus follows this Node3D
     sim.register_archetype("wanderer", preload("res://Wanderer.tscn"), 256)
+    # Optional: use authored lower-detail meshes only in the far band.
+    # sim.register_archetype("wanderer", preload("res://Wanderer.tscn"), 256, {
+    #     NodePath("."): preload("res://WandererFarProxy.tres"),
+    # })
 
     for i in 10_000:
         var pos := Vector3(randf_range(-1000, 1000), 0, randf_range(-1000, 1000))
@@ -68,7 +73,7 @@ func _ready() -> void:
 
 5. Run the scene. The manager ticks itself in `_physics_process()`.
 
-Entities inside `activate_radius` receive pooled nodes; entities outside stay in flat arrays and integrate their velocity at `sim_tick_hz`. Active nodes are authoritative — move them from your own gameplay code, or connect `entity_activated` to attach logic. The optional far-visual band mirrors frozen entities up to `far_visual_radius` with one `MultiMeshInstance3D` per visible static `MeshInstance3D` in the archetype scene, preserving each mesh's accumulated relative transform and surface materials; bounds come from the transformed mesh extents. Hidden meshes are skipped; skinned/animated deformation, blend shapes, and non-mesh visuals are not represented in the far band.
+Entities inside `activate_radius` receive pooled nodes; entities outside stay in flat arrays and integrate their velocity at `sim_tick_hz`. Active nodes are authoritative - move them from your own gameplay code, or connect `entity_activated` to attach logic. The optional far-visual band mirrors frozen entities up to `far_visual_radius` with one `MultiMeshInstance3D` per visible static `MeshInstance3D` in the archetype scene, preserving each mesh's accumulated relative transform and surface materials; bounds come from the transformed mesh extents. An optional fourth `far_proxies` dictionary to `register_archetype()` can replace distant layers with authored lower-detail meshes while active nodes keep the original scene and unmapped layers fall back to source; see [`docs/api.md`](docs/api.md). Hidden meshes are skipped; skinned/animated deformation, blend shapes, and non-mesh visuals are not represented in the far band.
 
 See [`docs/api.md`](docs/api.md) for the full property/method/signal reference and [`docs/architecture.md`](docs/architecture.md) for the tier model and save format. [`docs/quickstart.md`](docs/quickstart.md) is the longer walkthrough: archetypes, handles, tuning and what to expect.
 
@@ -108,6 +113,8 @@ Spawning 100k entities takes roughly 0.15–0.3 s. The 10k demo scene reports ab
 Run the benchmark yourself with the commands in [Running the headless tests](#running-the-headless-tests); the recorded envelope is in [`docs/architecture.md`](docs/architecture.md#performance-envelope) and the how-to is in [`docs/performance.md`](docs/performance.md). Results from other devices are collected in issue [#5](https://github.com/sadi21863-bit/BubbleLOD/issues/5).
 
 A separate windowed rendered benchmark measures actual frame pacing, CPU/GPU split, draw calls, validated rendered instances, MultiMesh layers and memory on a controlled scene. The 2026-12-18 Forward+ matrix and Mobile/Compatibility cross-checks are in [`docs/rendered-benchmark-2026-12-18.md`](docs/rendered-benchmark-2026-12-18.md); raw logs and summaries are in [`docs/evidence/2026-12-18-rendered-benchmark/summary.md`](docs/evidence/2026-12-18-rendered-benchmark/summary.md).
+
+The Phase 2B source-vs-authored-proxy rendered matrix (authored proxies, source authority/validation, and 10k/25k/50k Forward+ plus 10k Mobile/Compatibility measurements) is in [`docs/far-visual-proxies-2026-12-19.md`](docs/far-visual-proxies-2026-12-19.md) with raw evidence in [`docs/evidence/2026-12-19-far-visual-proxies/summary.md`](docs/evidence/2026-12-19-far-visual-proxies/summary.md).
 
 ## When not to use BubbleLOD
 
@@ -290,6 +297,8 @@ godot --path demo --rendering-driver opengl3 --resolution 480x360 --audio-driver
 
 **Lifecycle, far-visual and profiler work verified locally (2026-12-17/18):** the suite now runs T1–T26 (**167 checks, 0 failures**) under **Godot 4.7.2-stable** headless on Windows x86_64 with a MinGW-w64 `template_debug` build. The same build also passes T1–T26 on **Godot 4.6-stable** and **Godot 4.8-stable**. The checks cover pooled-node capture/reset/restore hooks, root baseline reset across reuse, the data-only payload API and save/load round trips, version 1 snapshot compatibility, corrupt payload rejection, hook re-entrancy refusal, immutable archetype re-registration, far-visual layer transforms, baked materials and mesh-extent bounds, external deletion of `PoolRoot`/far-layer nodes, non-uniform-baseline yaw preservation, and optional stage profiling. The windowed `far_visual_parity.gd` check also passes with zero differing pixels on all three Godot versions for nested offsets/rotations/scales, multiple material surfaces, multiple mesh children and a large offset mesh. The CPU baseline/profiler report and the determinism hash (`-5838515512877347396`) are recorded in [`docs/benchmark-baseline-2026-12-18.md`](docs/benchmark-baseline-2026-12-18.md).
 
+**Phase 2B authored far-proxy work verified locally (2026-12-19):** the suite now runs T1-T27 (**205 checks, 0 failures**) on **Godot 4.7.2-stable** headless (cpp and hybrid `template_debug` builds, MinGW-w64 GCC 16.2.0) and on **Godot 4.6-stable** and **Godot 4.8-stable**. T27 adds 38 checks for authored per-layer proxies, strict relative `NodePath` validation, source-authoritative materials including null clearing, `material_overlay`, proxy bounds, normalized re-registration idempotence/rejection, and save/load into proxy and no-proxy registrations. The separate `far_proxy_parity.gd` windowed check passes 7/7 cases with zero differing pixels on Forward+, Mobile and Compatibility (and Forward+ on Godot 4.6/4.8); the unchanged source-mesh parity check passes 4/4 cases with zero differing pixels on all three backends. cpp and hybrid determinism hashes match (`-5838515512877347396`). The Phase 2B rendered benchmark report and raw evidence are in [`docs/far-visual-proxies-2026-12-19.md`](docs/far-visual-proxies-2026-12-19.md) and [`docs/evidence/2026-12-19-far-visual-proxies/`](docs/evidence/2026-12-19-far-visual-proxies/summary.md).
+
 **CI (2026-12-12):** the GitHub Actions matrix is green (run `48994555468`) — all seven build legs (Linux/Windows/macOS/Android/Web `cpp`, plus Linux/Windows `hybrid`), both Ubuntu/Windows smoke tests, the **Godot 4.6-stable** and **Godot 4.8-stable** compatibility smoke legs, and a dedicated **MSVC** build-and-test leg on `windows-latest`. All five smoke legs print `TESTS PASS (0 failures)`. A separate `install-test` workflow loads the published `v0.1.1` zip in a brand-new project on clean Ubuntu and Windows runners.
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds a matrix of platforms (Linux, Windows, macOS, Android, Web) × `simulation_profile` (`cpp`, `hybrid`). `hybrid` is only exercised for native Linux and Windows, because the current SConstruct builds the Rust staticlib for the host triple; Android, web and macOS-universal cross-builds are a later cross-compilation task. The `hybrid` rows are marked `continue-on-error`, but the recorded run had both hybrid legs pass. The `cpp` artifacts are then loaded by a smoke-test job on **Ubuntu and Windows** running **Godot 4.7.2-stable** with the command above. A dedicated leg also runs the suite on **Godot 4.6-stable** and **Godot 4.8-stable**, and a separate job builds and tests with **MSVC** on `windows-latest`. [`release.yml`](.github/workflows/release.yml) builds `template_debug` and `template_release` libraries for the five shipped platforms, packages the Asset Store zip, and attaches it plus `SHA256SUMS.txt` to the `v0.1.1` GitHub Release. [`make_build.yml`](.github/workflows/make_build.yml) is the manual, all-platform build that uploads per-target artifacts.
@@ -302,6 +311,8 @@ godot --path demo --rendering-driver opengl3 --resolution 480x360 --audio-driver
 - [`docs/architecture.md`](docs/architecture.md) — tier model, data layout, lifecycle, pooling, watchdog, tick loop, build profiles, far-visual band, persistence.
 - [`docs/performance.md`](docs/performance.md) — how to run the benchmark and where the recorded numbers come from.
 - [`docs/benchmark-baseline-2026-12-18.md`](docs/benchmark-baseline-2026-12-18.md) — 2026-12-18 CPU baseline, multi-count matrix, stage profiler and registration measurements.
+- [`docs/rendered-benchmark-2026-12-18.md`](docs/rendered-benchmark-2026-12-18.md) - Phase 2A rendered benchmark baseline (source far geometry).
+- [`docs/far-visual-proxies-2026-12-19.md`](docs/far-visual-proxies-2026-12-19.md) - Phase 2B authored far-visual proxies and source-vs-proxy rendered benchmark.
 - [`docs/publishing.md`](docs/publishing.md) — release checklist, addon packaging, CI status.
 - [`docs/asset-store-listing.md`](docs/asset-store-listing.md) — ready-to-paste store copy, media checklist and submission checks.
 - [`CHANGELOG.md`](CHANGELOG.md) — release history.

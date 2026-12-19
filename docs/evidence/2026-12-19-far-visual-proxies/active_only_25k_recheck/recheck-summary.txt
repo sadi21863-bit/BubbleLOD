@@ -1,0 +1,24 @@
+Targeted alternating recheck: 25000 entities, active_only, single and multi
+Command pattern:
+  godot --path demo --rendering-method forward_plus --resolution 1280x720 --audio-driver Dummy --script res://test/rendered_benchmark.gd -- --verify=0 --scenario=active_only --archetype=<single|multi> --far-geometry=<source|proxy> --count=25000 --warmup=1.5 --duration=3.0 --min-samples=5 --max-duration=15.0 --commit=5d34d0cf4262c306b0bd20258d9556b25724711d --trial=<1..3>
+Order: single/source 1, single/proxy 1, single/source 2, single/proxy 2, single/source 3, single/proxy 3; then multi alternating.
+Reason: the original sequential source matrix ran the 25k active_only cells under host/GPU throttling (~446/441 ms median) while the proxy matrix later measured ~372/369 ms; this recheck alternates geometries.
+
+archetype geometry trial frame_mean_ms gpu_mean_ms avg_fps samples primitives
+single source 1 372.2041 369.6908 2.6867 9 105600000
+single source 2 372.2581 369.5898 2.6863 9 105600000
+single source 3 375.8191 369.6426 2.6609 9 105600000
+single proxy 1 372.1637 369.7206 2.6870 9 105600000
+single proxy 2 372.0658 369.5194 2.6877 9 105600000
+single proxy 3 423.1893 410.6675 2.3630 8 105600000
+multi source 1 369.0702 366.5313 2.7095 9 105700000
+multi source 2 378.5597 367.1042 2.6416 9 105700000
+multi source 3 419.4898 407.0716 2.3838 8 105700000
+multi proxy 1 368.9507 366.4539 2.7104 9 105700000
+multi proxy 2 401.3205 388.8716 2.4918 8 105700000
+multi proxy 3 403.5270 391.1964 2.4781 8 105700000
+
+single source: median_frame_mean_ms=372.258 range=372.204-375.819
+single proxy: median_frame_mean_ms=372.164 range=372.066-423.189
+multi source: median_frame_mean_ms=378.560 range=369.070-419.490
+multi proxy: median_frame_mean_ms=401.320 range=368.951-403.527

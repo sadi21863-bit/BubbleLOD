@@ -1,0 +1,11 @@
+Godot Engine v4.6.stable.official.89cea1439 - https://godotengine.org
+Vulkan 1.2.170 - Forward+ - Using Device #0: AMD - AMD Radeon (TM) R5 M330
+
+FAR_PROXY_PARITY single_proxy PASS layers=1/1 source_meshes=1/1 proxy_layers=1 fallback_layers=0 xform_err=0.0 bounds_ok=true materials_ok=true overlays_ok=true proxy_used_ok=true bad_pixels=0/921600 max_delta=0 reference_cov=109114 far_cov=109114
+FAR_PROXY_PARITY nested_proxy PASS layers=1/1 source_meshes=1/1 proxy_layers=1 fallback_layers=0 xform_err=0.0 bounds_ok=true materials_ok=true overlays_ok=true proxy_used_ok=true bad_pixels=0/921600 max_delta=0 reference_cov=26141 far_cov=26141
+FAR_PROXY_PARITY multi_proxy PASS layers=2/2 source_meshes=2/3 proxy_layers=2 fallback_layers=0 xform_err=0.0 bounds_ok=true materials_ok=true overlays_ok=true proxy_used_ok=true bad_pixels=0/921600 max_delta=0 reference_cov=18314 far_cov=18314
+FAR_PROXY_PARITY partial_proxy PASS layers=2/2 source_meshes=2/3 proxy_layers=1 fallback_layers=1 xform_err=0.0 bounds_ok=true materials_ok=true overlays_ok=true proxy_used_ok=true bad_pixels=0/921600 max_delta=0 reference_cov=19310 far_cov=19310
+FAR_PROXY_PARITY root_proxy PASS layers=1/1 source_meshes=1/1 proxy_layers=1 fallback_layers=0 xform_err=0.0 bounds_ok=true materials_ok=true overlays_ok=true proxy_used_ok=true bad_pixels=0/921600 max_delta=0 reference_cov=119858 far_cov=119858
+FAR_PROXY_PARITY overlay_proxy PASS layers=1/1 source_meshes=1/1 proxy_layers=1 fallback_layers=0 xform_err=0.0 bounds_ok=true materials_ok=true overlays_ok=true proxy_used_ok=true bad_pixels=0/921600 max_delta=0 reference_cov=129576 far_cov=129576
+FAR_PROXY_PARITY null_material_proxy PASS layers=1/1 source_meshes=1/1 proxy_layers=1 fallback_layers=0 xform_err=0.0 bounds_ok=true materials_ok=true overlays_ok=true proxy_used_ok=true bad_pixels=0/921600 max_delta=0 reference_cov=76242 far_cov=76242
+FAR_PROXY_PARITY_SUMMARY PASS (0 failures)

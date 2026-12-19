@@ -37,10 +37,10 @@ Run built-in pixel/transform/transition verification (needs a window):
 godot --path demo --rendering-method forward_plus --resolution 1280x720 --audio-driver Dummy --script res://test/rendered_benchmark.gd -- --verify-only
 ```
 
-Run one measured scenario:
+Run one measured scenario with either source far meshes or authored proxy far meshes (omit `--far-geometry` to default to `source`):
 
 ```shell
-godot --path demo --rendering-method forward_plus --resolution 1280x720 --audio-driver Dummy --script res://test/rendered_benchmark.gd -- --scenario=mixed --archetype=single --count=50000 --warmup=1.5 --duration=3.0 --min-samples=5 --max-duration=15.0 --commit=<sha> --trial=1
+godot --path demo --rendering-method forward_plus --resolution 1280x720 --audio-driver Dummy --script res://test/rendered_benchmark.gd -- --scenario=mixed --archetype=single --far-geometry=proxy --count=50000 --warmup=1.5 --duration=3.0 --min-samples=5 --max-duration=15.0 --commit=<sha> --trial=1
 ```
 
 Run an independent-trial matrix (fresh process per trial, raw logs + JSONL) and summarize it:
@@ -51,6 +51,12 @@ python tools/summarize_rendered_benchmark.py rendered-benchmark-output/forward_p
 ```
 
 The 2026-12-18 Forward+ multi-count matrix, Mobile/Compatibility 10k cross-checks, failure notes, bottleneck analysis and raw evidence links are in [`rendered-benchmark-2026-12-18.md`](rendered-benchmark-2026-12-18.md). Notes: rendered frame times are desktop numbers on an AMD A9-9420 / Radeon R5 M330 and are not comparable to headless CPU tick times. Raw draw-call counters differ by backend (Forward+ batches identical meshes; a MultiMesh layer count is not equal to a draw-call count), and the engine's raw object counter can include hidden child meshes, so the benchmark reports validated visible instances separately. Verification and every measurement also check active-vs-far parity, nested transforms/materials, bounds, transitions, hidden meshes/parked nodes and exact visible primitive counts.
+
+## Authored far-visual proxies (Phase 2B, 2026-12-19)
+
+`register_archetype()` accepts an optional fourth `far_proxies: Dictionary = {}` mapping strict relative `NodePath` keys to authored `Mesh` resources for visible far layers. Active nodes always use the original scene; unmapped layers fall back to source; source-resolved surface materials (including `null`) and `material_overlay` remain authoritative; invalid mappings or proxy bounds abort registration atomically; normalized proxy configuration participates in idempotent re-registration. See [API reference](api.md) and [architecture](architecture.md#far-visual-band).
+
+The rendered benchmark adds `--far-geometry=source|proxy`. The 2026-12-19 Forward+ source-vs-proxy matrix (10k/25k/50k, single/multi, all four scenarios, 3 trials; Mobile/Compatibility 10k 2-trial cross-checks) is recorded in [`far-visual-proxies-2026-12-19.md`](far-visual-proxies-2026-12-19.md) with raw evidence in [`evidence/2026-12-19-far-visual-proxies/`](evidence/2026-12-19-far-visual-proxies/summary.md). Key results: authored proxies reduce triangles from 4,224 to 80 (single, 52.8x) and 4,228 to 82 (multi, 51.6x); Forward+ frozen-far frame mean falls 94.8-96.9% for single and 95.5-96.3% for multi at 10k-25k (81.2% at 50k multi, where two far layers shift the bottleneck to CPU update/upload); mixed frame mean falls 83.2-87.7%; active-only and frozen-no-far counts/geometry stay unchanged. The benchmark derives expected primitive counts from surface primitive types and element counts and proves each proxy layer uses its configured proxy mesh rather than the source. 100k was not rerun because Phase 2A hit Forward+ Vulkan TDR on source 100k frozen-far; Phase 2B-3 upload/spatial work is the recommended next step.
 
 ## Reading the numbers
 

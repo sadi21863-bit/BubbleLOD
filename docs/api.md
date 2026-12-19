@@ -271,6 +271,16 @@ func _on_pool_exhausted(archetype: StringName) -> void:
 
 For each archetype, `register_archetype()` collects every **visible static `MeshInstance3D`** in the archetype scene (pre-order; a hidden mesh or hidden subtree is skipped). Each visible mesh becomes one far layer with a `MultiMeshInstance3D` and its own transform buffer. The first layer is named `FarVisual_<archetype>`, later layers `FarVisual_<archetype>_2`, `_3`, and so on. The common single-mesh archetype therefore has one layer.
 
+Authored far proxies are optional and are registered with a relative-path map (the key is relative to the archetype scene root; use `.` when the root itself is the visible mesh):
+
+```gdscript
+sim.register_archetype("wanderer", preload("res://Wanderer.tscn"), 256, {
+    NodePath("."): preload("res://WandererFarProxy.tres"),
+})
+```
+
+Missing entries fall back to the source mesh for that layer, and active nodes always render the original scene. See `register_archetype()` above for the full validation, material-authority and bounds contract.
+
 Each layer captures:
 
 - the mesh instance's accumulated transform relative to the archetype root, through all intervening `Node3D`s (if the root itself is the mesh, the relative transform is identity because the root baseline is applied separately);
