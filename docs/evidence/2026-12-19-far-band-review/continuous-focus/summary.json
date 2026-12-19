@@ -1,0 +1,516 @@
+{
+  "environment": {
+    "display_driver": "headless",
+    "godot_build": "official",
+    "godot_version": "4.7.2-stable (official)",
+    "logical_cpus": 2,
+    "machine": "LAPTOP-5US7QL1L",
+    "memory_info": {
+      "available": 12848914432,
+      "free": 1582727168,
+      "physical": 8017076224,
+      "stack": 8388608
+    },
+    "os": "Windows",
+    "os_distribution": "Windows",
+    "os_version": "10.0.19045",
+    "processor": "AMD A9-9420 RADEON R5, 5 COMPUTE CORES 2C+3G",
+    "utc_datetime": "2026-12-19T17:11:19"
+  },
+  "groups": {
+    "10000|multi|baseline-c8aa082": {
+      "clean_ticks": 0,
+      "counter_sources": [
+        "derived_baseline_profile"
+      ],
+      "counter_ticks": 360,
+      "full_rebuild_ticks": 360,
+      "incremental_ticks": 0,
+      "per_tick": {
+        "aabb_updates": 2.0,
+        "buffer_upload_bytes": 1572864.0,
+        "dirty_entities": 10000.0,
+        "far_entities": 10000.0,
+        "far_layers": 2.0,
+        "multi_mesh_uploads": 2.0,
+        "slots_scanned": 16384.0,
+        "transforms_written": 20000.0
+      },
+      "profile_means_ms": {
+        "far_collect": 0.2096083333333333,
+        "far_transform_bounds": 2.1929158333333367,
+        "far_upload": 0.39045888888888935,
+        "profiled_tick_total": 2.9389347248607236
+      },
+      "samples": 600,
+      "tick_ms": {
+        "max": 30.12,
+        "mean": 3.00429,
+        "min": 2.828,
+        "p50": 2.903,
+        "p95": 3.216,
+        "p99": 3.73,
+        "trial_mean_range": [
+          2.9557,
+          3.0883
+        ],
+        "trial_p50_range": [
+          2.896,
+          2.909
+        ],
+        "trial_p95_range": [
+          3.169,
+          3.316
+        ],
+        "trial_p99_range": [
+          3.621,
+          3.763
+        ]
+      },
+      "totals": {
+        "aabb_updates": 720,
+        "buffer_upload_bytes": 566231040,
+        "dirty_entities": 3600000,
+        "far_entities": 3600000,
+        "far_layers": 720,
+        "multi_mesh_uploads": 720,
+        "slots_scanned": 5898240,
+        "transforms_written": 7200000
+      },
+      "trials": 3
+    },
+    "10000|multi|current-6a3df4f": {
+      "clean_ticks": 0,
+      "counter_sources": [
+        "measured"
+      ],
+      "counter_ticks": 360,
+      "full_rebuild_ticks": 360,
+      "incremental_ticks": 0,
+      "per_tick": {
+        "aabb_updates": 2.0,
+        "buffer_upload_bytes": 1572864.0,
+        "dirty_entities": 10000.0,
+        "far_entities": 10000.0,
+        "far_layers": 2.0,
+        "multi_mesh_uploads": 2.0,
+        "slots_scanned": 16384.0,
+        "transforms_written": 20000.0
+      },
+      "profile_means_ms": {
+        "far_collect": 0.308603888888889,
+        "far_transform_bounds": 2.565280833333333,
+        "far_upload": 0.403181111111111,
+        "profiled_tick_total": 3.61630971895324
+      },
+      "samples": 600,
+      "tick_ms": {
+        "max": 7.506,
+        "mean": 3.2615616666666667,
+        "min": 3.082,
+        "p50": 3.167,
+        "p95": 3.675,
+        "p99": 4.305,
+        "trial_mean_range": [
+          3.2457,
+          3.2923
+        ],
+        "trial_p50_range": [
+          3.157,
+          3.183
+        ],
+        "trial_p95_range": [
+          3.566,
+          3.75
+        ],
+        "trial_p99_range": [
+          4.053,
+          4.305
+        ]
+      },
+      "totals": {
+        "aabb_updates": 720,
+        "buffer_upload_bytes": 566231040,
+        "dirty_entities": 3600000,
+        "far_entities": 3600000,
+        "far_layers": 720,
+        "multi_mesh_uploads": 720,
+        "slots_scanned": 5898240,
+        "transforms_written": 7200000
+      },
+      "trials": 3
+    },
+    "10000|single|baseline-c8aa082": {
+      "clean_ticks": 0,
+      "counter_sources": [
+        "derived_baseline_profile"
+      ],
+      "counter_ticks": 360,
+      "full_rebuild_ticks": 360,
+      "incremental_ticks": 0,
+      "per_tick": {
+        "aabb_updates": 1.0,
+        "buffer_upload_bytes": 786432.0,
+        "dirty_entities": 10000.0,
+        "far_entities": 10000.0,
+        "far_layers": 1.0,
+        "multi_mesh_uploads": 1.0,
+        "slots_scanned": 16384.0,
+        "transforms_written": 10000.0
+      },
+      "profile_means_ms": {
+        "far_collect": 0.197197222222222,
+        "far_transform_bounds": 0.9698033333333337,
+        "far_upload": 0.19888805555555567,
+        "profiled_tick_total": 1.5092908339367967
+      },
+      "samples": 600,
+      "tick_ms": {
+        "max": 3.117,
+        "mean": 1.4896066666666667,
+        "min": 1.417,
+        "p50": 1.456,
+        "p95": 1.63,
+        "p99": 1.744,
+        "trial_mean_range": [
+          1.4592,
+          1.5348
+        ],
+        "trial_p50_range": [
+          1.433,
+          1.491
+        ],
+        "trial_p95_range": [
+          1.576,
+          1.67
+        ],
+        "trial_p99_range": [
+          1.7,
+          1.874
+        ]
+      },
+      "totals": {
+        "aabb_updates": 360,
+        "buffer_upload_bytes": 283115520,
+        "dirty_entities": 3600000,
+        "far_entities": 3600000,
+        "far_layers": 360,
+        "multi_mesh_uploads": 360,
+        "slots_scanned": 5898240,
+        "transforms_written": 3600000
+      },
+      "trials": 3
+    },
+    "10000|single|current-6a3df4f": {
+      "clean_ticks": 0,
+      "counter_sources": [
+        "measured"
+      ],
+      "counter_ticks": 360,
+      "full_rebuild_ticks": 360,
+      "incremental_ticks": 0,
+      "per_tick": {
+        "aabb_updates": 1.0,
+        "buffer_upload_bytes": 786432.0,
+        "dirty_entities": 10000.0,
+        "far_entities": 10000.0,
+        "far_layers": 1.0,
+        "multi_mesh_uploads": 1.0,
+        "slots_scanned": 16384.0,
+        "transforms_written": 10000.0
+      },
+      "profile_means_ms": {
+        "far_collect": 0.328438611111111,
+        "far_transform_bounds": 1.1554430555555566,
+        "far_upload": 0.21892111111111098,
+        "profiled_tick_total": 2.03781416548623
+      },
+      "samples": 600,
+      "tick_ms": {
+        "max": 3.374,
+        "mean": 1.749585,
+        "min": 1.612,
+        "p50": 1.692,
+        "p95": 1.949,
+        "p99": 2.457,
+        "trial_mean_range": [
+          1.7209,
+          1.7821
+        ],
+        "trial_p50_range": [
+          1.683,
+          1.717
+        ],
+        "trial_p95_range": [
+          1.83,
+          2.216
+        ],
+        "trial_p99_range": [
+          2.138,
+          2.565
+        ]
+      },
+      "totals": {
+        "aabb_updates": 360,
+        "buffer_upload_bytes": 283115520,
+        "dirty_entities": 3600000,
+        "far_entities": 3600000,
+        "far_layers": 360,
+        "multi_mesh_uploads": 360,
+        "slots_scanned": 5898240,
+        "transforms_written": 3600000
+      },
+      "trials": 3
+    },
+    "50000|multi|baseline-c8aa082": {
+      "clean_ticks": 0,
+      "counter_sources": [
+        "derived_baseline_profile"
+      ],
+      "counter_ticks": 360,
+      "full_rebuild_ticks": 360,
+      "incremental_ticks": 0,
+      "per_tick": {
+        "aabb_updates": 2.0,
+        "buffer_upload_bytes": 6291456.0,
+        "dirty_entities": 50000.0,
+        "far_entities": 50000.0,
+        "far_layers": 2.0,
+        "multi_mesh_uploads": 2.0,
+        "slots_scanned": 65536.0,
+        "transforms_written": 100000.0
+      },
+      "profile_means_ms": {
+        "far_collect": 1.0165749999999967,
+        "far_transform_bounds": 11.059959722222233,
+        "far_upload": 1.6976266666666666,
+        "profiled_tick_total": 14.562405848503099
+      },
+      "samples": 600,
+      "tick_ms": {
+        "max": 20.543,
+        "mean": 14.548991666666668,
+        "min": 14.064,
+        "p50": 14.402,
+        "p95": 15.54,
+        "p99": 16.685,
+        "trial_mean_range": [
+          14.4282,
+          14.6593
+        ],
+        "trial_p50_range": [
+          14.296,
+          14.491
+        ],
+        "trial_p95_range": [
+          15.393,
+          15.54
+        ],
+        "trial_p99_range": [
+          16.447,
+          17.057
+        ]
+      },
+      "totals": {
+        "aabb_updates": 720,
+        "buffer_upload_bytes": 2264924160,
+        "dirty_entities": 18000000,
+        "far_entities": 18000000,
+        "far_layers": 720,
+        "multi_mesh_uploads": 720,
+        "slots_scanned": 23592960,
+        "transforms_written": 36000000
+      },
+      "trials": 3
+    },
+    "50000|multi|current-6a3df4f": {
+      "clean_ticks": 0,
+      "counter_sources": [
+        "measured"
+      ],
+      "counter_ticks": 360,
+      "full_rebuild_ticks": 360,
+      "incremental_ticks": 0,
+      "per_tick": {
+        "aabb_updates": 2.0,
+        "buffer_upload_bytes": 6291456.0,
+        "dirty_entities": 50000.0,
+        "far_entities": 50000.0,
+        "far_layers": 2.0,
+        "multi_mesh_uploads": 2.0,
+        "slots_scanned": 65536.0,
+        "transforms_written": 100000.0
+      },
+      "profile_means_ms": {
+        "far_collect": 1.6408816666666668,
+        "far_transform_bounds": 12.7807174999999,
+        "far_upload": 1.6549555555555566,
+        "profiled_tick_total": 17.965448633829766
+      },
+      "samples": 600,
+      "tick_ms": {
+        "max": 21.929,
+        "mean": 16.030450000000002,
+        "min": 15.465,
+        "p50": 15.865,
+        "p95": 17.098,
+        "p99": 18.208,
+        "trial_mean_range": [
+          16.0088,
+          16.0484
+        ],
+        "trial_p50_range": [
+          15.823,
+          15.906
+        ],
+        "trial_p95_range": [
+          16.949,
+          17.293
+        ],
+        "trial_p99_range": [
+          18.052,
+          18.453
+        ]
+      },
+      "totals": {
+        "aabb_updates": 720,
+        "buffer_upload_bytes": 2264924160,
+        "dirty_entities": 18000000,
+        "far_entities": 18000000,
+        "far_layers": 720,
+        "multi_mesh_uploads": 720,
+        "slots_scanned": 23592960,
+        "transforms_written": 36000000
+      },
+      "trials": 3
+    },
+    "50000|single|baseline-c8aa082": {
+      "clean_ticks": 0,
+      "counter_sources": [
+        "derived_baseline_profile"
+      ],
+      "counter_ticks": 360,
+      "full_rebuild_ticks": 360,
+      "incremental_ticks": 0,
+      "per_tick": {
+        "aabb_updates": 1.0,
+        "buffer_upload_bytes": 3145728.0,
+        "dirty_entities": 50000.0,
+        "far_entities": 50000.0,
+        "far_layers": 1.0,
+        "multi_mesh_uploads": 1.0,
+        "slots_scanned": 65536.0,
+        "transforms_written": 50000.0
+      },
+      "profile_means_ms": {
+        "far_collect": 1.01459027777778,
+        "far_transform_bounds": 4.979214444444446,
+        "far_upload": 0.8709066666666666,
+        "profiled_tick_total": 7.66454722881317
+      },
+      "samples": 600,
+      "tick_ms": {
+        "max": 25.483,
+        "mean": 7.6747700000000005,
+        "min": 7.272,
+        "p50": 7.484,
+        "p95": 8.354,
+        "p99": 10.047,
+        "trial_mean_range": [
+          7.5759,
+          7.7387
+        ],
+        "trial_p50_range": [
+          7.44,
+          7.52
+        ],
+        "trial_p95_range": [
+          7.975,
+          8.756
+        ],
+        "trial_p99_range": [
+          9.4,
+          13.772
+        ]
+      },
+      "totals": {
+        "aabb_updates": 360,
+        "buffer_upload_bytes": 1132462080,
+        "dirty_entities": 18000000,
+        "far_entities": 18000000,
+        "far_layers": 360,
+        "multi_mesh_uploads": 360,
+        "slots_scanned": 23592960,
+        "transforms_written": 18000000
+      },
+      "trials": 3
+    },
+    "50000|single|current-6a3df4f": {
+      "clean_ticks": 0,
+      "counter_sources": [
+        "measured"
+      ],
+      "counter_ticks": 360,
+      "full_rebuild_ticks": 360,
+      "incremental_ticks": 0,
+      "per_tick": {
+        "aabb_updates": 1.0,
+        "buffer_upload_bytes": 3145728.0,
+        "dirty_entities": 50000.0,
+        "far_entities": 50000.0,
+        "far_layers": 1.0,
+        "multi_mesh_uploads": 1.0,
+        "slots_scanned": 65536.0,
+        "transforms_written": 50000.0
+      },
+      "profile_means_ms": {
+        "far_collect": 1.6229405555555567,
+        "far_transform_bounds": 5.578526388888878,
+        "far_upload": 0.8285802777777777,
+        "profiled_tick_total": 9.805886665980024
+      },
+      "samples": 600,
+      "tick_ms": {
+        "max": 11.247,
+        "mean": 8.846001666666666,
+        "min": 8.398,
+        "p50": 8.731,
+        "p95": 9.539,
+        "p99": 10.579,
+        "trial_mean_range": [
+          8.8218,
+          8.8633
+        ],
+        "trial_p50_range": [
+          8.703,
+          8.743
+        ],
+        "trial_p95_range": [
+          9.408,
+          9.733
+        ],
+        "trial_p99_range": [
+          10.219,
+          10.684
+        ]
+      },
+      "totals": {
+        "aabb_updates": 360,
+        "buffer_upload_bytes": 1132462080,
+        "dirty_entities": 18000000,
+        "far_entities": 18000000,
+        "far_layers": 360,
+        "multi_mesh_uploads": 360,
+        "slots_scanned": 23592960,
+        "transforms_written": 18000000
+      },
+      "trials": 3
+    }
+  },
+  "invalid_records": 0,
+  "labels": [
+    "baseline-c8aa082",
+    "current-6a3df4f"
+  ],
+  "records": 24
+}

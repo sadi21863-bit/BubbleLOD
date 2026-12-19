@@ -203,7 +203,6 @@ def main():
             f"{format_num(pt['multi_mesh_uploads'])} | {format_num(pt['buffer_upload_bytes'])} | "
             f"{format_num(pt['aabb_updates'])} | {format_num(pt['far_layers'])} | {', '.join(g['counter_sources'])} |"
         )
-    lines.append("")
     text = "\n".join(lines) + "\n"
     if args.out_md:
         Path(args.out_md).write_text(text, encoding="utf-8")
