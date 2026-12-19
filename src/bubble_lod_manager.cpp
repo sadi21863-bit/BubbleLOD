@@ -44,11 +44,34 @@ String state_to_string(uint8_t p_state) {
 	}
 }
 
+bool is_finite_vector(const Vector3 &p_value) {
+	return std::isfinite(static_cast<double>(p_value.x)) &&
+			std::isfinite(static_cast<double>(p_value.y)) &&
+			std::isfinite(static_cast<double>(p_value.z));
+}
+
 double distance_squared(const Vector3 &p_a, const Vector3 &p_b) {
 	const double dx = static_cast<double>(p_a.x) - static_cast<double>(p_b.x);
 	const double dy = static_cast<double>(p_a.y) - static_cast<double>(p_b.y);
 	const double dz = static_cast<double>(p_a.z) - static_cast<double>(p_b.z);
 	return dx * dx + dy * dy + dz * dz;
+}
+
+// Shared far-band membership predicate for full rebuilds, incremental scans
+// and debug invariant validation. Positive inclusion checks ensure NaN/inf
+// positions, focus values or slot yaw are excluded consistently instead of
+// passing exclusion-style comparisons (NaN <= x / NaN > x are both false) and
+// causing full-rebuild/incremental disagreement or permanent rebuild loops.
+bool far_band_contains(const Vector3 &p_position, float p_rot_y, const Vector3 &p_focus,
+		double p_activate_sq, double p_far_sq) {
+	if (!std::isfinite(static_cast<double>(p_rot_y))) {
+		return false;
+	}
+	const double dist_sq = distance_squared(p_position, p_focus);
+	if (!std::isfinite(dist_sq)) {
+		return false;
+	}
+	return dist_sq > p_activate_sq && dist_sq <= p_far_sq;
 }
 
 using StageClock = std::chrono::steady_clock;
@@ -969,6 +992,7 @@ bool BubbleLODManager::validate_moving_slot_invariant() const {
 }
 
 void BubbleLODManager::reset_far_runtime_tracking() {
+	bool any_visible_layer = false;
 	for (auto &entry : archetypes_) {
 		entry.second.far_indices.clear();
 		entry.second.dirty_far_indices.clear();
@@ -977,6 +1001,19 @@ void BubbleLODManager::reset_far_runtime_tracking() {
 			layer.has_bounds = false;
 			layer.exact_bounds_diagonal = 0.0;
 			layer.dirty_bounds_updates = 0;
+			// Runtime reset is the source of truth for hidden state: hide any
+			// layer node that is actually visible (including one re-shown by a
+			// release hook during clear_world) and skip calls on already-hidden
+			// layers. This keeps far_visuals_hidden_ aligned with real nodes so
+			// hide_far_visuals_if_needed() cannot leave stale geometry visible
+			// after a world reset.
+			MultiMeshInstance3D *instance = far_layer_instance(layer);
+			if (instance != nullptr) {
+				set_far_layer_visibility(instance, false, profiling_enabled_);
+				if (instance->is_visible()) {
+					any_visible_layer = true;
+				}
+			}
 		}
 	}
 	const uint32_t cap = sim_.capacity();
@@ -998,7 +1035,7 @@ void BubbleLODManager::reset_far_runtime_tracking() {
 		}
 	}
 	far_has_last_focus_ = false;
-	far_visuals_hidden_ = true;
+	far_visuals_hidden_ = !any_visible_layer;
 	moving_retirement_pending_ = false;
 	invalidate_far_full();
 #ifdef DEBUG_ENABLED
@@ -1042,8 +1079,8 @@ bool BubbleLODManager::validate_far_membership_invariant(const Vector3 &p_focus)
 			if (far_dense_index_[slot] != static_cast<int32_t>(k)) {
 				return false;
 			}
-			const double dist_sq = distance_squared(sim_.get_position(slot), p_focus);
-			if (dist_sq <= activate_sq || dist_sq > far_sq) {
+			if (!far_band_contains(sim_.get_position(slot), sim_.meta(slot).rot_y, p_focus,
+					activate_sq, far_sq)) {
 				return false;
 			}
 			++member_entries;
@@ -1056,15 +1093,18 @@ double BubbleLODManager::set_far_layer_visibility(MultiMeshInstance3D *p_instanc
 	if (p_instance == nullptr) {
 		return 0.0;
 	}
+	const bool was_visible = p_instance->is_visible();
+	if (was_visible == p_visible) {
+		// Skip redundant visibility calls on layers already in the desired
+		// state; real node visibility remains the source of truth.
+		return 0.0;
+	}
 	if (!p_profile) {
 		p_instance->set_visible(p_visible);
 		return 0.0;
 	}
-	const bool was_visible = p_instance->is_visible();
 	++prof_visibility_writes_;
-	if (was_visible != p_visible) {
-		++prof_visibility_changes_;
-	}
+	++prof_visibility_changes_;
 	const StageClock::time_point start = StageClock::now();
 	p_instance->set_visible(p_visible);
 	const double elapsed = stage_elapsed_ms(start);
@@ -1146,20 +1186,39 @@ void BubbleLODManager::hide_far_visuals(bool p_profile) {
 }
 
 void BubbleLODManager::hide_far_visuals_if_needed(bool p_profile) {
+	// far_visuals_hidden_ is only a cache; real layer-node visibility is the
+	// source of truth. If a layer was re-shown externally or by a lifecycle
+	// hook while the flag said hidden, reconcile through hide_far_visuals()
+	// instead of returning early and leaving stale geometry visible.
+	bool stale_visible_layer = false;
 	if (far_visuals_hidden_) {
-		if (moving_retirement_pending_) {
-			const bool pruned = prune_moving_slots();
-#ifdef DEBUG_ENABLED
-			if (pruned) {
-				DEV_ASSERT(validate_moving_slot_invariant());
+		for (const auto &entry : archetypes_) {
+			for (const auto &layer : entry.second.far_layers) {
+				MultiMeshInstance3D *instance = far_layer_instance(layer);
+				if (instance != nullptr && instance->is_visible()) {
+					stale_visible_layer = true;
+					break;
+				}
 			}
-#endif
+			if (stale_visible_layer) {
+				break;
+			}
 		}
-		far_has_last_focus_ = false;
-		far_full_rebuild_ = true;
+	}
+	if (!far_visuals_hidden_ || stale_visible_layer) {
+		hide_far_visuals(p_profile);
 		return;
 	}
-	hide_far_visuals(p_profile);
+	if (moving_retirement_pending_) {
+		const bool pruned = prune_moving_slots();
+#ifdef DEBUG_ENABLED
+		if (pruned) {
+			DEV_ASSERT(validate_moving_slot_invariant());
+		}
+#endif
+	}
+	far_has_last_focus_ = false;
+	far_full_rebuild_ = true;
 }
 
 void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
@@ -1296,8 +1355,8 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 			if (it == archetypes_.end() || it->second.far_layers.empty()) {
 				continue;
 			}
-			const double dist_sq = distance_squared(sim_.get_position(index), p_focus);
-			const bool in_band = dist_sq > activate_sq && dist_sq <= far_sq;
+			const bool in_band = far_band_contains(sim_.get_position(index), sim_.meta(index).rot_y, p_focus,
+					activate_sq, far_sq);
 			const int32_t dense = (index < far_dense_index_.size()) ? far_dense_index_[index] : -1;
 			ArchetypeRuntime &archetype = it->second;
 			if (dense < 0) {
@@ -1357,6 +1416,10 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 			// Incremental dirty update: membership is stable, so dense indices
 			// stay valid. Root transforms are computed once per dirty entity and
 			// reused across every layer of its archetype.
+			// Preflight every dirty archetype/layer before mutating any buffer,
+			// bounds or profile counter. A defensive mismatch invalidates far
+			// state and falls through to the full rebuild below in this same
+			// update call, without partial writes or duplicate uploads.
 			bool incremental_invalidated = false;
 			for (auto &entry : archetypes_) {
 				ArchetypeRuntime &archetype = entry.second;
@@ -1367,8 +1430,6 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 				if (dirty_n == 0) {
 					continue;
 				}
-				// Validate dense indices for the dirty batch before mutating any
-				// buffers/bounds; any mismatch falls back to full rebuild.
 				for (size_t k = 0; k < dirty_n; ++k) {
 					const uint32_t index = archetype.dirty_far_indices[k];
 					const int32_t dense = (index < far_dense_index_.size()) ? far_dense_index_[index] : -1;
@@ -1381,72 +1442,135 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 					}
 				}
 				if (incremental_invalidated) {
-					invalidate_far_full();
 					break;
 				}
-
-				far_dirty_root_basis_scratch_.resize(dirty_n);
-				far_dirty_root_origin_scratch_.resize(dirty_n);
-				StageClock::time_point root_start = StageClock::time_point();
-				if (profiling) {
-					root_start = StageClock::now();
-				}
-				for (size_t k = 0; k < dirty_n; ++k) {
-					const uint32_t index = archetype.dirty_far_indices[k];
-					const SimState::ColdMeta &meta = sim_.meta(index);
-					const Vector3 root_origin = sim_.get_position(index);
-					const Basis root_basis = archetype.baseline_transform.basis.rotated(
-							Vector3::UP, static_cast<real_t>(meta.rot_y) - archetype.baseline_yaw);
-					far_dirty_root_basis_scratch_[k] = root_basis;
-					far_dirty_root_origin_scratch_[k] = root_origin;
-				}
-				if (profiling) {
-					const double root_ms = stage_elapsed_ms(root_start);
-					prof_far_transform_ms_ += root_ms;
-					prof_far_transform_bounds_ms_ += root_ms;
-				}
-
 				for (auto &layer : archetype.far_layers) {
 					MultiMeshInstance3D *instance = far_layer_instance(layer);
 					if (instance == nullptr || instance->is_queued_for_deletion() ||
 							layer.multimesh.is_null() || !layer.has_bounds ||
-							layer.capacity < archetype.far_indices.size()) {
+							layer.capacity < archetype.far_indices.size() ||
+							layer.buffer.size() < static_cast<int64_t>(layer.capacity) * 12) {
 						incremental_invalidated = true;
-						invalidate_far_full();
 						break;
 					}
-					float *data = layer.buffer.ptrw();
-					const Vector3 local_center = layer.local_bounds.position + layer.local_bounds.size * 0.5f;
-					const Vector3 local_half = layer.local_bounds.size * 0.5f;
-					const AABB old_bounds = layer.bounds;
+				}
+				if (incremental_invalidated) {
+					break;
+				}
+			}
+			if (!incremental_invalidated) {
+				for (auto &entry : archetypes_) {
+					ArchetypeRuntime &archetype = entry.second;
+					if (archetype.dirty_far_indices.empty()) {
+						continue;
+					}
+					const size_t dirty_n = archetype.dirty_far_indices.size();
 
+					far_dirty_root_basis_scratch_.resize(dirty_n);
+					far_dirty_root_origin_scratch_.resize(dirty_n);
+					StageClock::time_point root_start = StageClock::time_point();
 					if (profiling) {
-						constexpr int32_t PROFILE_CHUNK = 256;
-						Basis cached_basis[PROFILE_CHUNK];
-						Vector3 cached_origin[PROFILE_CHUNK];
-						for (int32_t chunk_start = 0; chunk_start < static_cast<int32_t>(dirty_n); chunk_start += PROFILE_CHUNK) {
-							const int32_t chunk_count = std::min<int32_t>(PROFILE_CHUNK,
-									static_cast<int32_t>(dirty_n) - chunk_start);
-							const StageClock::time_point transform_start = StageClock::now();
-							for (int32_t k = 0; k < chunk_count; ++k) {
-								const size_t cache_index = static_cast<size_t>(chunk_start + k);
-								const Basis &root_basis = far_dirty_root_basis_scratch_[cache_index];
-								const Vector3 &root_origin = far_dirty_root_origin_scratch_[cache_index];
-								cached_basis[k] = root_basis * layer.transform.basis;
-								cached_origin[k] = root_origin + root_basis.xform(layer.transform.origin);
-							}
-							{
-								const double transform_ms = stage_elapsed_ms(transform_start);
-								prof_far_transform_ms_ += transform_ms;
-								prof_far_transform_bounds_ms_ += transform_ms;
-							}
+						root_start = StageClock::now();
+					}
+					for (size_t k = 0; k < dirty_n; ++k) {
+						const uint32_t index = archetype.dirty_far_indices[k];
+						const SimState::ColdMeta &meta = sim_.meta(index);
+						const Vector3 root_origin = sim_.get_position(index);
+						const Basis root_basis = archetype.baseline_transform.basis.rotated(
+								Vector3::UP, static_cast<real_t>(meta.rot_y) - archetype.baseline_yaw);
+						far_dirty_root_basis_scratch_[k] = root_basis;
+						far_dirty_root_origin_scratch_[k] = root_origin;
+					}
+					if (profiling) {
+						const double root_ms = stage_elapsed_ms(root_start);
+						prof_far_transform_ms_ += root_ms;
+						prof_far_transform_bounds_ms_ += root_ms;
+					}
 
-							const StageClock::time_point populate_start = StageClock::now();
-							for (int32_t k = 0; k < chunk_count; ++k) {
-								const uint32_t index = archetype.dirty_far_indices[static_cast<size_t>(chunk_start + k)];
+					for (auto &layer : archetype.far_layers) {
+						float *data = layer.buffer.ptrw();
+						const Vector3 local_center = layer.local_bounds.position + layer.local_bounds.size * 0.5f;
+						const Vector3 local_half = layer.local_bounds.size * 0.5f;
+						const AABB old_bounds = layer.bounds;
+
+						if (profiling) {
+							constexpr int32_t PROFILE_CHUNK = 256;
+							Basis cached_basis[PROFILE_CHUNK];
+							Vector3 cached_origin[PROFILE_CHUNK];
+							for (int32_t chunk_start = 0; chunk_start < static_cast<int32_t>(dirty_n); chunk_start += PROFILE_CHUNK) {
+								const int32_t chunk_count = std::min<int32_t>(PROFILE_CHUNK,
+										static_cast<int32_t>(dirty_n) - chunk_start);
+								const StageClock::time_point transform_start = StageClock::now();
+								for (int32_t k = 0; k < chunk_count; ++k) {
+									const size_t cache_index = static_cast<size_t>(chunk_start + k);
+									const Basis &root_basis = far_dirty_root_basis_scratch_[cache_index];
+									const Vector3 &root_origin = far_dirty_root_origin_scratch_[cache_index];
+									cached_basis[k] = root_basis * layer.transform.basis;
+									cached_origin[k] = root_origin + root_basis.xform(layer.transform.origin);
+								}
+								{
+									const double transform_ms = stage_elapsed_ms(transform_start);
+									prof_far_transform_ms_ += transform_ms;
+									prof_far_transform_bounds_ms_ += transform_ms;
+								}
+
+								const StageClock::time_point populate_start = StageClock::now();
+								for (int32_t k = 0; k < chunk_count; ++k) {
+									const uint32_t index = archetype.dirty_far_indices[static_cast<size_t>(chunk_start + k)];
+									const size_t base = static_cast<size_t>(far_dense_index_[index]) * 12u;
+									const Basis &instance_basis = cached_basis[k];
+									const Vector3 &instance_origin = cached_origin[k];
+									data[base + 0] = instance_basis.rows[0][0];
+									data[base + 1] = instance_basis.rows[0][1];
+									data[base + 2] = instance_basis.rows[0][2];
+									data[base + 3] = instance_origin.x;
+									data[base + 4] = instance_basis.rows[1][0];
+									data[base + 5] = instance_basis.rows[1][1];
+									data[base + 6] = instance_basis.rows[1][2];
+									data[base + 7] = instance_origin.y;
+									data[base + 8] = instance_basis.rows[2][0];
+									data[base + 9] = instance_basis.rows[2][1];
+									data[base + 10] = instance_basis.rows[2][2];
+									data[base + 11] = instance_origin.z;
+								}
+								{
+									const double populate_ms = stage_elapsed_ms(populate_start);
+									prof_far_buffer_populate_ms_ += populate_ms;
+									prof_far_transform_bounds_ms_ += populate_ms;
+								}
+
+								const StageClock::time_point bounds_start = StageClock::now();
+								for (int32_t k = 0; k < chunk_count; ++k) {
+									const Basis &instance_basis = cached_basis[k];
+									const Vector3 &instance_origin = cached_origin[k];
+									const Vector3 world_center = instance_origin + instance_basis.xform(local_center);
+									const Vector3 world_half(
+											std::abs(instance_basis.rows[0][0]) * local_half.x +
+													std::abs(instance_basis.rows[0][1]) * local_half.y +
+													std::abs(instance_basis.rows[0][2]) * local_half.z,
+											std::abs(instance_basis.rows[1][0]) * local_half.x +
+													std::abs(instance_basis.rows[1][1]) * local_half.y +
+													std::abs(instance_basis.rows[1][2]) * local_half.z,
+											std::abs(instance_basis.rows[2][0]) * local_half.x +
+													std::abs(instance_basis.rows[2][1]) * local_half.y +
+													std::abs(instance_basis.rows[2][2]) * local_half.z);
+									layer.bounds.expand_to(world_center - world_half);
+									layer.bounds.expand_to(world_center + world_half);
+								}
+								{
+									const double bounds_ms = stage_elapsed_ms(bounds_start);
+									prof_far_bounds_ms_ += bounds_ms;
+									prof_far_transform_bounds_ms_ += bounds_ms;
+								}
+							}
+						} else {
+							for (size_t k = 0; k < dirty_n; ++k) {
+								const uint32_t index = archetype.dirty_far_indices[k];
+								const Basis &root_basis = far_dirty_root_basis_scratch_[k];
+								const Vector3 &root_origin = far_dirty_root_origin_scratch_[k];
+								const Basis instance_basis = root_basis * layer.transform.basis;
+								const Vector3 instance_origin = root_origin + root_basis.xform(layer.transform.origin);
 								const size_t base = static_cast<size_t>(far_dense_index_[index]) * 12u;
-								const Basis &instance_basis = cached_basis[k];
-								const Vector3 &instance_origin = cached_origin[k];
 								data[base + 0] = instance_basis.rows[0][0];
 								data[base + 1] = instance_basis.rows[0][1];
 								data[base + 2] = instance_basis.rows[0][2];
@@ -1459,17 +1583,6 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 								data[base + 9] = instance_basis.rows[2][1];
 								data[base + 10] = instance_basis.rows[2][2];
 								data[base + 11] = instance_origin.z;
-							}
-							{
-								const double populate_ms = stage_elapsed_ms(populate_start);
-								prof_far_buffer_populate_ms_ += populate_ms;
-								prof_far_transform_bounds_ms_ += populate_ms;
-							}
-
-							const StageClock::time_point bounds_start = StageClock::now();
-							for (int32_t k = 0; k < chunk_count; ++k) {
-								const Basis &instance_basis = cached_basis[k];
-								const Vector3 &instance_origin = cached_origin[k];
 								const Vector3 world_center = instance_origin + instance_basis.xform(local_center);
 								const Vector3 world_half(
 										std::abs(instance_basis.rows[0][0]) * local_half.x +
@@ -1484,111 +1597,70 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 								layer.bounds.expand_to(world_center - world_half);
 								layer.bounds.expand_to(world_center + world_half);
 							}
-							{
-								const double bounds_ms = stage_elapsed_ms(bounds_start);
-								prof_far_bounds_ms_ += bounds_ms;
-								prof_far_transform_bounds_ms_ += bounds_ms;
+						}
+
+						StageClock::time_point upload_start = StageClock::time_point();
+						if (profiling) {
+							upload_start = StageClock::now();
+						}
+						layer.multimesh->set_buffer(layer.buffer);
+						if (profiling) {
+							const double upload_ms = stage_elapsed_ms(upload_start);
+							prof_far_buffer_upload_ms_ += upload_ms;
+							prof_far_upload_ms_ += upload_ms;
+							++prof_multi_mesh_uploads_;
+							prof_buffer_upload_bytes_ +=
+									static_cast<int64_t>(layer.buffer.size()) * static_cast<int64_t>(sizeof(float));
+						}
+						const bool bounds_changed =
+								layer.bounds.position != old_bounds.position || layer.bounds.size != old_bounds.size;
+						if (bounds_changed) {
+							StageClock::time_point aabb_start = StageClock::time_point();
+							if (profiling) {
+								aabb_start = StageClock::now();
+							}
+							AABB upload_bounds = layer.bounds;
+							upload_bounds.grow_by(0.01f);
+							layer.multimesh->set_custom_aabb(upload_bounds);
+							if (profiling) {
+								const double aabb_ms = stage_elapsed_ms(aabb_start);
+								prof_far_aabb_update_ms_ += aabb_ms;
+								prof_far_upload_ms_ += aabb_ms;
+								++prof_aabb_updates_;
 							}
 						}
-					} else {
-						for (size_t k = 0; k < dirty_n; ++k) {
-							const uint32_t index = archetype.dirty_far_indices[k];
-							const Basis &root_basis = far_dirty_root_basis_scratch_[k];
-							const Vector3 &root_origin = far_dirty_root_origin_scratch_[k];
-							const Basis instance_basis = root_basis * layer.transform.basis;
-							const Vector3 instance_origin = root_origin + root_basis.xform(layer.transform.origin);
-							const size_t base = static_cast<size_t>(far_dense_index_[index]) * 12u;
-							data[base + 0] = instance_basis.rows[0][0];
-							data[base + 1] = instance_basis.rows[0][1];
-							data[base + 2] = instance_basis.rows[0][2];
-							data[base + 3] = instance_origin.x;
-							data[base + 4] = instance_basis.rows[1][0];
-							data[base + 5] = instance_basis.rows[1][1];
-							data[base + 6] = instance_basis.rows[1][2];
-							data[base + 7] = instance_origin.y;
-							data[base + 8] = instance_basis.rows[2][0];
-							data[base + 9] = instance_basis.rows[2][1];
-							data[base + 10] = instance_basis.rows[2][2];
-							data[base + 11] = instance_origin.z;
-							const Vector3 world_center = instance_origin + instance_basis.xform(local_center);
-							const Vector3 world_half(
-									std::abs(instance_basis.rows[0][0]) * local_half.x +
-											std::abs(instance_basis.rows[0][1]) * local_half.y +
-											std::abs(instance_basis.rows[0][2]) * local_half.z,
-									std::abs(instance_basis.rows[1][0]) * local_half.x +
-											std::abs(instance_basis.rows[1][1]) * local_half.y +
-											std::abs(instance_basis.rows[1][2]) * local_half.z,
-									std::abs(instance_basis.rows[2][0]) * local_half.x +
-											std::abs(instance_basis.rows[2][1]) * local_half.y +
-											std::abs(instance_basis.rows[2][2]) * local_half.z);
-							layer.bounds.expand_to(world_center - world_half);
-							layer.bounds.expand_to(world_center + world_half);
+						++layer.dirty_bounds_updates;
+						const double layer_diagonal = layer.bounds.size.length();
+						const double reference_diagonal = (layer.exact_bounds_diagonal > 1e-6)
+								? layer.exact_bounds_diagonal
+								: 1e-6;
+						if (layer.dirty_bounds_updates >= FAR_BOUNDS_MAX_DIRTY_UPDATES ||
+								layer_diagonal > reference_diagonal * FAR_BOUNDS_DIAGONAL_GROWTH_FACTOR) {
+							// Bounded conservative bounds: exact recompute through the
+							// full rebuild path on the next tick.
+							far_full_rebuild_ = true;
 						}
-					}
-
-					StageClock::time_point upload_start = StageClock::time_point();
-					if (profiling) {
-						upload_start = StageClock::now();
-					}
-					layer.multimesh->set_buffer(layer.buffer);
-					if (profiling) {
-						const double upload_ms = stage_elapsed_ms(upload_start);
-						prof_far_buffer_upload_ms_ += upload_ms;
-						prof_far_upload_ms_ += upload_ms;
-						++prof_multi_mesh_uploads_;
-						prof_buffer_upload_bytes_ +=
-								static_cast<int64_t>(layer.buffer.size()) * static_cast<int64_t>(sizeof(float));
-					}
-					const bool bounds_changed =
-							layer.bounds.position != old_bounds.position || layer.bounds.size != old_bounds.size;
-					if (bounds_changed) {
-						StageClock::time_point aabb_start = StageClock::time_point();
 						if (profiling) {
-							aabb_start = StageClock::now();
-						}
-						AABB upload_bounds = layer.bounds;
-						upload_bounds.grow_by(0.01f);
-						layer.multimesh->set_custom_aabb(upload_bounds);
-						if (profiling) {
-							const double aabb_ms = stage_elapsed_ms(aabb_start);
-							prof_far_aabb_update_ms_ += aabb_ms;
-							prof_far_upload_ms_ += aabb_ms;
-							++prof_aabb_updates_;
+							++prof_far_layers_;
+							prof_transforms_written_ += static_cast<int64_t>(dirty_n);
+							prof_buffer_capacity_ += static_cast<int64_t>(layer.capacity);
 						}
 					}
-					++layer.dirty_bounds_updates;
-					const double layer_diagonal = layer.bounds.size.length();
-					const double reference_diagonal = (layer.exact_bounds_diagonal > 1e-6)
-							? layer.exact_bounds_diagonal
-							: 1e-6;
-					if (layer.dirty_bounds_updates >= FAR_BOUNDS_MAX_DIRTY_UPDATES ||
-							layer_diagonal > reference_diagonal * FAR_BOUNDS_DIAGONAL_GROWTH_FACTOR) {
-						// Bounded conservative bounds: exact recompute through the
-						// full rebuild path on the next tick.
-						far_full_rebuild_ = true;
-					}
-					if (profiling) {
-						++prof_far_layers_;
-						prof_transforms_written_ += static_cast<int64_t>(dirty_n);
-						prof_buffer_capacity_ += static_cast<int64_t>(layer.capacity);
-					}
+					archetype.dirty_far_indices.clear();
 				}
-				if (incremental_invalidated) {
-					break;
+				for (auto &entry : archetypes_) {
+					entry.second.dirty_far_indices.clear();
 				}
-				archetype.dirty_far_indices.clear();
+				far_visuals_hidden_ = false;
+				if (profiling) {
+					prof_dirty_entities_ = static_cast<int64_t>(dirty_count);
+				}
+				return;
 			}
+			invalidate_far_full();
 			for (auto &entry : archetypes_) {
 				entry.second.dirty_far_indices.clear();
 			}
-			if (incremental_invalidated) {
-				return;
-			}
-			far_visuals_hidden_ = false;
-			if (profiling) {
-				prof_dirty_entities_ = static_cast<int64_t>(dirty_count);
-			}
-			return;
 		}
 	}
 
@@ -1649,8 +1721,8 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 			if (resolved == nullptr) {
 				continue;
 			}
-			const double dist_sq = distance_squared(sim_.get_position(i), p_focus);
-			if (dist_sq <= activate_sq || dist_sq > far_sq) {
+			if (!far_band_contains(sim_.get_position(i), sim_.meta(i).rot_y, p_focus,
+					activate_sq, far_sq)) {
 				continue;
 			}
 			far_dense_index_[i] = static_cast<int32_t>(resolved->far_indices.size());
@@ -1669,8 +1741,8 @@ void BubbleLODManager::update_far_visuals(const Vector3 &p_focus) {
 			if (it == archetypes_.end() || it->second.far_layers.empty()) {
 				continue;
 			}
-			const double dist_sq = distance_squared(sim_.get_position(i), p_focus);
-			if (dist_sq <= activate_sq || dist_sq > far_sq) {
+			if (!far_band_contains(sim_.get_position(i), sim_.meta(i).rot_y, p_focus,
+					activate_sq, far_sq)) {
 				continue;
 			}
 			far_dense_index_[i] = static_cast<int32_t>(it->second.far_indices.size());
@@ -2201,11 +2273,18 @@ bool BubbleLODManager::resolve_focus(Vector3 &r_focus) const {
 		Node *node = get_node_or_null(player_path_);
 		Node3D *node3d = Object::cast_to<Node3D>(node);
 		if (node3d != nullptr) {
-			r_focus = node3d->get_global_position();
+			const Vector3 focus = node3d->get_global_position();
+			if (!is_finite_vector(focus)) {
+				return false;
+			}
+			r_focus = focus;
 			return true;
 		}
 	}
 	if (has_debug_focus_) {
+		if (!is_finite_vector(debug_focus_)) {
+			return false;
+		}
 		r_focus = debug_focus_;
 		return true;
 	}
@@ -2337,7 +2416,10 @@ void BubbleLODManager::run_tick(float p_delta) {
 		}
 
 		const double dist_sq = distance_squared(sim_.get_position(index), focus);
-		if (dist_sq <= deactivate_sq) {
+		// A non-finite active position is not a valid far/active candidate:
+		// deactivate it so it cannot stay permanently active or poison far
+		// transforms; finite distances within the hysteresis radius stay active.
+		if (std::isfinite(dist_sq) && dist_sq <= deactivate_sq) {
 			continue;
 		}
 
@@ -2374,7 +2456,9 @@ void BubbleLODManager::run_tick(float p_delta) {
 			continue;
 		}
 		const double dist_sq = distance_squared(sim_.get_position(i), focus);
-		if (dist_sq > activate_sq) {
+		// Invalid positions are never activated (and therefore never enter the
+		// far band either); NaN must not fall through the distance comparison.
+		if (!std::isfinite(dist_sq) || dist_sq > activate_sq) {
 			continue;
 		}
 		ActivationCandidate candidate;

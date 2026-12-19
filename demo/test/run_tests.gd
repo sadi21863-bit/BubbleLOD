@@ -1,4 +1,4 @@
-extends SceneTree
+﻿extends SceneTree
 const FarCases = preload("res://test/far_visual_cases.gd")
 const ProxyCases = preload("res://test/far_proxy_cases.gd")
 
@@ -2881,6 +2881,149 @@ func _run_tests() -> void:
 	)
 	t28_load_dst.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(t28_load_path))
+
+	# Load/clear runtime reset must hide layers based on real node visibility
+	# even when a lifecycle release hook re-shows a far layer between
+	# hide_far_visuals() and reset_far_runtime_tracking(). A subsequent
+	# no-resolvable-focus tick must also recover an externally re-shown layer
+	# without calling set_visible() again on hidden layers.
+	var t28_clear := BubbleLODManager.new()
+	root.add_child(t28_clear)
+	t28_clear.activate_radius = 150.0
+	t28_clear.deactivate_radius = 180.0
+	t28_clear.spawn_budget_per_frame = 16
+	t28_clear.far_visual_radius = 450.0
+	t28_clear.pool_allow_grow = true
+	t28_clear.register_archetype("t28_clear_probe", load("res://test/far_visibility_probe.tscn") as PackedScene, 0)
+	t28_clear.connect("entity_activated", Callable(self, "_on_activated"))
+	var t28_clear_player := Node3D.new()
+	t28_clear_player.name = "Player"
+	t28_clear.add_child(t28_clear_player)
+	t28_clear.player_path = NodePath("Player")
+	t28_clear.spawn("t28_clear_probe", Vector3(50.0, 0.0, 0.0), 0.0)
+	t28_clear.spawn("t28_clear_probe", Vector3(300.0, 0.0, 0.0), 0.0)
+	_captured_node = null
+	t28_clear.debug_force_tick(1.0 / 30.0)
+	var t28_clear_far := t28_clear.get_node_or_null("FarVisual_t28_clear_probe") as MultiMeshInstance3D
+	var t28_clear_active_ready := _captured_node != null and t28_clear_far != null and t28_clear_far.visible
+	if _captured_node != null:
+		_captured_node.set("reveal_far_visuals_on_reset", true)
+	var t28_clear_path := "user://bubble_lod_t28_clear.bin"
+	var t28_clear_save_ok := t28_clear.save_world(t28_clear_path) == OK
+	var t28_clear_load_ok := t28_clear.load_world(t28_clear_path) == OK
+	var t28_clear_hidden_after_load := t28_clear_far != null and not t28_clear_far.visible \
+		and int(t28_clear.debug_stats().get("far_visual", -1)) == 0
+	t28_clear.remove_child(t28_clear_player)
+	t28_clear_player.free()
+	t28_clear.set_profiling_enabled(true)
+	if t28_clear_far != null:
+		t28_clear_far.visible = true
+	t28_clear.debug_force_tick(1.0 / 30.0)
+	var t28_clear_nofocus_profile: Dictionary = t28_clear.get_stage_profile()
+	var t28_clear_hidden_nofocus := t28_clear_far != null and not t28_clear_far.visible
+	t28_clear.debug_force_tick(1.0 / 30.0)
+	var t28_clear_repeat_profile: Dictionary = t28_clear.get_stage_profile()
+	_check(
+		t28_clear_active_ready and t28_clear_save_ok and t28_clear_load_ok
+			and t28_clear_hidden_after_load and t28_clear_hidden_nofocus
+			and int(t28_clear_nofocus_profile.get("visibility_writes", -1)) == 1
+			and int(t28_clear_nofocus_profile.get("visibility_changes", -1)) == 1
+			and int(t28_clear_nofocus_profile.get("slots_scanned", -1)) == 0
+			and int(t28_clear_repeat_profile.get("visibility_writes", -1)) == 0
+			and int(t28_clear_repeat_profile.get("visibility_changes", -1)) == 0
+			and int(t28_clear_repeat_profile.get("slots_scanned", -1)) == 0
+			and int(t28_clear.debug_stats().get("far_visual", -1)) == 0,
+		"T28: load reset and no-focus ticks reconcile stale far visibility without repeated hidden-layer calls"
+	)
+	t28_clear.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(t28_clear_path))
+
+	# Non-finite positions, yaws, velocities and focus must have consistent
+	# invalid semantics across activation, full rebuild, incremental scan and
+	# debug invariant validation: never in the far band, never poisoning the
+	# transform buffer, and never causing a permanent full-rebuild loop.
+	var t28_nan := BubbleLODManager.new()
+	root.add_child(t28_nan)
+	t28_nan.activate_radius = 150.0
+	t28_nan.deactivate_radius = 180.0
+	t28_nan.spawn_budget_per_frame = 16
+	t28_nan.far_visual_radius = 450.0
+	t28_nan.pool_allow_grow = false
+	t28_nan.register_archetype("t28_nan", load("res://Wanderer.tscn") as PackedScene, 0)
+	var t28_nan_finite := int(t28_nan.spawn("t28_nan", Vector3(300.0, 0.0, 0.0), 0.0))
+	t28_nan.spawn("t28_nan", Vector3(NAN, 0.0, 0.0), 0.0)
+	t28_nan.spawn("t28_nan", Vector3(0.0, 0.0, -300.0), NAN)
+	var t28_nan_vel := int(t28_nan.spawn("t28_nan", Vector3(0.0, 0.0, 300.0), 0.0))
+	t28_nan.set_entity_velocity(t28_nan_vel, Vector3(0.0, NAN, 0.0))
+	t28_nan.debug_set_focus(Vector3.ZERO)
+	t28_nan.set_profiling_enabled(true)
+	t28_nan.debug_force_tick(1.0 / 30.0)
+	var t28_nan_first: Dictionary = t28_nan.get_stage_profile()
+	var t28_nan_far_node := t28_nan.get_node_or_null("FarVisual_t28_nan") as MultiMeshInstance3D
+	var t28_nan_mm: MultiMesh = t28_nan_far_node.multimesh if t28_nan_far_node != null else null
+	var t28_nan_buffer_finite := t28_nan_mm != null and t28_nan_mm.visible_instance_count == 1
+	if t28_nan_buffer_finite:
+		var t28_nan_buf: PackedFloat32Array = t28_nan_mm.get_buffer()
+		if t28_nan_buf.size() != 12:
+			t28_nan_buffer_finite = false
+		else:
+			for value in t28_nan_buf:
+				if is_nan(float(value)) or is_inf(float(value)):
+					t28_nan_buffer_finite = false
+					break
+	t28_nan.debug_force_tick(1.0 / 30.0)
+	var t28_nan_clean: Dictionary = t28_nan.get_stage_profile()
+	t28_nan.set_entity_velocity(t28_nan_finite, Vector3(3.0, 0.0, 0.0))
+	t28_nan.debug_force_tick(1.0 / 30.0)
+	var t28_nan_incremental: Dictionary = t28_nan.get_stage_profile()
+	_check(
+		t28_nan_finite != 0 and t28_nan_vel != 0
+			and int(t28_nan_first.get("slots_scanned", -1)) > 0
+			and int(t28_nan_first.get("far_entities", -1)) == 1
+			and int(t28_nan_first.get("dirty_entities", -1)) == 1
+			and int(t28_nan_first.get("transforms_written", -1)) == 1
+			and int(t28_nan_first.get("multi_mesh_uploads", -1)) == 1
+			and int(t28_nan.debug_stats().get("far_visual", -1)) == 1
+			and t28_nan_buffer_finite
+			and int(t28_nan_clean.get("slots_scanned", -1)) == 0
+			and int(t28_nan_clean.get("dirty_entities", -1)) == 0
+			and int(t28_nan_clean.get("transforms_written", -1)) == 0
+			and int(t28_nan_clean.get("multi_mesh_uploads", -1)) == 0
+			and int(t28_nan_clean.get("aabb_updates", -1)) == 0
+			and int(t28_nan_incremental.get("slots_scanned", -1)) == 0
+			and int(t28_nan_incremental.get("far_entities", -1)) == 1
+			and int(t28_nan_incremental.get("dirty_entities", -1)) == 1
+			and int(t28_nan_incremental.get("transforms_written", -1)) == 1
+			and int(t28_nan_incremental.get("multi_mesh_uploads", -1)) == 1
+			and int(t28_nan.debug_stats().get("far_visual", -1)) == 1,
+		"T28: non-finite positions/yaw/velocity stay out of far membership without rebuild loops"
+	)
+	t28_nan.debug_set_focus(Vector3(NAN, 0.0, 0.0))
+	t28_nan.debug_force_tick(1.0 / 30.0)
+	var t28_nan_focus_first: Dictionary = t28_nan.get_stage_profile()
+	var t28_nan_hidden_on_nan_focus := t28_nan_far_node != null and not t28_nan_far_node.visible
+	var t28_nan_focus_stats_zero := int(t28_nan.debug_stats().get("far_visual", -1)) == 0
+	t28_nan.debug_force_tick(1.0 / 30.0)
+	var t28_nan_focus_second: Dictionary = t28_nan.get_stage_profile()
+	t28_nan.debug_set_focus(Vector3.ZERO)
+	t28_nan.debug_force_tick(1.0 / 30.0)
+	var t28_nan_focus_restored: Dictionary = t28_nan.get_stage_profile()
+	_check(
+		t28_nan_hidden_on_nan_focus
+			and int(t28_nan_focus_first.get("slots_scanned", -1)) == 0
+			and int(t28_nan_focus_first.get("visibility_changes", -1)) == 1
+			and t28_nan_focus_stats_zero
+			and int(t28_nan_focus_second.get("slots_scanned", -1)) == 0
+			and int(t28_nan_focus_second.get("visibility_writes", -1)) == 0
+			and int(t28_nan_focus_second.get("visibility_changes", -1)) == 0
+			and int(t28_nan_focus_restored.get("slots_scanned", -1)) > 0
+			and int(t28_nan_focus_restored.get("far_entities", -1)) == 1
+			and int(t28_nan_focus_restored.get("transforms_written", -1)) == 1
+			and int(t28_nan.debug_stats().get("far_visual", -1)) == 1
+			and t28_nan_far_node != null and t28_nan_far_node.visible,
+		"T28: non-finite focus behaves as unresolvable (hides once, no rebuild loop, finite focus recovers)"
+	)
+	t28_nan.free()
 
 	# Signal-driven mutations and active-node teleports during activation /
 	# deactivation callbacks must invalidate through the correct path.
