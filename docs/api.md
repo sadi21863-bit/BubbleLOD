@@ -121,37 +121,37 @@ Returns the latest tick's stage timings when profiling is enabled, or zeroed val
 | `node_acquire_ms` | `float` | Pool lookup/instantiation (`acquire_node()`) for attempted activations. |
 | `activation_ms` | `float` | `activate_index()` calls: acquire-to-activate transition, watchdog, restore hook, `entity_activated`. |
 | `deactivation_ms` | `float` | Deactivation pass: write-back, capture/reset hooks, parking, `entity_deactivated` (and `freeze_all_active()` on focus loss). |
-| `far_collect_ms` | `float` | Aggregate far collection total: band-list reset, archetype resolution and slot collection. |
-| `far_transform_bounds_ms` | `float` | Aggregate per-layer transform work: transform calculation + buffer population + bounds. |
-| `far_upload_ms` | `float` | Aggregate far upload work: capacity growth, `set_visible_instance_count()`, `set_buffer()`, `set_custom_aabb()`, and layer show visibility. |
-| `far_layers` | `int` | Far-visual layers updated during the latest tick. |
-| `far_entities` | `int` | Frozen band entities counted during the latest tick (same entity count as `debug_stats()["far_visual"]` after a tick). |
-| `far_reset_ms` | `float` | Clearing per-archetype band lists and counting configured far layers. |
-| `far_archetype_resolve_ms` | `float` | Profiling split path: scanning frozen slots and resolving each slot's archetype/layer availability. |
-| `far_slot_collect_ms` | `float` | Profiling split path: scanning frozen slots, distance test and pushing far-band indices through the resolution cache. |
-| `far_layer_prepare_ms` | `float` | `ensure_far_instances()` and per-layer instance lookup. |
-| `far_transform_ms` | `float` | Computing per-instance far basis and origin. |
-| `far_buffer_populate_ms` | `float` | Writing the 12 transform floats per instance into the CPU far buffer. |
-| `far_bounds_ms` | `float` | Computing conservative per-instance AABBs and expanding the layer bounds. |
-| `far_buffer_grow_ms` | `float` | Buffer resize and `set_instance_count()` when layer capacity grows. |
-| `far_visible_count_ms` | `float` | `set_visible_instance_count()` call per layer. |
-| `far_buffer_upload_ms` | `float` | `MultiMesh.set_buffer()` call. |
-| `far_aabb_update_ms` | `float` | `MultiMesh.set_custom_aabb()` call. |
+| `far_collect_ms` | `float` | Full rebuild: band-list reset + archetype resolution + slot collection. Incremental: moving-list dirty/membership scan. Clean tick: 0. |
+| `far_transform_bounds_ms` | `float` | Aggregate per-layer transform work for updated layers: transform calculation + buffer population + bounds. Clean tick: 0. |
+| `far_upload_ms` | `float` | Aggregate far upload work for updated layers: capacity growth, `set_visible_instance_count()`, `set_buffer()`, `set_custom_aabb()`, and layer show visibility. Clean tick: 0. |
+| `far_layers` | `int` | Far-visual layers updated during the latest tick (0 on a clean tick). |
+| `far_entities` | `int` | Current frozen far-band entity count (same entity count as `debug_stats()["far_visual"]` after a tick, including clean ticks). |
+| `far_reset_ms` | `float` | Full rebuild only: clearing per-archetype band lists/dense indices and counting configured far layers. |
+| `far_archetype_resolve_ms` | `float` | Full rebuild (profiling split path): scanning frozen slots and resolving each slot's archetype/layer availability. |
+| `far_slot_collect_ms` | `float` | Full rebuild (profiling split path): scanning frozen slots, distance test and pushing far-band indices through the resolution cache. |
+| `far_layer_prepare_ms` | `float` | Full rebuild only: `ensure_far_instances()` and per-layer instance lookup. |
+| `far_transform_ms` | `float` | Computing root/per-instance far basis and origin for rewritten entries (full or incremental dirty updates). |
+| `far_buffer_populate_ms` | `float` | Writing the 12 transform floats per written/updated entry into the CPU far buffer. |
+| `far_bounds_ms` | `float` | Full: computing per-instance AABBs/unions. Incremental: expanding retained conservative bounds for dirty entries. |
+| `far_buffer_grow_ms` | `float` | Full rebuild only: buffer resize and `set_instance_count()` when layer capacity grows. |
+| `far_visible_count_ms` | `float` | Full rebuild only: `set_visible_instance_count()` call per layer. |
+| `far_buffer_upload_ms` | `float` | `MultiMesh.set_buffer()` call for each updated layer (always the full packed capacity buffer). |
+| `far_aabb_update_ms` | `float` | `MultiMesh.set_custom_aabb()` call when bounds are rebuilt or expanded. |
 | `far_visibility_ms` | `float` | Timed `set_visible()` calls during far update/hide. |
-| `slots_scanned` | `int` | Slot capacity inspected by the far collection scan. |
-| `frozen_slots_scanned` | `int` | Frozen-state slots inspected during far collection. |
-| `dirty_entities` | `int` | Entities treated as dirty/rebuilt for far output. Current full-rebuild baseline reports every far-visible entity; future dirty tracking reduces this. |
+| `slots_scanned` | `int` | Slot capacity inspected by a full far collection scan; 0 on clean and membership-stable incremental ticks. |
+| `frozen_slots_scanned` | `int` | Full rebuild: frozen-state slots inspected in capacity scan. Incremental: moving frozen slots inspected. Clean: 0. |
+| `dirty_entities` | `int` | Entities updated for far output this tick: 0 on a clean tick, dirty far members on incremental updates, or all far members on a full rebuild. |
 | `far_layers_total` | `int` | Configured far layers across all archetypes. |
 | `transforms_written` | `int` | Far instance transforms written across updated layers. |
 | `multi_mesh_uploads` | `int` | `set_buffer()` bulk upload calls. |
 | `aabb_updates` | `int` | `set_custom_aabb()` calls. |
 | `buffer_reallocations` | `int` | Layer buffer capacity growth events during the tick. |
-| `buffer_capacity` | `int` | Sum of instance capacities of updated layers (includes hidden tail capacity). |
+| `buffer_capacity` | `int` | Sum of instance capacities of updated layers (includes hidden tail capacity; 0 on a clean tick). |
 | `buffer_upload_bytes` | `int` | Bytes in buffers passed to `set_buffer()` (`buffer.size() * 4`). |
 | `visibility_writes` | `int` | Instrumented `set_visible()` calls. |
 | `visibility_changes` | `int` | Instrumented `set_visible()` calls that changed the layer's visible state. |
 
-Stage timings are per-tick values overwritten each tick; the stages exclude focus resolution and small bookkeeping. The three aggregate `far_*_ms` fields are the sums of their detailed leaf fields (with profiling overhead included); leaf fields are only collected while profiling is enabled. Normal disabled ticks execute no profiling clock calls and keep the original single-pass production loops. Profiling-enabled collection uses a profiling-only archetype-resolution cache pass and profiling-only 256-entity chunked transform/populate/bounds passes, so detailed timings include the cost of that split instrumentation and are diagnostic comparisons, not production frame timings. See [Stage profiling](architecture.md#stage-profiling) for measurement notes.
+Stage timings are per-tick values overwritten each tick; the stages exclude focus resolution and small bookkeeping. The three aggregate `far_*_ms` fields are the sums of their detailed leaf fields (with profiling overhead included); leaf fields are only collected while profiling is enabled. Normal disabled ticks execute no profiling clock calls and keep the single-pass production loops. Profiling-enabled full rebuilds use an archetype-resolution cache pass and 256-entity chunked transform/populate/bounds passes; profiling-enabled incremental updates also use 256-entity chunked loops after root-transform caching. Clean unchanged ticks perform no far collection, transform, bounds, buffer upload, AABB or visibility work. Detailed timings are diagnostic comparisons, not production frame timings. See [Stage profiling](architecture.md#stage-profiling) for measurement notes.
 
 ### `save_world(path: String) -> Error`
 
@@ -314,3 +314,5 @@ Each layer captures:
 Every tick, frozen entities between `activate_radius` and `far_visual_radius` are written into every layer's growable `PackedFloat32Array` and uploaded with one `set_buffer()` per layer. Layer capacity doubles as needed and `visible_instance_count` hides the unused tail. Each layer's `MultiMesh.custom_aabb` is the union of that layer's transformed mesh AABBs over the band entities (using the actual mesh extents and transforms, plus a 0.01 epsilon), so offset, large, or scaled meshes are not culled by a fixed root-position margin. `debug_stats()["far_visual"]` counts band entities once per entity, not once per layer.
 
 Far instances disable shadows and GI. The far band uses the authored baseline scene state: runtime changes to child transforms, child visibility or animation while entities are active are not mirrored. **Not represented in the far band:** skinned/animated mesh deformation, blend shapes, `CPUParticles3D`/`GPUParticles3D`, CSG, sprites and other non-`MeshInstance3D` visuals; registering a skinned mesh or a mesh with blend shapes logs a warning. Author an explicit combined mesh (or accept the static bind-pose mesh) if distant silhouettes must match such scenes exactly.
+
+**Dirty tracking and clean ticks.** The manager keeps a runtime-only slot-to-dense-index membership map (invariant: each slot belongs to at most one archetype's `far_indices` at a unique dense index; every entry is a live FROZEN in-band member of the owning archetype; dense indices stay valid until structural invalidation or a full rebuild). Unchanged/no-op ticks with valid layer nodes skip all far-slot scanning, transforms, bounds, uploads and AABB/visibility work. When only FROZEN far members with non-zero velocity move while membership is stable, only those dirty members are rewritten (once per affected layer, reusing each root transform across layers) and each affected layer still performs one full-buffer `MultiMesh.set_buffer()` call; this is not a partial GPU sub-buffer upload. Structural changes (spawn/despawn, activation/deactivation/unsynced, focus or radius changes, new archetype registration, load/clear world, moving membership boundary crossings, external far-layer deletion/recreation, invalid dense state) force the full rebuild fallback; the member dense-index invariant is asserted in debug builds after full rebuilds. Bounds are recomputed exactly on full rebuilds and expanded conservatively for dirty updates, with an exact recompute triggered after 600 dirty updates or when the conservative diagonal exceeds twice the last exact diagonal. Active node teleports/restores/callbacks are reflected when the node deactivates (full rebuild captures its written-back position/yaw); all frozen position/yaw/state mutation paths invalidate or refresh the runtime tracking. Save format version 2 is unchanged because this tracking is runtime-only.
