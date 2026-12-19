@@ -1,4 +1,4 @@
-﻿extends SceneTree
+extends SceneTree
 const FarCases = preload("res://test/far_visual_cases.gd")
 const ProxyCases = preload("res://test/far_proxy_cases.gd")
 
