@@ -1,6 +1,6 @@
 # Far-band clean fast path and incremental dirty tracking (Phase 2B-3, 2026-12-19)
 
-Status: **Implementation, audit fixes, first and second independent-review follow-up, release-build continuous-focus validation and final local verification complete. Remote head `d99f0ce` is pushed and CI-green (runs `50519412089` / `50519417748`, 14/14 jobs each). Subsequent local commits `7756f4f` (release benchmark/evidence), `963bf4f` (test-script BOM removal) and this documentation/evidence commit are unpushed pending explicit authorization; no merge or release.** Fix commit `ff36652` addressed the earlier audit findings in section 9. Section 10 records the first review follow-up; section 11 closes the second independent review comments with release-build timing evidence, release assertion verification and documentation corrections. Raw historical benchmark evidence was not altered by later fixes.
+Status: **Implementation, audit fixes, first and second independent-review follow-up, release-build continuous-focus validation and final local verification complete. Remote branch `phase2b-3-far-band-dirty` head `d4bb81904f6551d67697fa69f5509a99a3a21aa4` is pushed and CI-green: push run `50525665253` and PR run `50525671297` both completed success with 14/14 jobs each (earlier `d99f0ce` runs `50519412089` / `50519417748` were also 14/14 green). PR #6 remains open; merge and release have not been authorized. The three corrective commits `7756f4f` (release benchmark/evidence), `963bf4f` (test-script BOM removal) and `d4bb819` (documentation clarifications) are pushed; the documentation/evidence-only D1-D11 cleanup edits are not part of a pushed commit and make no new CI claim.** Fix commit `ff36652` addressed the earlier audit findings in section 9. Section 10 records the first review follow-up; section 11 closes the second independent review comments with release-build timing evidence, release assertion verification and documentation corrections. Section 12 records the D1-D11 final review cleanup. Raw historical benchmark evidence was not altered by later fixes.
 
 Starting point: `1ea2757` (`docs: record far-band profiling baseline and dirty-tracking design`), with `origin/main` at `c8aa082`. The approved profiling baseline and design are in [`far-band-profiling-2026-12-19.md`](far-band-profiling-2026-12-19.md) and [`evidence/2026-12-19-far-band-profiling/`](evidence/2026-12-19-far-band-profiling/profiling-summary.md).
 
@@ -62,7 +62,7 @@ Key measured outcomes (details in sections 6-7, with host/sample caveats):
 - External layer deletion or hiding on clean ticks is detected by instance ID/queued-deletion/visibility validation; `PoolRoot` is recreated lazily when parking active nodes, and `hide_far_visuals_if_needed` no longer repeatedly touches layers.
 - **External MultiMesh mutation contract:** BubbleLOD recovers supported external deletion/hiding of far-layer nodes, but the clean fast path does not promise to repair arbitrary external modifications to retained MultiMesh internals (buffer contents, `visible_instance_count`, custom AABB, or replacing a node's MultiMesh/mesh/material resource) made outside manager APIs. Because clean ticks intentionally skip per-layer uploads/visibility/AABB writes, retained buffer contents/`visible_instance_count`/custom AABB are overwritten by a later full rebuild triggered through a supported invalidation (focus/radius change, structural entity transition, load_world, membership crossing, etc.), while replacing retained layer node MultiMesh/mesh/material resources requires a new archetype/world or manager configuration; ordinary same-archetype re-registration is an idempotent no-op and does not resynchronize far visuals. The manager assumes retained MultiMesh state is manager-owned between rebuilds.
 
-## 3. Local commits, files, and evidence
+## 3. Commits, files, and evidence
 
 | Commit | Purpose | Files |
 |---|---|---|
@@ -74,7 +74,7 @@ Key measured outcomes (details in sections 6-7, with host/sample caveats):
 | `ff36652` | **Post-audit fixes:** defer post-integration moving-slot retirement, fix moving-list compaction inverse indices and defensive swap-remove, add debug moving-list invariant and five T28 regression checks | `src/bubble_lod_manager.h/.cpp`, `demo/test/run_tests.gd` |
 | This post-audit docs/evidence commit | Final report, corrected benchmark documentation, external MultiMesh-mutation contract, post-audit test evidence | `docs/far-band-dirty-tracking-2026-12-19.md`, `docs/architecture.md`, `docs/api.md`, `docs/evidence/2026-12-19-far-band-dirty/post-audit-fixes/` |
 
-No commits were pushed (`origin/main` remains `c8aa082`). The benchmark commit recorded in rendered run metadata is `fc03b61` with tracked worktree clean at measurement. The post-audit fix commit is also local, and the historical raw benchmark evidence/run logs were left untouched.
+At the time of that post-audit report no commits had been pushed (`origin/main` remains `c8aa082`). Those commits were subsequently pushed on branch `phase2b-3-far-band-dirty` (remote head `d4bb819` at the time of the D1-D11 cleanup; PR #6 open, unmerged). The benchmark commit recorded in rendered run metadata is `fc03b61` with tracked worktree clean at measurement; historical raw benchmark evidence/run logs were left untouched.
 
 ## 4. Correctness verification
 
@@ -116,7 +116,7 @@ T28 (31 checks) covers: clean-tick zero counters/buffer/AABB/visibility equality
 - **Historical baseline caveat:** Phase 2B-2 numbers (`5d34d0c`, 3 trials) were collected on the same machine model earlier but current GPU timings on matched static cells are ~11-23% slower (e.g. mixed 50k single GPU 64.56 -> 79.14 ms); treat absolute frame comparisons across dates as host-sensitive and use per-tick headless/profile and CPU-process metrics for optimization attribution. Current renders use 2 trials/cell vs historical 3; ranges are reported, not p95/p99 as reliable estimates for small-sample cells.
 - **Moving scenarios:** sparse selects every 100th far member in spawn order (1%); all-moving moves every far member. Velocities are deterministic, horizon-safe paths that keep membership stable during the measured window (outward radial for frozen-far; inward/tangent for mixed). Transitions toggles focus between origin and `(150,0,150)` every 15 ticks with all entities staying in the 2000 m far band. These scenarios intentionally isolate dirty-member updates and full-rebuild fallback; arbitrary real gameplay crossing events and active/far thrash are correctness-tested in T28/dirty parity, not this performance matrix.
 - **No partial GPU uploads:** every dirty layer performs one full `MultiMesh.set_buffer()` of its full packed capacity (`capacity * 12` floats), including hidden tail capacity. Clean ticks perform zero uploads. Per-instance `set_instance_transform` was not used (API probe showed 50k per-instance calls ~13 ms vs bulk ~3.6 ms and no range-update API).
-- **CI remainder:** The historical `de8bbdd` branch/PR CI runs were green (14/14 jobs), and the local review-follow-up commits (`48868d9`, `6a3df4f` and this docs commit) were not pushed, so no new CI run was triggered. Local verification re-used `template_debug` compiler flags (including `-DDEBUG_ENABLED`), covered cpp/hybrid 4.7.2 and cpp 4.6/4.8 suites, determinism, dirty/motion and source/proxy parity on all three render backends, and the continuous-focus benchmark; section 10.8 lists the evidence.
+- **CI remainder:** The historical `de8bbdd` branch/PR CI runs were green (14/14 jobs). The review-follow-up commits (`48868d9`, `6a3df4f`, `d99f0ce`) were subsequently pushed as part of `d4bb819`; CI for `d4bb819` (runs `50525665253` / `50525671297`) completed success with 14/14 jobs each. Local verification re-used `template_debug` compiler flags (including `-DDEBUG_ENABLED`), covered cpp/hybrid 4.7.2 and cpp 4.6/4.8 suites, determinism, dirty/motion and source/proxy parity on all three render backends, and the continuous-focus benchmark; section 10.8 lists the evidence.
 
 ## 6. Headless profiling results
 
@@ -228,7 +228,7 @@ CPU process ms in this table is the raw summary's `cpu_process_mean_ms` (not CPU
 - **No partial GPU upload:** every dirty layer still calls full padded-buffer `set_buffer`; sparse movement is bounded by full-buffer upload and per-layer call cost at large counts. A future microbenchmark of per-instance updates or renderer range updates would require separate review; none was added here.
 - **Conservative bounds:** incremental bounds never shrink; exact recompute happens only through full rebuild (periodic 600 updates or 2x diagonal growth). This trades occasional full rebuild cost for avoiding per-tick exact union work.
 - **Active entities:** far visuals intentionally do not track active nodes; active teleport/restore/signal changes are reflected on deactivation write-back. Arbitrary runtime movement of a frozen slot must go through manager APIs (velocity/load/deactivation) as documented; direct engine-state edits are not observed.
-- **Benchmark coverage:** rendered primary matrix is Forward+ proxy at 10k/25k/50k with 2 trials/cell; historical source-vs-proxy baseline is cited rather than re-running the full source matrix. 100k is a bounded proxy stability check only; moving 100k cells are overloaded/sample-limited. Headless profile trial 1 had host spikes; rendered GPU timings differ from historical baseline due host load. Compatibility lacks GPU timers. CI/MSVC/CMake jobs remain pending review/push; no push or release was performed.
+- **Benchmark coverage:** rendered primary matrix is Forward+ proxy at 10k/25k/50k with 2 trials/cell; historical source-vs-proxy baseline is cited rather than re-running the full source matrix. 100k is a bounded proxy stability check only; moving 100k cells are overloaded/sample-limited. Headless profile trial 1 had host spikes; rendered GPU timings differ from historical baseline due host load. Compatibility lacks GPU timers. At the time of the initial benchmark pass CI/MSVC/CMake jobs were pending review/push; later CI runs for `de8bbdd`, `d99f0ce` and `d4bb819` completed green (sections 10.8/11.8), while merge and release remain unauthorized.
 - **External MultiMesh mutation contract:** the clean fast path recovers supported external far-layer node deletion/recreation and hiding, but does not promise to repair arbitrary external modifications to retained MultiMesh internals (buffer contents, `visible_instance_count`, custom AABB, or node MultiMesh/mesh/material assignment) between rebuilds; see section 3. Retained buffer contents/visible count/custom AABB are refreshed by a later full rebuild triggered through supported invalidation (focus/radius/load/structural transitions/membership crossings); node MultiMesh/mesh/material replacements or authored scene/proxy changes require a fresh archetype name/world or manager — same-archetype re-registration is a no-op and does not resync.
 - **Post-integration mutation lifecycle:** tracked FROZEN moving slots whose velocity is cleared during callbacks/signals after integration are consumed once as transform-dirty in that tick (or pruned by the full rebuild) before retirement, so pending updates are not lost while clean ticks remain zero-work; see section 9.
 
@@ -261,7 +261,7 @@ An independent read-only audit of commit `6bc0715` found two correctness defects
 
 ## 10. Independent review follow-up (2026-12-19)
 
-The review requested changes after `de8bbdd`. Local code commit **`48868d9`** resolves findings 1, 2 and 6 with focused tests; benchmark commit **`6a3df4f`** adds the continuous-focus scenario; this documentation/evidence commit records the review responses. The branch remains unmerged and unpushed for these follow-up commits; PR #6 stays open and release remains blocked. No spatial chunking, multithreading, renderer replacement, new public API, Rust FFI, save-format, proxy/material or focus-invalidation architecture changes were made.
+The review requested changes after `de8bbdd`. Local code commit **`48868d9`** resolves findings 1, 2 and 6 with focused tests; benchmark commit **`6a3df4f`** adds the continuous-focus scenario; documentation/evidence commit **`d99f0ce`** records the review responses. These commits, together with later `7756f4f`, `963bf4f` and `d4bb819`, are pushed on branch `phase2b-3-far-band-dirty` (remote head `d4bb819`); PR #6 remains open and release remains blocked. No spatial chunking, multithreading, renderer replacement, new public API, Rust FFI, save-format, proxy/material or focus-invalidation architecture changes were made.
 
 ### 10.1 Finding 1 - visibility source of truth and load/clear reset
 
@@ -307,20 +307,20 @@ The review requested changes after `de8bbdd`. Local code commit **`48868d9`** re
 | Count | Archetype | Label | Mean | p50 | p95 | p99 | Baseline -> current mean delta |
 |---:|---|---|---:|---:|---:|---:|---:|
 | 10,000 | single | baseline `c8aa082` | 1.490 | 1.456 | 1.630 | 1.744 | - |
-| 10,000 | single | current `6a3df4f` | 1.750 | 1.692 | 1.949 | 2.457 | +17.4% |
+| 10,000 | single | current `6a3df4f` | 1.750 | 1.692 | 1.949 | 2.457 | +17.45% |
 | 10,000 | multi | baseline `c8aa082` | 3.004 | 2.903 | 3.216 | 3.730 | - |
-| 10,000 | multi | current `6a3df4f` | 3.262 | 3.167 | 3.675 | 4.305 | +8.6% |
+| 10,000 | multi | current `6a3df4f` | 3.262 | 3.167 | 3.675 | 4.305 | +8.56% |
 | 50,000 | single | baseline `c8aa082` | 7.675 | 7.484 | 8.354 | 10.047 | - |
-| 50,000 | single | current `6a3df4f` | 8.846 | 8.731 | 9.539 | 10.579 | +15.3% |
+| 50,000 | single | current `6a3df4f` | 8.846 | 8.731 | 9.539 | 10.579 | +15.26% |
 | 50,000 | multi | baseline `c8aa082` | 14.549 | 14.402 | 15.540 | 16.685 | - |
-| 50,000 | multi | current `6a3df4f` | 16.030 | 15.865 | 17.098 | 18.208 | +10.2% |
+| 50,000 | multi | current `6a3df4f` | 16.030 | 15.865 | 17.098 | 18.208 | +10.18% |
 
 - **Counters (per tick average; total over 360 counter ticks = 3 trials x 120 in each cell):** all cells had **360/360 full rebuilds** (`0` clean, `0` incremental) on both labels, and identical workload counters: 10k slots scanned 16,384; 10k dirty entities/far entities 10,000; 10k transform writes 10,000 single / 20,000 multi; uploads 1/2; upload bytes 786,432 / 1,572,864; AABB updates 1/2. 50k: slots scanned 65,536; dirty/far entities 50,000; transform writes 50,000 single / 100,000 multi; uploads 1/2; upload bytes 3,145,728 / 6,291,456; AABB updates 1/2. Baseline values are derived from its per-tick `far_entities`/`far_layers` and simulator capacity schedule (baseline predates detailed counters); current values are measured counters and matched the derived expectations exactly. JSON contains totals, per-tick values, environment metadata and raw tick samples.
-- **Interpretation:** continuous focus forces the full-rebuild fallback on every tick by design, so clean/dirty savings are unavailable; current is 8.6-17.4% slower on mean tick time in this worst-case path on this host (absolute overhead ~0.25-1.17 ms/tick at 10k-50k), consistent with extra dense-index reset/finite membership checks and defensive preflight bookkeeping in the full path. No focus invalidation architecture was changed. Historical host outliers affected individual max values (e.g., baseline 10k multi max 30.120 ms, baseline 50k single max 25.483 ms); p50/p95/p99 are robust to those rare spikes. This benchmark complements, and does not replace, the clean/dirty benchmarks in sections 6-7.
+- **Interpretation (debug-build data):** continuous focus forces the full-rebuild fallback on every tick by design, so clean/dirty savings are unavailable; current is 8.56-17.45% slower on mean tick time in this worst-case path on this host (absolute debug-build overhead approximately 0.25-1.5 ms/tick across 10k-50k: +0.260, +0.257, +1.171 and +1.481 ms for 10k single/multi and 50k single/multi respectively), consistent with extra dense-index reset/finite membership checks and defensive preflight bookkeeping in the full path. No focus invalidation architecture was changed. Historical host outliers affected individual max values (e.g., baseline 10k multi max 30.120 ms, baseline 50k single max 25.483 ms); p50/p95/p99 are robust to those rare spikes. This benchmark complements, and does not replace, the clean/dirty benchmarks in sections 6-7.
 
 ### 10.8 First review-follow-up verification (`d99f0ce`/`48868d9`)
 
-Executed locally on the fixed tree (code `48868d9`, benchmark `6a3df4f`; logs under [`docs/evidence/2026-12-19-far-band-review/`](evidence/2026-12-19-far-band-review/)). Builds used the exact SCons `template_debug` compile commands/flags (`-DDEBUG_ENABLED -DNDEBUG`), MinGW-w64 GCC 16.2.0, cpp and Rust linked hybrid; no CI/push was performed for these local commits.
+Executed locally on the fixed tree (code `48868d9`, benchmark `6a3df4f`; logs under [`docs/evidence/2026-12-19-far-band-review/`](evidence/2026-12-19-far-band-review/)). Builds used the exact SCons `template_debug` compile commands/flags (`-DDEBUG_ENABLED -DNDEBUG`), MinGW-w64 GCC 16.2.0, cpp and Rust linked hybrid; at that verification point no CI/push had been performed for these local commits, which were later pushed as part of `d4bb819` (CI green, section 11.8).
 
 | Verification | Result | Evidence |
 |---|---|---|
@@ -336,11 +336,11 @@ Executed locally on the fixed tree (code `48868d9`, benchmark `6a3df4f`; logs un
 | Continuous-focus benchmark | 24 processes, 0 validation failures; 3 trials/cell; results in section 10.7 | [`continuous-focus/summary.md`](evidence/2026-12-19-far-band-review/continuous-focus/summary.md), [`summary.json`](evidence/2026-12-19-far-band-review/continuous-focus/summary.json) |
 | Original MultiMesh mutation/re-registration contract and macro/CI evidence | Documented sections 5/10.3/10.5; no new public API or CI config needed | `docs/api.md`, `docs/architecture.md`, this report |
 
-Static analysis checks: `git diff --check` clean; no changes to Rust FFI, save format, public API, proxies, or raw historical benchmark evidence. Deferred/open items remain CI execution for the local follow-up commits after explicit push authorization, merge/release approval, and any separate future optimization decision; no spatial chunking or multithreading was started.
+Static analysis checks: `git diff --check` clean; no changes to Rust FFI, save format, public API, proxies, or raw historical benchmark evidence. The local follow-up commits were subsequently pushed (remote head `d4bb819`) and CI runs `50525665253` / `50525671297` completed success (14/14 jobs each); merge/release approval and any separate future optimization decision remain open. No spatial chunking or multithreading was started.
 
 ## 11. Second independent review follow-up (release validation and clarifications, 2026-12-20)
 
-The second independent review returned **APPROVE WITH NON-BLOCKING COMMENTS**. Its six comments
+The second independent review returned **APPROVE WITH NON-BLOCKING COMMENTS**. Its seven comments
 (F1-F7) are closed as follows; implementation source behavior was not changed.
 
 ### 11.1 F2 - Release-build continuous-focus benchmark (fixed evidence gap)
@@ -360,14 +360,13 @@ labels:
   `c8f0a6bc...643`, headless) used for the debug benchmark; the release export-template binary
   was not used because it refuses command-line project paths (path overrides disabled at engine
   compile time). Exact flags, support-archive method, hashes and assertion evidence are in
-  `docs/evidence/2026-12-19-far-band-review/release-continuous-focus/build-config.md`.
+  `docs/evidence/2026-12-19-far-band-review/release-continuous-focus/build-config.md`. The retained source DLL hashes match the manifest. **The benchmark records the source DLL identity, but does not independently establish the hash of the DLL loaded from the staged project directory for every run.** Per-run staging hashes/logs were not retained; see `release-continuous-focus/review-cleanup-notes.md`.
 - **Scenario unchanged:** 10k/50k single/multi; constant 300-340 m ring; focus moves on the 20 m
   circle every tick; 20 warm-up ticks; 200 measured ticks with profiling disabled; separate
   120-tick profiling window; 3 fresh-process trials/cell with actual alternating order recorded
-  (trial 1 baseline?current, trial 2 current?baseline, trial 3 baseline?current). Host: Windows
-  10.0.19045, AMD A9-9420 / Radeon R5, 2 logical CPUs, 8 GB physical reported, headless. All
-  24 trial processes exited 0 with `status=ok`, `validation.ok=true`; no matrix trial was
-  discarded or failed. Evidence: `docs/evidence/2026-12-19-far-band-review/release-continuous-focus/`
+  (trial 1: baseline then current; trial 2: current then baseline; trial 3: baseline then current).
+  Host: Windows 10.0.19045, AMD A9-9420 / Radeon R5, 2 logical CPUs, 8 GB physical reported,
+  headless. All 24 trial processes exited 0 with `status=ok`, `validation.ok=true`; no matrix trial was discarded or failed. Evidence: `docs/evidence/2026-12-19-far-band-review/release-continuous-focus/`
   (`raw/` 24 logs, `trials.json`, `run-manifest.json`, `summary.md`, `summary.json`,
   `methodology.md`, `build-config.md`, `assertion-evidence.txt`).
 - **Release tick times (aggregated 600 samples per cell over 3 trials; nearest-rank p50/p95/p99, ms):**
@@ -395,20 +394,22 @@ labels:
   3,145,728/6,291,456 bytes, 1/2 AABB updates. Current measured `visibility_writes=0` and
   `visibility_changes=0` per tick in the steady counter window; baseline c8aa082 predates these
   counters (n/a, not claimed measured).
-- **Outcome A (materially smaller release regression):** the release mean overhead is
-  +3.3% to +7.9% (+0.067 to +0.608 ms), materially smaller than the +8.6% to +17.4% debug
-  deltas in section 10.7. A measurable full-rebuild-path overhead remains in release too; it is
-  reported as a known continuous-focus limitation and no focus-invalidation architecture or
-  implementation optimization was changed. The host is a constrained 2-logical-CPU laptop; no
-  broad hardware claim is made.
+- **Outcome A (smaller measured release regression; 10k multi not distinguishable):** the
+  measured means are higher in all four cells (+4.91% / +3.28% / +7.91% / +4.61%; +0.067 to
+  +0.608 ms). However, the 10k multi trial means overlap (baseline 2.835, 2.684, 2.632 ms vs
+  current 2.808, 2.810, 2.800 ms), so its +3.28% (+0.089 ms) difference is not distinguishable
+  from run-to-run variation with only three process-level trials. The other three cells show
+  consistently higher current-build measurements in this experiment. These findings are limited to one host and should not be treated as a general hardware performance guarantee. Specifically, this is one constrained 2-logical-CPU laptop host; no statistical significance is claimed (any t-test description would be exploratory/descriptive only). The measured difference remains smaller than the +8.56% to
+  +17.45% debug deltas in section 10.7. The debug-only invariant validator may contribute to the
+  larger debug-build overhead. Its individual contribution was not isolated; compiler
+  optimization and dependency-build differences also distinguish the debug and release
+  configurations. No focus-invalidation architecture or implementation optimization was changed.
 
 **Debug assertion verification (F2/F5):** release preprocessing with the release flags has
 2 occurrences of `validate_far_membership_invariant` (declaration+definition) and 0 of
 `DEV_ASSERT failed`; debug preprocessing has 4 and 33 respectively. The release current and
 baseline DLLs contain 0 `DEV_ASSERT failed`/`FATAL: DEV_ASSERT` strings (debug DLL contains
-12 each). The release current DLL also passed the full headless suite (249/249 PASS). Thus the
-debug-only membership validator is not executed by either release binary; no production
-instrumentation or assertion semantics were changed.
+12 each). The author reports that the release DLL passed 249/249 checks. The raw log for that specific run was not retained in the committed evidence, so this claim is not independently reproducible from the archived artifacts. The separate `final-verification/` logs are not a release-DLL-specific raw log. Thus the debug-only membership validator is not executed by either release binary; no production instrumentation or assertion semantics were changed.
 
 ### 11.2 F1 - Defensive incremental fallback remains untested by design
 
@@ -434,9 +435,11 @@ repaired/sanitized. Implementation unchanged.
 ### 11.4 F4 - UTF-8 BOM removed
 
 `demo/test/run_tests.gd` had a leading UTF-8 BOM (`EF BB BF`). Commit `963bf4f` removes only
-those 3 bytes (168,123 -> 168,120 bytes), preserves content and all 3,346 CRLF line endings;
-`git diff` shows only the first-line BOM change. The script parses and the full post-change
-suites pass.
+those 3 bytes from the stored Git blob (164,777 -> 164,774 bytes; the stored blob remains LF-only
+with 3,346 LF line endings, consistent with `.editorconfig`/`.gitattributes`; `git diff` shows only
+the first-line BOM change). In the author's local working-tree checkout, the file has 3,346 CRLF
+line endings because `core.autocrlf=true`; that local checkout representation (168,123 -> 168,120
+bytes) is not the repository blob. No script line endings were changed during this cleanup.
 
 ### 11.5 F5 - `DEV_ASSERT` behavior documented
 
@@ -474,10 +477,12 @@ an observation in `docs/architecture.md` and this section.
 
 ### 11.8 Final local verification and CI status
 
-- **Pre-change remote CI (`d99f0ce`):** push run `50519412089` and PR run `50519417748` both
-  completed **success** with all 14 jobs green, including Windows cpp/hybrid builds, MSVC build
-  and tests, CMake, Linux/macOS/Android/Web, determinism, and 4.6/4.8 smoke tests. New local
-  commits below are **unpushed**; no CI run exists for them yet and none is claimed.
+- **Remote CI:** earlier runs at `d99f0ce` (push `50519412089`, PR `50519417748`) both completed
+  success with all 14 jobs green. Current remote head `d4bb819` push run `50525665253` and PR run
+  `50525671297` also completed **success** with 14/14 jobs each (independently inspected via
+  `gh run view`), including Windows cpp/hybrid builds, MSVC build and tests, CMake,
+  Linux/macOS/Android/Web, determinism, and 4.6/4.8 smoke tests. The D1-D11 cleanup is
+  documentation/evidence-only and has no new pushed commit or CI run of its own.
 - **Post-change local verification** (logs in `final-verification/`):
   - Headless Godot 4.7.2 cpp: **249/249 PASS** (T26 8, T27 38, T28 39; 0 failures).
   - Headless Godot 4.7.2 hybrid: **249/249 PASS**.
@@ -487,8 +492,59 @@ an observation in `docs/architecture.md` and this section.
   - Dirty/motion parity: PASS 3/3 each on Forward+/Mobile/Compatibility and Forward+ 4.6/4.8.
   - Proxy parity: PASS 7/7 each on the same five configurations.
   - Source parity: PASS 4/4 each on Forward+/Mobile/Compatibility.
-  - `git diff --check`: clean; working tree clean after commit; no historical evidence or raw
-    debug logs modified; no public API/Rust FFI/save format/architecture changes.
-- **Local commit sequence for this finalization:** `7756f4f` (benchmark harness/evidence for
-  release validation), `963bf4f` (BOM removal), followed by this docs/evidence commit. Remote
-  branch remains at `d99f0ce` until explicit push authorization.
+  - `git diff --check`: clean at that verification point; no historical evidence or raw debug
+    logs modified; no public API/Rust FFI/save format/architecture changes.
+  - **Provenance limitation:** the 19 `final-verification/` logs contain no embedded commit or extension-binary hash metadata (source-parity logs record `"commit":"unknown"`); exact binary/commit identity is not independently established from their contents. Original logs were not edited; see [`final-verification/PROVENANCE.md`](evidence/2026-12-19-far-band-review/final-verification/PROVENANCE.md).
+- **Pushed commit sequence:** `7756f4f` (release benchmark/evidence), `963bf4f` (BOM removal),
+  `d4bb819` (documentation clarification) are pushed on `phase2b-3-far-band-dirty`; remote head is
+  `d4bb81904f6551d67697fa69f5509a99a3a21aa4`. PR #6 remains open; merge and release have not been
+  authorized.
+
+## 12. Final review cleanup D1-D11 (2026-12-20)
+
+This is a documentation/evidence-only cleanup of the independent final review comments D1-D11.
+No production C++, Rust FFI, public API, save format, proxy, dirty-tracking, focus-invalidation,
+or benchmark timing/sample code was changed; original raw logs and measured JSON values were
+preserved unchanged (the three JSON evidence files remain valid).
+
+- **D1 repository status:** updated to remote branch head `d4bb81904f6551d67697fa69f5509a99a3a21aa4`
+  with push run `50525665253` and PR run `50525671297` both verified completed success (14/14 jobs
+  each), PR #6 open, merge/release not authorized. Historical `d99f0ce` CI run references remain
+  labelled as earlier runs.
+- **D2 comment count:** section 11 corrected to **seven comments (F1-F7)**.
+- **D3 encoding:** execution-order wording replaced with ASCII trial descriptions (no corrupted
+  arrow characters).
+- **D4 staged DLL identity:** disclosed in `release-continuous-focus/review-cleanup-notes.md`,
+  `methodology.md` and `build-config.md`: source DLL hashes are recorded. **The benchmark records the source DLL identity, but does not independently establish the hash of the DLL loaded from the staged project directory for every run.** Behavioral fingerprints are supporting evidence only.
+- **D5 missing release-DLL raw log:** the author-reported release-DLL 249/249 check is now
+  explicitly labelled as lacking a retained raw log and not independently reproducible from the
+  committed evidence; the separate `final-verification/` configuration logs are not substituted
+  for it. Wording corrected in `assertion-evidence.txt`, `build-config.md`, `methodology.md` and
+  this report.
+- **D6 debug-validator attribution:** causal wording qualified in `methodology.md`: The debug-only invariant validator may contribute to the larger debug-build overhead. Its individual contribution was not isolated; compiler optimization and dependency-build differences also distinguish the debug and release configurations. No experiment was changed to isolate it.
+- **D7 10k multi statistics:** added qualified interpretation across `methodology.md`,
+  `review-cleanup-notes.md`, `docs/performance.md` and this report: measured means are higher in
+  all four release cells, but 10k multi trial means overlap (baseline 2.632-2.835 ms vs current
+  2.800-2.810 ms), so its +3.28% difference is not distinguishable from run-to-run variation with
+  three process-level trials. The other three cells are consistently higher in this experiment;
+  findings are limited to one constrained 2-logical-CPU laptop host, and no statistical
+  significance is claimed. Raw values and trial counts remain unchanged.
+- **D8 final-verification provenance:** added `final-verification/PROVENANCE.md`; the 19 logs lack
+  embedded binary/commit hashes and source-parity logs contain `"commit":"unknown"`. Original
+  logs are preserved unedited; exact binary/commit identity is not independently established from
+  their contents.
+- **D9 historical debug overhead:** corrected section 10.7 to debug-build absolute overhead
+  approximately **0.25-1.5 ms/tick** across 10k-50k (+0.260, +0.257, +1.171, +1.481 ms for 10k
+  single/multi, 50k single/multi), labelled debug data and kept distinct from release results.
+- **D10 CRLF vs stored LF:** clarified section 11.4: the stored Git blob is LF-only (164,777 to
+  164,774 bytes; 3,346 LF endings) per `.editorconfig`/`.gitattributes`; the local working-tree
+  checkout shows 3,346 CRLF endings because `core.autocrlf=true` (168,123 to 168,120 bytes). No
+  script line endings were changed in this cleanup.
+- **D11 percentage consistency:** deltas use two decimal places from unrounded means. Release:
+  10k single **+4.91%**, 10k multi **+3.28%**, 50k single **+7.91%**, 50k multi **+4.61%**.
+  Historical debug: 10k single **+17.45%**, 10k multi **+8.56%**, 50k single **+15.26%**, 50k
+  multi **+10.18%**. Corrected the methodology's earlier 10k-single delta rounding and range
+  wording in performance/report.
+
+Detailed cleanup addenda: [`release-continuous-focus/review-cleanup-notes.md`](evidence/2026-12-19-far-band-review/release-continuous-focus/review-cleanup-notes.md),
+[`final-verification/PROVENANCE.md`](evidence/2026-12-19-far-band-review/final-verification/PROVENANCE.md).

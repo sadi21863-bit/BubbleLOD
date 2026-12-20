@@ -40,7 +40,7 @@ The repository's prebuilt `godot-cpp` static library was built for `template_deb
    debug-compiled godot-cpp object is linked into either extension DLL.
 
 This is a release-configured extension plus release-configured dependency closure, not a claim
-that every unused godot-cpp class was compiled.
+that every unused godot-cpp class was compiled. The SHA-256 table below identifies the retained source DLL artifacts. **The benchmark records the source DLL identity, but does not independently establish the hash of the DLL loaded from the staged project directory for every run.** Per-run staged hashes/logs were not retained; see `review-cleanup-notes.md`.
 
 ## Binary identities
 
@@ -66,7 +66,6 @@ a positional `project.godot`, so it was not used.
   strings; the debug DLL contains 12 of each. The release binaries therefore do not execute the
   debug-only membership validator, which is consistent with `DEV_ASSERT` being compiled only under
   `DEBUG_ENABLED`.
-- The current release DLL also passed the full headless suite (`TESTS PASS`, 249 checks) when
-  loaded by the editor console runtime, confirming the release binary is functional.
+- Author-reported release-DLL check: The author reports that the release DLL passed 249/249 checks (`TESTS PASS`) when loaded by the editor console runtime. The raw log for that specific run was not retained in the committed evidence, so this claim is not independently reproducible from the archived artifacts. The separate `final-verification/` logs do not replace it.
 
 Exact diagnostics: `assertion-evidence.txt`.

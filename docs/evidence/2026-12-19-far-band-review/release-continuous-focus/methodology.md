@@ -13,7 +13,7 @@
   continuous-focus/`). The release export-template executable could not run the project because it
   is compiled without path-override support; test-only execution was therefore kept on the same
   editor runtime, while the extension binary under test is the template_release build.
-- The current release DLL was separately validated against the full headless suite (249/249 PASS).
+- Author-reported release-DLL check (raw log not retained): The author reports that the release DLL passed 249/249 checks. The raw log for that specific run was not retained in the committed evidence, so this claim is not independently reproducible from the archived artifacts. The 19 logs under `../final-verification/` are separate configuration test logs, not a release-DLL-specific raw log.
 
 ## Workload (unchanged from the debug benchmark)
 
@@ -60,6 +60,8 @@ Actual sequential command lines, start/end UTC timestamps, process exit codes, p
 DLL SHA-256 values and raw-log paths are recorded in `run-manifest.json`. All 24 matrix processes
 exited 0 and reported `status=ok` with `validation.ok=true`.
 
+**Staged-binary identity limitation:** the manifest records retained source DLL paths/hashes, and the raw JSON `build.binary_sha256` value is a command-line label. Per-run staged DLL hashes, staging snapshots, or staging logs were not retained. **The benchmark records the source DLL identity, but does not independently establish the hash of the DLL loaded from the staged project directory for every run.** Baseline/current behavioral fingerprints are supporting evidence, not definitive binary identity proof. See `review-cleanup-notes.md` for the full disclosure.
+
 Discarded/failed matrix runs: none. A preliminary 1000-entity smoke run used to validate the
 updated JSON fields was not part of the timing matrix. The release export-template runtime was
 tested and rejected command-line project paths (disabled at engine compile time); no timings were
@@ -69,23 +71,21 @@ taken from it.
 
 Old debug results (`docs/evidence/2026-12-19-far-band-review/continuous-focus/summary.md`) were
 collected with `template_debug` extension builds (`-O2 -DDEBUG_ENABLED`) and the same editor
-runtime. Release extension builds reduce the continuous-focus mean regression materially on every
-cell:
+runtime. Measured mean deltas are smaller in all four cells than the earlier debug-build
+measurements:
 
 | Cell | Debug baseline/current mean ms (delta) | Release baseline/current mean ms (delta) |
 |---|---:|---:|
-| 10k single | 1.490 / 1.750 (+17.4%) | 1.367 / 1.434 (+4.90%, +0.067 ms) |
-| 10k multi | 3.004 / 3.262 (+8.6%) | 2.717 / 2.806 (+3.28%, +0.089 ms) |
-| 50k single | 7.675 / 8.846 (+15.3%) | 6.892 / 7.437 (+7.91%, +0.545 ms) |
-| 50k multi | 14.549 / 16.030 (+10.2%) | 13.201 / 13.809 (+4.61%, +0.608 ms) |
+| 10k single | 1.490 / 1.750 (+17.45%) | 1.367 / 1.434 (+4.91%, +0.067 ms) |
+| 10k multi | 3.004 / 3.262 (+8.56%) | 2.717 / 2.806 (+3.28%, +0.089 ms) |
+| 50k single | 7.675 / 8.846 (+15.26%) | 6.892 / 7.437 (+7.91%, +0.545 ms) |
+| 50k multi | 14.549 / 16.030 (+10.18%) | 13.201 / 13.809 (+4.61%, +0.608 ms) |
 
-All release cells still show a measurable full-rebuild-path overhead for current vs baseline
-(absolute +0.067 to +0.608 ms mean, +3.3% to +7.9%), roughly half or less of the debug
-regression. The debug-only membership-invariant validator (`DEV_ASSERT` under `DEBUG_ENABLED`)
-is absent in both release binaries (see `assertion-evidence.txt`), so it explains a substantial
-part of the debug delta but not all of the remaining release overhead; the remaining gap is in the
-full-rebuild path itself and is reported as a known continuous-focus limitation, without changing
-focus-invalidation architecture.
+The measured means are higher in all four cells. However, the 10k multi trial means overlap, so its +3.28% difference is not distinguishable from run-to-run variation with only three process-level trials. The other three cells show consistently higher current-build measurements in this experiment. These findings are limited to one host and should not be treated as a general hardware performance guarantee.
+
+Release cell deltas are +4.91% / +3.28% / +7.91% / +4.61% (+0.067 to +0.608 ms). The 10k multi baseline trial means are 2.835, 2.684, 2.632 ms and current trial means are 2.808, 2.810, 2.800 ms; the current trial means fall inside the baseline range. Findings are limited to one constrained 2-logical-CPU laptop host. No statistical significance is claimed; any t-test comparison would be exploratory/descriptive only at n=3 trials per label.
+
+The debug-only invariant validator may contribute to the larger debug-build overhead. Its individual contribution was not isolated; compiler optimization and dependency-build differences also distinguish the debug and release configurations. The validator's absence in both release binaries is verified (see `assertion-evidence.txt`), but its causal share of the debug delta was not measured; debug builds used `-O2 -DDEBUG_ENABLED`, release builds used `-O3 -DNDEBUG`, and the godot-cpp dependency closures were compiled separately. The remaining measured release difference is reported as a known continuous-focus limitation, without changing focus-invalidation architecture.
 
 All per-trial aggregate statistics and per-tick counters are in `summary.md` and `summary.json`;
 combined per-trial records and raw logs are in `trials.json` and `raw/`.

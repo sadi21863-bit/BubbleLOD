@@ -22,8 +22,11 @@ Binary byte-string scan:
   release-baseline.dll (1,105,408 bytes): DEV_ASSERT failed=0, FATAL: DEV_ASSERT=0
   debug DLL from same source (1,238,016 bytes): DEV_ASSERT failed=12, FATAL: DEV_ASSERT=12
 
-Runtime functional check:
-  Current release DLL loaded by Godot 4.7.2-stable editor console -> run_tests.gd 249/249 PASS, exit 0.
+Runtime functional check (author-reported; raw log not retained):
+  The author reports that the current release DLL loaded by Godot 4.7.2-stable editor console
+  passed run_tests.gd 249/249 (exit 0). The raw log for that specific run was not retained in
+  the committed evidence, so this claim is not independently reproducible from the archived
+  artifacts. The separate final-verification/ logs are not a release-DLL-specific raw log.
 
 Conclusion: the release-configured extension binaries do not execute the debug-only
 validate_far_membership_invariant() assertion path; DEV_ASSERT is compiled out when

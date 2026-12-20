@@ -3,10 +3,10 @@
 > **Historical baseline/design report (kept as written at design review time).** The Phase 2B-3 implementation, correctness verification, profiling rerun and rendered benchmarks are recorded in [`far-band-dirty-tracking-2026-12-19.md`](far-band-dirty-tracking-2026-12-19.md), with raw evidence in [`evidence/2026-12-19-far-band-dirty/`](evidence/2026-12-19-far-band-dirty/profile-summary.md). The "not implemented" status statements below describe the earlier design-review snapshot only; the profiling baseline commands/evidence remain the historical Phase 2B-2 baseline.
 
 
-Status: **Phase 0-3 complete; stopped for design review. No dirty-tracking or upload optimization has been implemented.**
+Status: **At the time of this profiling/design audit, Phase 0-3 was complete and work had stopped for design review. Dirty-tracking and upload optimizations had not yet been implemented; those were addressed in the subsequent Phase 2B-3 work documented separately.**
 
 - Baseline repository HEAD at audit start: `c8aa0826827a6fdc396fd67de6fca91bcdcbdb8b` (`main`, matching `origin/main`; no commits after the Phase 2B-2 docs commit).
-- Profiling-only local commit: `88e82972cd4ef80f102383f7ead28c7948673da9` (not pushed; adds opt-in stage instrumentation, T26 assertions and the profiling harness; no production behavior change when profiling is disabled).
+- Profiling-only commit: `88e82972cd4ef80f102383f7ead28c7948673da9` (initially local; now included in the pushed branch at `d4bb819`; adds opt-in stage instrumentation, T26 assertions and the profiling harness; no production behavior change when profiling is disabled).
 - Raw profiling evidence: [`docs/evidence/2026-12-19-far-band-profiling/`](evidence/2026-12-19-far-band-profiling/profiling-summary.md).
 
 Claim labels used below: **VERIFIED** = read from current source or executed locally; **INFERRED** = conclusion from implementation/profiling patterns; **UNVERIFIED** = needs runtime/hardware/follow-up evidence.
@@ -293,4 +293,4 @@ Extend the rendering benchmark/runner with optional stage profiling and determin
 - `docs/evidence/2026-12-19-far-band-profiling/headless/run-{1,2,3}.txt` — raw profiling harness logs (120 steady ticks + setup + disabled control per case).
 - `docs/evidence/2026-12-19-far-band-profiling/windowed/run-{1,2,3}.txt` — windowed Forward+ cross-check logs.
 - `docs/evidence/2026-12-19-far-band-profiling/mm-api-probe-forward-plus.txt` — MultiMesh/RenderingServer API method lists and per-instance vs full-buffer behavior/cost probe.
-- Source instrumentation/harness commit: `88e82972cd4ef80f102383f7ead28c7948673da9` (local, ahead of origin; not pushed pending review).
+- Source instrumentation/harness commit: `88e82972cd4ef80f102383f7ead28c7948673da9` (initially local; subsequently pushed on branch `phase2b-3-far-band-dirty`, remote head `d4bb819` at the time of the D1-D11 cleanup).
