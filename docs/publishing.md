@@ -5,7 +5,7 @@
 - Engine compatibility floor: **4.6** (`demo/bin/bubble_lod.gdextension`).
 - godot-cpp API baseline: **4.3**, intentionally conservative; the extension only uses 4.3-era APIs and the same library passes on Godot 4.6, 4.7.2 and 4.8-stable. Raise it only when adopting a newer API.
 - Godot **4.6-stable** (2026-01-26) and **4.8-stable** (2026-12-10) both pass the T1–T19 suite with the shipped v0.1.1 libraries; dedicated CI smoke legs cover the floor and the latest release.
-- The unreleased lifecycle, far-visual, proxy and profiler hardening passes **T1-T27** (**205 checks, 0 failures**) locally under Godot **4.6-stable**, **4.7.2-stable** (cpp and hybrid) and **4.8-stable** (Windows x86_64, MinGW-w64 `template_debug` build); the separate windowed proxy parity check passes 7/7 cases with zero differing pixels on Forward+, Mobile and Compatibility, and the unchanged source parity check passes 4/4 on all three backends. Reports: [`benchmark-baseline-2026-12-18.md`](benchmark-baseline-2026-12-18.md), [`far-visual-proxies-2026-12-19.md`](far-visual-proxies-2026-12-19.md).
+- The merged Phase 2B-3 lifecycle, far-band fast-path/dirty-tracking, far-visual, proxy and profiler hardening passes **T1-T28** (**249 checks, 0 failures**) in retained local logs under Godot **4.6-stable**, **4.7.2-stable** (cpp and hybrid) and **4.8-stable** (Windows x86_64, MinGW-w64 `template_debug` build; see provenance limitations in `docs/evidence/2026-12-19-far-band-review/final-verification/PROVENANCE.md`); the separate windowed proxy parity check passes 7/7 cases with zero differing pixels on Forward+, Mobile and Compatibility, and the unchanged source parity check passes 4/4 on all three backends. The post-merge CI run `50789081534` passed all 14 jobs, and a Windows x86_64 release-configured rerun on 2026-12-21 passed 249/249 with retained logs in `docs/evidence/2026-12-21-release-readiness/windows-release-runtime/`. Reports: [`benchmark-baseline-2026-12-18.md`](benchmark-baseline-2026-12-18.md), [`far-visual-proxies-2026-12-19.md`](far-visual-proxies-2026-12-19.md), [`far-band-dirty-tracking-2026-12-19.md`](far-band-dirty-tracking-2026-12-19.md).
 - License: MIT (see `LICENSE.md`). The addon zip also includes `THIRD_PARTY_NOTICES.md` for godot-cpp.
 - Released: **v0.1.1** (2026-12-09), a packaging and documentation update of v0.1.0 — see `CHANGELOG.md` and the GitHub Release for the packaged zip and `SHA256SUMS.txt`.
 
@@ -47,7 +47,7 @@ Bump the version in `rust/Cargo.toml` only when the Rust ABI changes; `sim_core_
    git push origin v0.1.0
    ```
 
-   Release notes must state the supported Godot versions (4.6 floor, 4.7.2 tested, 4.8-stable compatibility) and the known limitations (3D only, no prewarm/fast travel, reserved fields, hybrid source-only). They ship with the tag and are the first thing a downloader reads.
+   Release notes must state the supported Godot versions (4.6 floor, 4.7.2 tested, 4.8-stable compatibility) and the known limitations (3D only, no prewarm/fast travel, reserved fields, hybrid source-only). They must also disclose Phase 2B-3's additive 24-key `get_stage_profile()` surface (37 keys total), the non-finite activation and far-membership behavior changes, the supported external layer-node recovery limits, and the measured worst-case continuous-focus slowdown (up to +17.45% debug and +7.91% release on the single tested host). They ship with the tag and are the first thing a downloader reads.
 
    The packaged manifest is filtered to those five platforms. Add a matrix row to `release.yml` (and the corresponding binary) before advertising another platform in the store listing.
 
@@ -69,11 +69,13 @@ Store listing also needs: English name/summary/description, license text with co
 
 ## CI status
 
-`ci.yml` builds `cpp` for Linux, Windows, macOS-universal, Android-arm64, and Web, plus native `cpp`/`hybrid` legs for Linux and Windows, then runs the headless suite (`run_tests.gd`, currently T1-T27 / 205 checks) on Ubuntu and Windows. It also builds the alternative CMake path with CMake 3.17.5 on Linux, runs `determinism.gd` against both Linux `cpp` and `hybrid` artifacts and compares their hashes, and builds/tests MSVC on Windows. `make_build.yml` is the manual all-platform build that uploads per-target artifacts (it does not write a zip); `release.yml` builds and packages the Asset Store zip on a `v*` tag.
+`ci.yml` builds `cpp` for Linux, Windows, macOS-universal, Android-arm64, and Web, plus native `cpp`/`hybrid` legs for Linux and Windows, then runs the headless suite (`run_tests.gd`, currently T1-T28 / 249 checks) on Ubuntu and Windows. It also builds the alternative CMake path with CMake 3.17.5 on Linux, runs `determinism.gd` against both Linux `cpp` and `hybrid` artifacts and compares their hashes, and builds/tests MSVC on Windows. `make_build.yml` is the manual all-platform build that uploads per-target artifacts (it does not write a zip); `release.yml` builds and packages the Asset Store zip on a `v*` tag.
 
 The full matrix passed on GitHub Actions (run `48994555468`, v0.1.1 suite T1–T19), including the dedicated **MSVC** build-and-test leg (`use_mingw=no`) and the **4.6-stable**/**4.8-stable** compatibility legs; the other Windows legs use MinGW. The lifecycle hardening commit `9e814bf` (suite T1–T22) also passed the full matrix in run `50088263971` after rerunning the macOS job that the first attempt left queued without a runner. Every smoke leg asserts `TESTS PASS` in the captured output: a GDScript that fails to parse never runs and Godot still exits 0, so the exit code alone is not a test result. Linux smoke writes `.godot/extension_list.cfg` before running because headless `--script` does not scan GDExtension manifests there.
 
 The Phase 1 baseline/profiler commit `f9667d0` (suite T1–T26) passed the full matrix in run `50254080304`, including the new CMake 3.17.5 configure/build job and the `cpp`-vs-`hybrid` determinism hash comparison, after rerunning the macOS job that the first attempt left queued without a hosted runner.
+
+The merged Phase 2B-3 commit `f4b42ce` passed the full post-merge matrix in run `50789081534` (14/14 jobs, including macOS), after the earlier PR run's hosted macOS allocation failure.
 
 ## Install test
 
@@ -84,6 +86,8 @@ gh workflow run install-test.yml -f tag=v0.1.1
 ```
 
 It downloads `bubble_lod-addon.zip` from the release, extracts it into an empty project, seeds `extension_list.cfg` (headless `--script` does not scan for manifests), copies `scripts/fresh_install_probe.gd`, and fails unless the probe prints `[install-test] PASS`. Releases are created with the repository token, so a `release: published` trigger would not start a workflow; dispatch it after each release.
+
+A local Windows-only packaging/fresh-project preflight with Phase 2B-3 sources and the updated packaged docs passed on 2026-12-21 (`docs/evidence/2026-12-21-release-readiness/windows-fresh-install-preflight/`), and an exported Windows release build from the same package loaded the release DLL and verified `get_stage_profile()` returns 37 keys (`docs/evidence/2026-12-21-release-readiness/windows-exported-release-runtime/`). Neither replaces dispatching `install-test.yml` against an actual all-platform published release.
 
 The first dispatch against `v0.1.1` passed on both runners (run `48975278677`): `BubbleLODManager` registered and `debug_stats()` returned 9 keys on Ubuntu and Windows. The Windows legs invoke Godot's console wrapper (`*_console.exe`): PowerShell leaves `$LASTEXITCODE` null after the GUI binary, so an assertion against the plain `win64.exe` cannot observe the result.
 
