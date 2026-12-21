@@ -1,0 +1,33 @@
+DEV_ASSERT / release-build verification (2026-12-19 local run)
+
+Compiler:
+  g++ (MinGW-W64 x86_64-ucrt-posix-seh, built by Brecht Sanders, r3) 16.2.0
+
+Release object compile flags (exact SCons template_release flags; no DEBUG_ENABLED, no DEV_ENABLED):
+  -std=c++17 -fno-exceptions -Wwrite-strings -fvisibility=hidden -O3 -DWINDOWS_ENABLED
+  -DTHREADS_ENABLED -DNDEBUG -DGDEXTENSION -Igodot-cpp\include -Igodot-cpp\gen\include -Isrc
+
+Debug object compile flags (for comparison only):
+  -std=c++17 -fno-exceptions -Wwrite-strings -fvisibility=hidden -O2 -DWINDOWS_ENABLED
+  -DTHREADS_ENABLED -DDEBUG_ENABLED -DNDEBUG -DGDEXTENSION -Igodot-cpp\include
+  -Igodot-cpp\gen\include -Isrc
+
+Preprocessed src/bubble_lod_manager.cpp (`g++ -E -P`):
+  release: validate_far_membership_invariant occurrences=2, 'DEV_ASSERT failed' occurrences=0
+  debug:   validate_far_membership_invariant occurrences=4, 'DEV_ASSERT failed' occurrences=33
+  (release occurrences are the private method declaration and definition; the guarded call/assertion is absent)
+
+Binary byte-string scan:
+  release-current.dll (1,137,152 bytes): DEV_ASSERT failed=0, FATAL: DEV_ASSERT=0
+  release-baseline.dll (1,105,408 bytes): DEV_ASSERT failed=0, FATAL: DEV_ASSERT=0
+  debug DLL from same source (1,238,016 bytes): DEV_ASSERT failed=12, FATAL: DEV_ASSERT=12
+
+Runtime functional check (author-reported; raw log not retained):
+  The author reports that the current release DLL loaded by Godot 4.7.2-stable editor console
+  passed run_tests.gd 249/249 (exit 0). The raw log for that specific run was not retained in
+  the committed evidence, so this claim is not independently reproducible from the archived
+  artifacts. The separate final-verification/ logs are not a release-DLL-specific raw log.
+
+Conclusion: the release-configured extension binaries do not execute the debug-only
+validate_far_membership_invariant() assertion path; DEV_ASSERT is compiled out when
+DEBUG_ENABLED is undefined. No production instrumentation or assertion changes were made.

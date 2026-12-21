@@ -38,6 +38,12 @@ var reentrant_spawn_result: int = -1
 # the stored payload for that entity.
 var capture_returns_object: bool = false
 
+# Optional visibility probe: when enabled, the reset hook re-shows the
+# manager's far-visual layers while clear_world()/load_world() is running.
+# The manager's runtime reset must reconcile real layer visibility and hide
+# them again rather than trusting a cached "hidden" flag.
+var reveal_far_visuals_on_reset: bool = false
+
 
 func _bubble_lod_capture_state(handle: int) -> Variant:
 	capture_calls += 1
@@ -61,6 +67,12 @@ func _bubble_lod_reset_state() -> void:
 	if reentrant_enabled and manager != null:
 		reentrant_enabled = false
 		reentrant_spawn_result = int(manager.spawn(&"probe", Vector3.ZERO, 0.0))
+	if reveal_far_visuals_on_reset:
+		var parent := get_parent()
+		if parent != null:
+			for child in parent.get_children():
+				if child is MultiMeshInstance3D and String(child.name).begins_with("FarVisual_"):
+					child.visible = true
 	health = 100
 	inventory = {}
 	animation_state = ""

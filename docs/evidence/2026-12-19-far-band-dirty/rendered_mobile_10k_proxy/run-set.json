@@ -1,0 +1,40 @@
+{
+  "runner": "tools/run_rendered_benchmark.py",
+  "started_utc": "2026-12-19T09:18:44.521705+00:00",
+  "backend": "mobile",
+  "render_method": "mobile",
+  "godot": "C:\\Users\\aditya\\AppData\\Local\\Temp\\opencode\\toolchains\\godot\\Godot_v4.7.2-stable_win64_console.exe",
+  "commit": "fc03b61",
+  "runner_head": "fc03b61a750e9cbc3092c75a45bf82b160e742ab",
+  "worktree_dirty_at_start": false,
+  "worktree_status": "",
+  "counts": [
+    10000
+  ],
+  "archetypes": [
+    "single",
+    "multi"
+  ],
+  "scenarios": [
+    "frozen_far",
+    "frozen_far_sparse",
+    "frozen_far_moving",
+    "mixed",
+    "mixed_sparse",
+    "mixed_moving",
+    "transitions"
+  ],
+  "far_geometry": "proxy",
+  "trials": 1,
+  "trial_start": 1,
+  "warmup_s": 1.5,
+  "duration_s": 3.0,
+  "min_samples": 5,
+  "max_duration_s": 15.0,
+  "resolution": "1280x720",
+  "finished_utc": "2026-12-19T09:20:43.996497+00:00",
+  "runs": 14,
+  "failures": 0,
+  "skipped_existing_ok": 0,
+  "reused_verify": false
+}

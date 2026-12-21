@@ -1,0 +1,9 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+WARNING: Your video card drivers are known to have low quality OpenGL 3.3 support, switching to ANGLE.
+   at: DisplayServerWindows (platform/windows/display_server_windows.cpp:8229)
+OpenGL API OpenGL ES 3.0 (ANGLE 2.1.1 git hash: aaebda1c5a40) - Compatibility - Using Device: Google Inc. (AMD) - ANGLE (AMD, AMD Radeon (TM) R5 M330 (0x00006660) Direct3D11 vs_5_0 ps_5_0, D3D11-27.20.20903.8001)
+
+FAR_DIRTY_PARITY sparse_multi_source PASS layers=2/2 entities=4 transforms_checked=8 xform_err=0.0 bounds_ok=true static_unchanged_ok=true deleted_ok=true bad_pixels=635/921600 max_delta=241 reference_cov=14988 far_cov=14850
+FAR_DIRTY_PARITY all_moving_multi_proxy PASS layers=2/2 entities=3 transforms_checked=6 xform_err=0.0 bounds_ok=true static_unchanged_ok=true deleted_ok=true bad_pixels=1229/921600 max_delta=241 reference_cov=15347 far_cov=14685
+FAR_DIRTY_PARITY clean_layer_deleted_recovery PASS layers=1/1 entities=1 transforms_checked=1 xform_err=0.0 bounds_ok=true static_unchanged_ok=true deleted_ok=true bad_pixels=0/921600 max_delta=0 reference_cov=115766 far_cov=115766
+FAR_DIRTY_PARITY_SUMMARY PASS (0 failures)

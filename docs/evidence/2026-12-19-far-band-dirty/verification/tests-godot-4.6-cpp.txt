@@ -1,0 +1,661 @@
+Godot Engine v4.6.stable.official.89cea1439 - https://godotengine.org
+
+[PASS] spawn returns nonzero handle
+[PASS] spawned entity starts frozen
+[PASS] archetype recorded
+[PASS] entity activates when focus approaches
+[PASS] activation counter 1
+[PASS] hysteresis: 160 m stays active
+[PASS] churn == 0 at 160 m
+[PASS] deactivates beyond deactivate_radius (210 m)
+[PASS] budget limits activations to 4
+[PASS] pool_exhausted emitted on tiny pool
+[PASS] first tiny entity activated
+[PASS] second tiny entity stayed frozen
+[PASS] watchdog: externally deleted node leaves consistent state
+[PASS] query_radius finds entities near origin
+[PASS] T8: spawn does not consume a node
+[PASS] T8: entity activates inside radius
+[PASS] T8: activation takes one pooled node
+[PASS] T8: entity freezes beyond deactivate_radius
+[PASS] T8: deactivation returns the node to the pool
+[PASS] T9: entity active before despawn
+[PASS] T9: activation took one pooled node
+[PASS] T9: despawn(active) returns true
+[PASS] T9: despawned handle has no state
+[PASS] T9: second despawn returns false
+[PASS] T9: despawn returns the node to the pool
+[PASS] T10: far spawn stays frozen
+[PASS] T10: query_radius sees frozen entity
+[PASS] T10: despawn(frozen) returns true
+[PASS] T10: frozen despawn leaves no state
+[PASS] T10: query_radius drops despawned handle
+[PASS] T10: frozen despawn does not touch the pool
+[PASS] T11: first handle despawns
+[PASS] T11: slot reuse yields a different handle
+[PASS] T11: stale handle rejected after reuse
+[PASS] T11: reused slot is a fresh frozen entity
+[PASS] T12: entity active before save
+[PASS] T12: save_world returns OK
+[PASS] T12: save file contains a header and payload
+[PASS] T12: post-save despawn succeeds
+[PASS] T12: post-save spawn is frozen
+[PASS] T12: load_world returns OK
+[PASS] T12: load restores the entity count
+[PASS] T12: loaded active entity is frozen
+[PASS] T12: load restores a post-save-despawned handle
+[PASS] T12: load drops an entity spawned after the save
+[PASS] T12: loaded position is queryable
+[PASS] T12: second save_world returns OK
+[PASS] T12: save -> load -> save is byte-identical
+[PASS] T12: overwrite save returns OK
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:405)
+[PASS] T12: corrupt snapshot is rejected
+[PASS] T12: failed load leaves the world intact
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:414)
+[PASS] T12: unknown version is rejected
+[PASS] T12: spawn works after load
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2352)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:426)
+[PASS] T13: invalid spawn returns 0
+[PASS] T14: pool_max_size emits pool_exhausted
+[PASS] T14: cap allows exactly one active node
+[PASS] T15: time_scale 0 gates the tick
+[PASS] T15: tick resumes at time_scale 1
+[PASS] T16: set_entity_velocity accepts a live handle
+[PASS] T16: invalid handle rejected
+[PASS] T16: frozen integration applies velocity * delta
+[PASS] T16: velocity is persisted in the state
+[PASS] T17: player focus activates entity
+[PASS] T17: focus_lost emitted when the player vanishes
+[PASS] T17: focus loss freezes active entities
+[PASS] T18: only the middle band is far-visible
+[PASS] T18: far_visual_radius 0 disables the band
+[PASS] T19: save baseline returns OK
+[PASS] T19: snapshot magic is HYSM
+[PASS] T19: GDScript FNV-1a matches the stored checksum
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:572)
+[PASS] T19: 48 random mutations are all rejected
+[PASS] T19: failed fuzz loads leave the world intact
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+[PASS] T19: capacity bomb is rejected
+[PASS] T19: capacity bomb leaves the world intact
+[PASS] T19: spawning still works after fuzzing
+[PASS] T20: A activates on the sole pooled probe node
+[PASS] T20: activation applies slot position/yaw and authored baseline pitch/roll/scale
+[PASS] T20: first activation calls restore with a null payload
+ERROR: bubble_lod: spawn() cannot be called from a state hook.
+   at: spawn (src\bubble_lod_manager.cpp:2347)
+   GDScript backtrace (most recent call first):
+       [0] _bubble_lod_reset_state (res://test/lifecycle_probe.gd:63)
+       [1] _run_tests (res://test/run_tests.gd:675)
+[PASS] T20: A deactivates and returns its node to the pool
+[PASS] T20: deactivation captures A before running the reset hook
+[PASS] T20: mutating manager APIs are refused while a state hook is running
+[PASS] T20: capture hook stores a dictionary payload
+[PASS] T20: capture hook exports A's transform channels and script state
+[PASS] T20: parked node is hidden, disabled, not top-level, and reset to baseline transform
+[PASS] T20: reset hook clears game-owned state on deactivation
+[PASS] T20: B reuses A's pooled node instance
+[PASS] T20: B starts from a clean archetype baseline with none of A's state
+[PASS] T20: B's restore hook receives a null payload
+[PASS] T20: moving focus back reactivates A on the same pooled node
+[PASS] T20: reactivating A restores its payload and transform channels
+[PASS] T20: despawn(active probe) succeeds
+[PASS] T20: despawn runs the reset hook, clears payload, and parks the node
+[PASS] T20: recycled slot gets a fresh handle, null payload, and archetype baseline
+ERROR: bubble_lod: _bubble_lod_capture_state() returned a non-data payload (Object/Callable/Signal/RID or cyclic container); clearing stored payload.
+   at: capture_entity_payload (src\bubble_lod_manager.cpp:1842)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:827)
+[PASS] T20: non-data capture hook result is rejected and clears the stored payload
+[PASS] T20: after a rejected capture the entity reactivates with a null payload baseline
+[PASS] T21: set_entity_payload rejects handle 0
+[PASS] T21: set_entity_payload rejects negative handle
+[PASS] T21: get_entity_payload on invalid handle is null
+[PASS] T21: set_entity_payload accepts a live handle
+[PASS] T21: get_entity_payload round-trips data types
+[PASS] T21: falsy non-nil payloads stay stored instead of clearing
+[PASS] T21: setting null erases a payload
+[PASS] T21: payload set again before despawn
+[PASS] T21: payload test entity despawns
+[PASS] T21: despawn clears payload for stale handle
+[PASS] T21: recycled slot starts without the old slot's payload
+[PASS] T21: stale handle rejected on set_entity_payload
+[PASS] T21: stale handle reads as null payload
+[PASS] T21: pre-activation payload stored
+[PASS] T21: set_entity_payload is delivered to the restore hook on activation
+[PASS] T21: restore hook re-applies game-owned pitch/roll/scale while slot owns position/yaw
+[PASS] T21: deactivation capture replaces the stored payload and resets the node
+[PASS] T21: frozen probe payload stored
+[PASS] T21: plain archetype payload stored
+ERROR: bubble_lod: set_entity_payload() requires a data-only Variant payload (no Object, Callable, Signal, RID, or cyclic container).
+   at: set_entity_payload (src\bubble_lod_manager.cpp:2451)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:983)
+ERROR: bubble_lod: set_entity_payload() requires a data-only Variant payload (no Object, Callable, Signal, RID, or cyclic container).
+   at: set_entity_payload (src\bubble_lod_manager.cpp:2451)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:983)
+ERROR: bubble_lod: set_entity_payload() requires a data-only Variant payload (no Object, Callable, Signal, RID, or cyclic container).
+   at: set_entity_payload (src\bubble_lod_manager.cpp:2451)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:983)
+ERROR: bubble_lod: set_entity_payload() requires a data-only Variant payload (no Object, Callable, Signal, RID, or cyclic container).
+   at: set_entity_payload (src\bubble_lod_manager.cpp:2451)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:983)
+ERROR: bubble_lod: set_entity_payload() requires a data-only Variant payload (no Object, Callable, Signal, RID, or cyclic container).
+   at: set_entity_payload (src\bubble_lod_manager.cpp:2451)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:983)
+ERROR: bubble_lod: set_entity_payload() requires a data-only Variant payload (no Object, Callable, Signal, RID, or cyclic container).
+   at: set_entity_payload (src\bubble_lod_manager.cpp:2451)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:983)
+[PASS] T21: non-data payloads are rejected and leave the stored payload unchanged
+[PASS] T21: new entity starts without a payload
+[PASS] T21: probe entity reactivates from its captured payload
+[PASS] T21: save_world with payloads returns OK
+[PASS] T21: payload snapshot has header and body
+[PASS] T21: save_world captures the active node payload before serializing
+[PASS] T21: snapshot stores the three data-only payloads
+ERROR: bubble_lod: load_world() rejected a snapshot with an invalid entity payload.
+   at: load_world (src\bubble_lod_manager.cpp:2761)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:1043)
+[PASS] T21: corrupt NIL payload record is rejected before commit
+ERROR: bubble_lod: load_world() rejected a snapshot with an invalid entity payload.
+   at: load_world (src\bubble_lod_manager.cpp:2761)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:1063)
+[PASS] T21: object-encoded payload record is rejected before commit
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:1085)
+[PASS] T21: duplicate payload slot records are rejected before commit
+[PASS] T21: post-save despawn succeeds
+[PASS] T21: post-save spawn succeeds
+[PASS] T21: load_world restores the payload snapshot
+[PASS] T21: load restores the saved world and drops post-save entities
+[PASS] T21: load restores captured, explicit, and no-hook payloads
+[PASS] T21: second save with payloads returns OK
+[PASS] T21: payload save -> load -> save is byte-identical
+[PASS] T21: post-load activation restores the saved payload through the hook
+[PASS] T21b: v2 baseline save returns OK
+[PASS] T21b: v2 snapshot carries an empty payload count tail
+[PASS] T21b: despawn before v1 load
+[PASS] T21b: version 1 snapshot loads with an empty payload map
+[PASS] T21b: save after v1 load returns OK
+[PASS] T21b: v1-loaded world reserializes byte-identically to the v2 baseline
+[PASS] T22: baseline archetype has one active node, one parked node, and one far visual
+[PASS] T22: active node is an instance of scene A
+ERROR: bubble_lod: register_archetype() rejected replacing the scene for existing archetype 'slot_a'; choose a new archetype name.
+   at: register_archetype (src\bubble_lod_manager.cpp:419)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:1254)
+[PASS] T22: different-scene re-registration is rejected with pool and active node intact
+[PASS] T22: far visuals and active node survive the rejected replacement tick
+[PASS] T22: activations after rejection still use scene A nodes only
+[PASS] T22: same-scene re-registration is an idempotent no-op that ignores pool_size
+[PASS] T23: nested-transform entity activates
+[PASS] T23: nested entity appears in one far-visual layer
+[PASS] T23: per-surface overrides bake a private multi-surface far mesh
+[PASS] T23: far bounds enclose the transformed nested mesh extents
+[PASS] T23: two visible mesh children create two far layers and skip the hidden mesh
+[PASS] T23: single override reuses the source mesh; embedded multi-surface materials stay intact
+[PASS] T23: each mesh layer's far bounds enclose its transformed mesh extents
+[PASS] T23: bounds entities activate with two pooled nodes
+[PASS] T23: large offset mesh extents drive far bounds for two far entities
+[PASS] T24: far layer exists before external deletion
+[PASS] T24: far layer was externally freed
+[PASS] T24: far layer is rebuilt after external deletion
+[PASS] T24: disabling the far radius after external deletion is safe
+[PASS] T24: pool root and parked node exist before external deletion
+[PASS] T24: pool root was externally freed
+[PASS] T24: despawn after external PoolRoot deletion succeeds
+[PASS] T24: manager recreates PoolRoot after external deletion
+[PASS] T24: recycled active entity activates on a parked node after PoolRoot recreation
+[PASS] T25: gameplay pitch/roll modification keeps slot yaw on a non-uniform baseline
+[PASS] T25: reactivation restores pitch/roll/scale while preserving slot yaw
+[PASS] T26: stage profiling is disabled and zeroed by default
+[PASS] T26: enabled stage profile reports the latest tick and detailed far work counters
+[PASS] T26: unchanged clean tick performs no far transform/upload/AABB/visibility work
+[PASS] T26: disabling stage profiling clears the recorded values
+[PASS] T26: disabled profiling path emits identical far data and stays zeroed
+[PASS] T26: profiling split handles multiple chunks and capacity padding
+[PASS] T26: sparse moving member uses incremental dirty update without full scan
+[PASS] T26: all-moving incremental path handles multiple 256-entity chunks
+[PASS] T27: single source proxy renders on frozen far layer with source material; active uses source
+[PASS] T27: single proxy bounds come from proxy geometry, not source bounds
+[PASS] T27: frozen/far -> active restores original source scene and hides far proxy
+[PASS] T27: externally deleted proxied far layer rebuilds with the configured proxy
+[PASS] T27: archetype registered without proxies still uses source mesh fallback
+[PASS] T27: nested proxy bakes source multi-surface materials into a private copy without mutating proxy
+[PASS] T27: nested proxy bounds enclose transformed proxy geometry
+[PASS] T27: multi-mesh proxies map per source path, preserve source materials and skip hidden mesh
+[PASS] T27: multi-mesh proxy bounds enclose per-child transformed proxy geometry
+[PASS] T27: partial proxy map keeps per-layer source fallback and hidden-mesh exclusion
+[PASS] T27: root MeshInstance3D proxy resolves via relative path '.' and uses source material
+[PASS] T27: zero-thickness planar proxy accepted and source material_overlay preserved
+[PASS] T27: null source material clears proxy embedded material (source material null wins)
+ERROR: bubble_lod: far_proxies keys for archetype 'inv_non_nodepath_key' must be NodePath values relative to the archetype root.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:717)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2117)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2352)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2118)
+[PASS] T27: invalid proxy case 'non_nodepath_key' is rejected without registration
+ERROR: bubble_lod: far proxy path 'Missing' does not resolve in archetype 'inv_unknown_path'.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:745)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2117)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2352)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2118)
+[PASS] T27: invalid proxy case 'unknown_path' is rejected without registration
+ERROR: bubble_lod: invalid far proxy path '../NoMaterialMesh' for archetype 'inv_parent_traversal': path must not contain parent traversal '..'.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:724)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2117)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2352)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2118)
+[PASS] T27: invalid proxy case 'parent_traversal' is rejected without registration
+ERROR: bubble_lod: invalid far proxy path 'NoMaterialMesh/../NoMaterialMesh' for archetype 'inv_nested_parent_traversal': path must not contain parent traversal '..'.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:724)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2117)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2352)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2118)
+[PASS] T27: invalid proxy case 'nested_parent_traversal' is rejected without registration
+ERROR: bubble_lod: invalid far proxy path '/root/NullRoot/NoMaterialMesh' for archetype 'inv_absolute_path': path must be relative to the archetype scene root.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:724)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2117)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2352)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2118)
+[PASS] T27: invalid proxy case 'absolute_path' is rejected without registration
+ERROR: bubble_lod: invalid far proxy path 'NoMaterialMesh:foo' for archetype 'inv_subname_path': path must not contain subnames.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:724)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2117)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2352)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2118)
+[PASS] T27: invalid proxy case 'subname_path' is rejected without registration
+ERROR: bubble_lod: invalid far proxy path '' for archetype 'inv_empty_path': path is empty.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:724)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2117)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2352)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2118)
+[PASS] T27: invalid proxy case 'empty_path' is rejected without registration
+ERROR: bubble_lod: far proxy path '.' in archetype 'inv_non_layer_root' is not a visible static MeshInstance3D source layer (hidden or ineligible nodes cannot be mapped).
+   at: extract_far_visual (src\bubble_lod_manager.cpp:751)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2117)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2352)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2118)
+[PASS] T27: invalid proxy case 'non_layer_root' is rejected without registration
+ERROR: bubble_lod: far proxy for path 'NoMaterialMesh' in archetype 'inv_null_value' must be a non-null Mesh.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:730)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2117)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2352)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2118)
+[PASS] T27: invalid proxy case 'null_value' is rejected without registration
+ERROR: bubble_lod: far proxy for path 'NoMaterialMesh' in archetype 'inv_wrong_value_type' must be a Mesh resource.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:737)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2117)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2352)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2118)
+[PASS] T27: invalid proxy case 'wrong_value_type' is rejected without registration
+ERROR: bubble_lod: far proxy for path 'NoMaterialMesh' in archetype 'inv_surface_mismatch' must have the same non-zero surface count as the source (1), got 2.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:770)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2117)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2352)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2118)
+[PASS] T27: invalid proxy case 'surface_mismatch' is rejected without registration
+ERROR: bubble_lod: far proxy for path 'NoMaterialMesh' in archetype 'inv_zero_surface_proxy' must have the same non-zero surface count as the source (1), got 0.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:770)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2117)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2352)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2118)
+[PASS] T27: invalid proxy case 'zero_surface_proxy' is rejected without registration
+ERROR: bubble_lod: invalid far proxy bounds for path 'NoMaterialMesh' in archetype 'inv_zero_extent_bounds': proxy AABB has no meaningful extent (all axes <= 0.0001).
+   at: extract_far_visual (src\bubble_lod_manager.cpp:778)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2117)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2352)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2118)
+[PASS] T27: invalid proxy case 'zero_extent_bounds' is rejected without registration
+ERROR: bubble_lod: far proxy path 'HiddenMesh' in archetype 'inv_hidden_mesh' is not a visible static MeshInstance3D source layer (hidden or ineligible nodes cannot be mapped).
+   at: extract_far_visual (src\bubble_lod_manager.cpp:751)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2117)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2352)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2118)
+[PASS] T27: invalid proxy case 'hidden_mesh' is rejected without registration
+ERROR: bubble_lod: far proxy path 'Group' in archetype 'inv_non_mesh_node' is not a visible static MeshInstance3D source layer (hidden or ineligible nodes cannot be mapped).
+   at: extract_far_visual (src\bubble_lod_manager.cpp:751)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2117)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2352)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2118)
+[PASS] T27: invalid proxy case 'non_mesh_node' is rejected without registration
+ERROR: bubble_lod: multiple far proxy paths resolve to the same source mesh in archetype 'inv_duplicate_alias' ('./Group/EmbeddedSurfaces').
+   at: extract_far_visual (src\bubble_lod_manager.cpp:757)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2117)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2352)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2118)
+[PASS] T27: invalid proxy case 'duplicate_alias' is rejected without registration
+ERROR: bubble_lod: invalid far proxy bounds for path 'NoMaterialMesh' in archetype 'inv_non_finite_bounds': proxy AABB position/size contains a non-finite value.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:778)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2117)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2352)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2118)
+[PASS] T27: invalid proxy case 'non_finite_bounds' is rejected without registration
+ERROR: bubble_lod: invalid far proxy bounds for path 'NoMaterialMesh' in archetype 'inv_negative_bounds': proxy AABB size has a negative component.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:778)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2117)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2352)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2118)
+[PASS] T27: invalid proxy case 'negative_bounds' is rejected without registration
+[PASS] T27: rejected proxy registration leaves name and manager state reusable
+[PASS] T27: same scene + same proxy configuration is idempotent and does not rebuild layers
+ERROR: bubble_lod: register_archetype() rejected changing the far-visual proxy configuration for existing archetype 'cfg_proxy'; choose a new archetype name.
+   at: register_archetype (src\bubble_lod_manager.cpp:465)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2174)
+ERROR: bubble_lod: register_archetype() rejected changing the far-visual proxy configuration for existing archetype 'cfg_proxy'; omit or match the original proxy dictionary, or choose a new archetype name.
+   at: register_archetype (src\bubble_lod_manager.cpp:434)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2175)
+ERROR: bubble_lod: register_archetype() rejected replacing the scene for existing archetype 'cfg_proxy'; choose a new archetype name.
+   at: register_archetype (src\bubble_lod_manager.cpp:419)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2176)
+[PASS] T27: same scene with different/missing proxies or different scene is rejected without mutation
+ERROR: bubble_lod: register_archetype() rejected changing the far-visual proxy configuration for existing archetype 'cfg_legacy'; choose a new archetype name.
+   at: register_archetype (src\bubble_lod_manager.cpp:465)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2195)
+[PASS] T27: no-proxy registration stays idempotent; adding proxies later is rejected
+[PASS] T27: proxy archetype snapshot saves with existing v2 format
+[PASS] T27: snapshot loads with proxies registered and preserves proxied far visuals
+[PASS] T27: same snapshot also loads into a no-proxy registration using source fallback
+[PASS] T28: clean unchanged tick skips all far scan/transform/bounds/upload/AABB/visibility work
+[PASS] T28: sparse movement updates one dirty member, expands conservative bounds and uploads full buffer
+[PASS] T28: stopping sparse movement returns to zero-work clean ticks
+[PASS] T28: multi-layer incremental update writes/uploads only affected layers (full-buffer uploads)
+[PASS] T28: incremental dirty update resolves ownership and touches only the dirty entity's archetype layers
+[PASS] T28: single-layer archetype dirty update leaves multi-layer archetype untouched
+[PASS] T28: recycled-slot setup has three far entities before despawn/reuse
+[PASS] T28: despawn plus recycled-slot spawn triggers full rebuild and restores membership count
+[PASS] T28: recycled slot dense index updates the new owner and expands conservative bounds
+[PASS] T28: moving frozen entity entering far band triggers full membership rebuild
+[PASS] T28: moving far entity leaving beyond far_visual_radius rebuilds membership and hides layer
+[PASS] T28: moving frozen entity into active bubble transitions to active node and leaves far band
+[PASS] T28: focus change forces full far rebuild even when no entity moved
+[PASS] T28: focus moving away hides empty far layer through full rebuild
+[PASS] T28: disabling far radius hides immediately and repeated disabled ticks do no work
+[PASS] T28: re-enabling far radius triggers full rebuild and restores visibility
+[PASS] T28: activate_radius increase excludes entity from far band without activation
+[PASS] T28: restoring activate_radius rebuilds far membership
+[PASS] T28: focus loss hides far visuals once; repeated no-focus ticks do no work
+[PASS] T28: restoring player focus triggers full rebuild and restores far visibility
+[PASS] T28: external far layer deletion on a clean tick is detected and fully rebuilt
+[PASS] T28: external hiding of a populated far layer on a clean tick is restored
+[PASS] T28: external un-hiding of an empty hidden far layer is detected and hidden again
+[PASS] T28: clean far tick survives PoolRoot deletion; deactivation recreates PoolRoot and parks node
+[PASS] T28: load_world resets runtime membership and rebuilds far visuals from loaded state
+[PASS] T28: loaded frozen velocity is rebuilt into moving tracking and updates incrementally
+[PASS] T28: active-node teleport in entity_activated callback is captured on deactivation/full rebuild
+[PASS] T28: signal-driven spawn during deactivation invalidates far membership/collects new far entity
+[PASS] T28: signal-driven velocity change is tracked and drives next-tick incremental dirty update
+[PASS] T28: periodic bounded-bounds policy forces exact full rebuild after 600 dirty updates then resumes incremental
+[PASS] T28: AABB growth threshold triggers earlier exact bounds recompute and shrinks retained bounds
+TESTS PASS (0 failures)

@@ -1,0 +1,4403 @@
+{
+  "schema": "bubble_lod.rendered_benchmark.summary.v1",
+  "cells": [
+    {
+      "backend_label": "forward_plus (vulkan)",
+      "backend": "forward_plus",
+      "render_method": "forward_plus",
+      "commit": "fc03b61",
+      "far_geometry": "proxy",
+      "count": 100000,
+      "archetype": "multi",
+      "scenario": "frozen_far",
+      "trials_requested": 1,
+      "trials_ok": 1,
+      "trial_numbers": [
+        1
+      ],
+      "gpu_available": true,
+      "proxy_verified": true,
+      "metrics": {
+        "samples": {
+          "median": 40,
+          "range": [
+            40,
+            40
+          ],
+          "per_trial": [
+            40
+          ]
+        },
+        "measurement_s": {
+          "median": 2.037477,
+          "range": [
+            2.037477,
+            2.037477
+          ],
+          "per_trial": [
+            2.037477
+          ]
+        },
+        "warmup_s": {
+          "median": 1.503188,
+          "range": [
+            1.503188,
+            1.503188
+          ],
+          "per_trial": [
+            1.503188
+          ]
+        },
+        "register_ms": {
+          "median": 2.656,
+          "range": [
+            2.656,
+            2.656
+          ],
+          "per_trial": [
+            2.656
+          ]
+        },
+        "spawn_ms": {
+          "median": 1403.467,
+          "range": [
+            1403.467,
+            1403.467
+          ],
+          "per_trial": [
+            1403.467
+          ]
+        },
+        "setup_tick_ms": {
+          "median": 153.206,
+          "range": [
+            153.206,
+            153.206
+          ],
+          "per_trial": [
+            153.206
+          ]
+        },
+        "setup_total_ms": {
+          "median": 1630.287,
+          "range": [
+            1630.287,
+            1630.287
+          ],
+          "per_trial": [
+            1630.287
+          ]
+        },
+        "average_fps": {
+          "median": 19.6321234546451,
+          "range": [
+            19.6321234546451,
+            19.6321234546451
+          ],
+          "per_trial": [
+            19.6321234546451
+          ]
+        },
+        "one_percent_low_fps": {
+          "median": 15.1187578428556,
+          "range": [
+            15.1187578428556,
+            15.1187578428556
+          ],
+          "per_trial": [
+            15.1187578428556
+          ]
+        },
+        "frame_mean_ms": {
+          "median": 50.936925,
+          "range": [
+            50.936925,
+            50.936925
+          ],
+          "per_trial": [
+            50.936925
+          ]
+        },
+        "frame_p50_ms": {
+          "median": 50.676,
+          "range": [
+            50.676,
+            50.676
+          ],
+          "per_trial": [
+            50.676
+          ]
+        },
+        "frame_p95_ms": {
+          "median": 51.494,
+          "range": [
+            51.494,
+            51.494
+          ],
+          "per_trial": [
+            51.494
+          ]
+        },
+        "frame_p99_ms": {
+          "median": 66.143,
+          "range": [
+            66.143,
+            66.143
+          ],
+          "per_trial": [
+            66.143
+          ]
+        },
+        "frame_max_ms": {
+          "median": 66.143,
+          "range": [
+            66.143,
+            66.143
+          ],
+          "per_trial": [
+            66.143
+          ]
+        },
+        "cpu_mean_ms": {
+          "median": 4.91170000347495,
+          "range": [
+            4.91170000347495,
+            4.91170000347495
+          ],
+          "per_trial": [
+            4.91170000347495
+          ]
+        },
+        "cpu_p50_ms": {
+          "median": 5.83199999284744,
+          "range": [
+            5.83199999284744,
+            5.83199999284744
+          ],
+          "per_trial": [
+            5.83199999284744
+          ]
+        },
+        "cpu_p95_ms": {
+          "median": 7.275000020504,
+          "range": [
+            7.275000020504,
+            7.275000020504
+          ],
+          "per_trial": [
+            7.275000020504
+          ]
+        },
+        "cpu_p99_ms": {
+          "median": 9.46100000190735,
+          "range": [
+            9.46100000190735,
+            9.46100000190735
+          ],
+          "per_trial": [
+            9.46100000190735
+          ]
+        },
+        "cpu_max_ms": {
+          "median": 9.46100000190735,
+          "range": [
+            9.46100000190735,
+            9.46100000190735
+          ],
+          "per_trial": [
+            9.46100000190735
+          ]
+        },
+        "cpu_process_mean_ms": {
+          "median": 4.40925,
+          "range": [
+            4.40925,
+            4.40925
+          ],
+          "per_trial": [
+            4.40925
+          ]
+        },
+        "cpu_render_mean_ms": {
+          "median": 0.502450003474951,
+          "range": [
+            0.502450003474951,
+            0.502450003474951
+          ],
+          "per_trial": [
+            0.502450003474951
+          ]
+        },
+        "sim_cpu_mean_ms": {
+          "median": 4.25545,
+          "range": [
+            4.25545,
+            4.25545
+          ],
+          "per_trial": [
+            4.25545
+          ]
+        },
+        "sim_ticks_mean": {
+          "median": 1.525,
+          "range": [
+            1.525,
+            1.525
+          ],
+          "per_trial": [
+            1.525
+          ]
+        },
+        "gpu_mean_ms": {
+          "median": 48.1063000679016,
+          "range": [
+            48.1063000679016,
+            48.1063000679016
+          ],
+          "per_trial": [
+            48.1063000679016
+          ]
+        },
+        "gpu_p50_ms": {
+          "median": 48.148998260498,
+          "range": [
+            48.148998260498,
+            48.148998260498
+          ],
+          "per_trial": [
+            48.148998260498
+          ]
+        },
+        "gpu_p95_ms": {
+          "median": 48.5410003662109,
+          "range": [
+            48.5410003662109,
+            48.5410003662109
+          ],
+          "per_trial": [
+            48.5410003662109
+          ]
+        },
+        "gpu_p99_ms": {
+          "median": 48.8969993591309,
+          "range": [
+            48.8969993591309,
+            48.8969993591309
+          ],
+          "per_trial": [
+            48.8969993591309
+          ]
+        },
+        "gpu_max_ms": {
+          "median": 48.8969993591309,
+          "range": [
+            48.8969993591309,
+            48.8969993591309
+          ],
+          "per_trial": [
+            48.8969993591309
+          ]
+        }
+      },
+      "counts": {
+        "active": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        },
+        "frozen": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "frozen_outside_far": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        },
+        "far_visual": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "total": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "active_meshes": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        },
+        "visible_mm_layers": {
+          "median": 2,
+          "range": [
+            2,
+            2
+          ],
+          "per_trial": [
+            2
+          ]
+        },
+        "mm_layers_total": {
+          "median": 2,
+          "range": [
+            2,
+            2
+          ],
+          "per_trial": [
+            2
+          ]
+        },
+        "visible_mm_instances": {
+          "median": 200000,
+          "range": [
+            200000,
+            200000
+          ],
+          "per_trial": [
+            200000
+          ]
+        },
+        "rendered_instances": {
+          "median": 200000,
+          "range": [
+            200000,
+            200000
+          ],
+          "per_trial": [
+            200000
+          ]
+        },
+        "visible_scene_objects": {
+          "median": 2,
+          "range": [
+            2,
+            2
+          ],
+          "per_trial": [
+            2
+          ]
+        },
+        "draw_calls": {
+          "median": 3,
+          "range": [
+            3,
+            3
+          ],
+          "per_trial": [
+            3
+          ]
+        },
+        "primitives": {
+          "median": 8200000,
+          "range": [
+            8200000,
+            8200000
+          ],
+          "per_trial": [
+            8200000
+          ]
+        },
+        "expected_primitives": {
+          "median": 8200000,
+          "range": [
+            8200000,
+            8200000
+          ],
+          "per_trial": [
+            8200000
+          ]
+        },
+        "renderer_objects_monitor": {
+          "median": 3,
+          "range": [
+            3,
+            3
+          ],
+          "per_trial": [
+            3
+          ]
+        },
+        "active_primitives_per_entity": {
+          "median": 4228,
+          "range": [
+            4228,
+            4228
+          ],
+          "per_trial": [
+            4228
+          ]
+        },
+        "far_primitives_per_entity": {
+          "median": 82,
+          "range": [
+            82,
+            82
+          ],
+          "per_trial": [
+            82
+          ]
+        },
+        "proxy_configured_layers": {
+          "median": 2,
+          "range": [
+            2,
+            2
+          ],
+          "per_trial": [
+            2
+          ]
+        },
+        "proxy_verified_layers": {
+          "median": 2,
+          "range": [
+            2,
+            2
+          ],
+          "per_trial": [
+            2
+          ]
+        }
+      },
+      "memory": {
+        "static_end_bytes": {
+          "median": 104637888,
+          "range": [
+            104637888,
+            104637888
+          ],
+          "per_trial": [
+            104637888
+          ]
+        },
+        "static_delta_bytes": {
+          "median": 55146324,
+          "range": [
+            55146324,
+            55146324
+          ],
+          "per_trial": [
+            55146324
+          ]
+        },
+        "static_peak_bytes": {
+          "median": 104638004,
+          "range": [
+            104638004,
+            104638004
+          ],
+          "per_trial": [
+            104638004
+          ]
+        },
+        "video_bytes": {
+          "median": 61962624,
+          "range": [
+            61962624,
+            61962624
+          ],
+          "per_trial": [
+            61962624
+          ]
+        },
+        "video_delta_bytes": {
+          "median": 51410032,
+          "range": [
+            51410032,
+            51410032
+          ],
+          "per_trial": [
+            51410032
+          ]
+        },
+        "node_count": {
+          "median": 9,
+          "range": [
+            9,
+            9
+          ],
+          "per_trial": [
+            9
+          ]
+        },
+        "object_count": {
+          "median": 1529,
+          "range": [
+            1529,
+            1529
+          ],
+          "per_trial": [
+            1529
+          ]
+        },
+        "orphan_node_count": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        }
+      },
+      "trial_values": [
+        {
+          "trial": 1,
+          "wall_s": 9.577829100002418,
+          "samples": 40,
+          "measurement_s": 2.037477,
+          "warmup_s": 1.503188,
+          "register_ms": 2.656,
+          "spawn_ms": 1403.467,
+          "setup_tick_ms": 153.206,
+          "setup_total_ms": 1630.287,
+          "average_fps": 19.6321234546451,
+          "one_percent_low_fps": 15.1187578428556,
+          "frame_mean_ms": 50.936925,
+          "frame_p50_ms": 50.676,
+          "frame_p95_ms": 51.494,
+          "frame_p99_ms": 66.143,
+          "frame_max_ms": 66.143,
+          "cpu_mean_ms": 4.91170000347495,
+          "cpu_p50_ms": 5.83199999284744,
+          "cpu_p95_ms": 7.275000020504,
+          "cpu_p99_ms": 9.46100000190735,
+          "cpu_max_ms": 9.46100000190735,
+          "cpu_process_mean_ms": 4.40925,
+          "cpu_render_mean_ms": 0.502450003474951,
+          "sim_cpu_mean_ms": 4.25545,
+          "sim_ticks_mean": 1.525,
+          "gpu_mean_ms": 48.1063000679016,
+          "gpu_p50_ms": 48.148998260498,
+          "gpu_p95_ms": 48.5410003662109,
+          "gpu_p99_ms": 48.8969993591309,
+          "gpu_max_ms": 48.8969993591309
+        }
+      ],
+      "errors": [],
+      "warnings": [],
+      "failed_runs": [],
+      "static_delta_mb": {
+        "median": 52.59163284301758
+      },
+      "video_delta_mb": {
+        "median": 49.02842712402344
+      },
+      "environment": {
+        "cmdline_args": [
+          "--script",
+          "res://test/rendered_benchmark.gd"
+        ],
+        "cpu": "AMD A9-9420 RADEON R5, 5 COMPUTE CORES 2C+3G",
+        "display_server": "Windows",
+        "godot_version": "4.7.2-stable (official)",
+        "godot_version_info": {
+          "build": "official",
+          "hash": "ed1daf0bf001b61586d9930840f2f1394092c079",
+          "hex": 263938,
+          "major": 4,
+          "minor": 7,
+          "patch": 2,
+          "status": "stable",
+          "string": "4.7.2-stable (official)",
+          "timestamp": 0
+        },
+        "logical_cores": 2,
+        "memory_info": {
+          "available": 14877671424,
+          "free": 1799065600,
+          "physical": 8017076224,
+          "stack": 8388608
+        },
+        "os": "Windows",
+        "os_version": "10.0.19045",
+        "renderer": {
+          "adapter": "AMD Radeon (TM) R5 M330",
+          "adapter_type": 2,
+          "api_version": "1.2.170",
+          "driver": "vulkan",
+          "method": "forward_plus",
+          "vendor": "AMD"
+        },
+        "screen_size": [
+          1366,
+          768
+        ],
+        "user_args": [
+          "--verify=0",
+          "--scenario=frozen_far",
+          "--archetype=multi",
+          "--far-geometry=proxy",
+          "--count=100000",
+          "--warmup=1.5",
+          "--duration=2.0",
+          "--min-samples=5",
+          "--max-duration=10.0",
+          "--commit=fc03b61",
+          "--trial=1"
+        ],
+        "viewport_size": [
+          1280,
+          720
+        ],
+        "window_mode": 0,
+        "window_size": [
+          1280,
+          720
+        ]
+      },
+      "renderer": {
+        "adapter": "AMD Radeon (TM) R5 M330",
+        "adapter_type": 2,
+        "api_version": "1.2.170",
+        "driver": "vulkan",
+        "method": "forward_plus",
+        "vendor": "AMD"
+      },
+      "settings": {
+        "directional_shadow_size_setting": 4096,
+        "environment": {
+          "ambient_energy": 0.65,
+          "background": "solid (0.02, 0.03, 0.05, 1.0)",
+          "fog": false,
+          "glow": false,
+          "sdfgi": false,
+          "ssao": false,
+          "ssil": false
+        },
+        "max_fps": 0,
+        "max_physics_steps_per_frame": 8,
+        "msaa_2d": 0,
+        "msaa_3d": 0,
+        "physics_ticks_per_second": 60,
+        "resolution_actual": [
+          1280,
+          720
+        ],
+        "resolution_expected": [
+          1280,
+          720
+        ],
+        "scaling_3d_mode": 0,
+        "scaling_3d_scale": 1.0,
+        "screen_space_aa": 0,
+        "shadow_enabled": false,
+        "shadow_note": "Benchmark sun has shadow_enabled=false; no other shadow-casting lights.",
+        "soft_shadow_filter_quality_setting": 2,
+        "use_debanding": false,
+        "use_taa": false,
+        "viewport_measure_render_time": true,
+        "vsync_disabled": true,
+        "vsync_mode": 0
+      },
+      "workload_meta": {
+        "setup_total_ms": 1630.287,
+        "setup_tick_ms": 153.206,
+        "spawn_ms": 1403.467,
+        "motion_mode": "static",
+        "moving_entities_assigned": 0,
+        "moving_far_candidate_count": 100000,
+        "motion_horizon_seconds": 12.5,
+        "simulation_ticks_executed": 104
+      }
+    },
+    {
+      "backend_label": "forward_plus (vulkan)",
+      "backend": "forward_plus",
+      "render_method": "forward_plus",
+      "commit": "fc03b61",
+      "far_geometry": "proxy",
+      "count": 100000,
+      "archetype": "multi",
+      "scenario": "frozen_far_moving",
+      "trials_requested": 1,
+      "trials_ok": 1,
+      "trial_numbers": [
+        1
+      ],
+      "gpu_available": true,
+      "proxy_verified": true,
+      "metrics": {
+        "samples": {
+          "median": 9,
+          "range": [
+            9,
+            9
+          ],
+          "per_trial": [
+            9
+          ]
+        },
+        "measurement_s": {
+          "median": 2.047503,
+          "range": [
+            2.047503,
+            2.047503
+          ],
+          "per_trial": [
+            2.047503
+          ]
+        },
+        "warmup_s": {
+          "median": 1.52537,
+          "range": [
+            1.52537,
+            1.52537
+          ],
+          "per_trial": [
+            1.52537
+          ]
+        },
+        "register_ms": {
+          "median": 2.495,
+          "range": [
+            2.495,
+            2.495
+          ],
+          "per_trial": [
+            2.495
+          ]
+        },
+        "spawn_ms": {
+          "median": 1880.766,
+          "range": [
+            1880.766,
+            1880.766
+          ],
+          "per_trial": [
+            1880.766
+          ]
+        },
+        "setup_tick_ms": {
+          "median": 148.334,
+          "range": [
+            148.334,
+            148.334
+          ],
+          "per_trial": [
+            148.334
+          ]
+        },
+        "setup_total_ms": {
+          "median": 2098.715,
+          "range": [
+            2098.715,
+            2098.715
+          ],
+          "per_trial": [
+            2098.715
+          ]
+        },
+        "average_fps": {
+          "median": 4.39559795516783,
+          "range": [
+            4.39559795516783,
+            4.39559795516783
+          ],
+          "per_trial": [
+            4.39559795516783
+          ]
+        },
+        "one_percent_low_fps": {
+          "median": 3.58163623469746,
+          "range": [
+            3.58163623469746,
+            3.58163623469746
+          ],
+          "per_trial": [
+            3.58163623469746
+          ]
+        },
+        "frame_mean_ms": {
+          "median": 227.500333333333,
+          "range": [
+            227.500333333333,
+            227.500333333333
+          ],
+          "per_trial": [
+            227.500333333333
+          ]
+        },
+        "frame_p50_ms": {
+          "median": 220.057,
+          "range": [
+            220.057,
+            220.057
+          ],
+          "per_trial": [
+            220.057
+          ]
+        },
+        "frame_p95_ms": {
+          "median": 279.202,
+          "range": [
+            279.202,
+            279.202
+          ],
+          "per_trial": [
+            279.202
+          ]
+        },
+        "frame_p99_ms": {
+          "median": 279.202,
+          "range": [
+            279.202,
+            279.202
+          ],
+          "per_trial": [
+            279.202
+          ]
+        },
+        "frame_max_ms": {
+          "median": 279.202,
+          "range": [
+            279.202,
+            279.202
+          ],
+          "per_trial": [
+            279.202
+          ]
+        },
+        "cpu_mean_ms": {
+          "median": 217.531555548297,
+          "range": [
+            217.531555548297,
+            217.531555548297
+          ],
+          "per_trial": [
+            217.531555548297
+          ]
+        },
+        "cpu_p50_ms": {
+          "median": 216.366999988079,
+          "range": [
+            216.366999988079,
+            216.366999988079
+          ],
+          "per_trial": [
+            216.366999988079
+          ]
+        },
+        "cpu_p95_ms": {
+          "median": 232.180000003099,
+          "range": [
+            232.180000003099,
+            232.180000003099
+          ],
+          "per_trial": [
+            232.180000003099
+          ]
+        },
+        "cpu_p99_ms": {
+          "median": 232.180000003099,
+          "range": [
+            232.180000003099,
+            232.180000003099
+          ],
+          "per_trial": [
+            232.180000003099
+          ]
+        },
+        "cpu_max_ms": {
+          "median": 232.180000003099,
+          "range": [
+            232.180000003099,
+            232.180000003099
+          ],
+          "per_trial": [
+            232.180000003099
+          ]
+        },
+        "cpu_process_mean_ms": {
+          "median": 216.886444444444,
+          "range": [
+            216.886444444444,
+            216.886444444444
+          ],
+          "per_trial": [
+            216.886444444444
+          ]
+        },
+        "cpu_render_mean_ms": {
+          "median": 0.64511110385259,
+          "range": [
+            0.64511110385259,
+            0.64511110385259
+          ],
+          "per_trial": [
+            0.64511110385259
+          ]
+        },
+        "sim_cpu_mean_ms": {
+          "median": 216.723777777778,
+          "range": [
+            216.723777777778,
+            216.723777777778
+          ],
+          "per_trial": [
+            216.723777777778
+          ]
+        },
+        "sim_ticks_mean": {
+          "median": 4.0,
+          "range": [
+            4.0,
+            4.0
+          ],
+          "per_trial": [
+            4.0
+          ]
+        },
+        "gpu_mean_ms": {
+          "median": 45.7408883836534,
+          "range": [
+            45.7408883836534,
+            45.7408883836534
+          ],
+          "per_trial": [
+            45.7408883836534
+          ]
+        },
+        "gpu_p50_ms": {
+          "median": 46.8790016174316,
+          "range": [
+            46.8790016174316,
+            46.8790016174316
+          ],
+          "per_trial": [
+            46.8790016174316
+          ]
+        },
+        "gpu_p95_ms": {
+          "median": 46.9329986572266,
+          "range": [
+            46.9329986572266,
+            46.9329986572266
+          ],
+          "per_trial": [
+            46.9329986572266
+          ]
+        },
+        "gpu_p99_ms": {
+          "median": 46.9329986572266,
+          "range": [
+            46.9329986572266,
+            46.9329986572266
+          ],
+          "per_trial": [
+            46.9329986572266
+          ]
+        },
+        "gpu_max_ms": {
+          "median": 46.9329986572266,
+          "range": [
+            46.9329986572266,
+            46.9329986572266
+          ],
+          "per_trial": [
+            46.9329986572266
+          ]
+        }
+      },
+      "counts": {
+        "active": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        },
+        "frozen": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "frozen_outside_far": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        },
+        "far_visual": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "total": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "active_meshes": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        },
+        "visible_mm_layers": {
+          "median": 2,
+          "range": [
+            2,
+            2
+          ],
+          "per_trial": [
+            2
+          ]
+        },
+        "mm_layers_total": {
+          "median": 2,
+          "range": [
+            2,
+            2
+          ],
+          "per_trial": [
+            2
+          ]
+        },
+        "visible_mm_instances": {
+          "median": 200000,
+          "range": [
+            200000,
+            200000
+          ],
+          "per_trial": [
+            200000
+          ]
+        },
+        "rendered_instances": {
+          "median": 200000,
+          "range": [
+            200000,
+            200000
+          ],
+          "per_trial": [
+            200000
+          ]
+        },
+        "visible_scene_objects": {
+          "median": 2,
+          "range": [
+            2,
+            2
+          ],
+          "per_trial": [
+            2
+          ]
+        },
+        "draw_calls": {
+          "median": 3,
+          "range": [
+            3,
+            3
+          ],
+          "per_trial": [
+            3
+          ]
+        },
+        "primitives": {
+          "median": 8200000,
+          "range": [
+            8200000,
+            8200000
+          ],
+          "per_trial": [
+            8200000
+          ]
+        },
+        "expected_primitives": {
+          "median": 8200000,
+          "range": [
+            8200000,
+            8200000
+          ],
+          "per_trial": [
+            8200000
+          ]
+        },
+        "renderer_objects_monitor": {
+          "median": 3,
+          "range": [
+            3,
+            3
+          ],
+          "per_trial": [
+            3
+          ]
+        },
+        "active_primitives_per_entity": {
+          "median": 4228,
+          "range": [
+            4228,
+            4228
+          ],
+          "per_trial": [
+            4228
+          ]
+        },
+        "far_primitives_per_entity": {
+          "median": 82,
+          "range": [
+            82,
+            82
+          ],
+          "per_trial": [
+            82
+          ]
+        },
+        "proxy_configured_layers": {
+          "median": 2,
+          "range": [
+            2,
+            2
+          ],
+          "per_trial": [
+            2
+          ]
+        },
+        "proxy_verified_layers": {
+          "median": 2,
+          "range": [
+            2,
+            2
+          ],
+          "per_trial": [
+            2
+          ]
+        }
+      },
+      "memory": {
+        "static_end_bytes": {
+          "median": 104650626,
+          "range": [
+            104650626,
+            104650626
+          ],
+          "per_trial": [
+            104650626
+          ]
+        },
+        "static_delta_bytes": {
+          "median": 55159006,
+          "range": [
+            55159006,
+            55159006
+          ],
+          "per_trial": [
+            55159006
+          ]
+        },
+        "static_peak_bytes": {
+          "median": 104650742,
+          "range": [
+            104650742,
+            104650742
+          ],
+          "per_trial": [
+            104650742
+          ]
+        },
+        "video_bytes": {
+          "median": 150566784,
+          "range": [
+            150566784,
+            150566784
+          ],
+          "per_trial": [
+            150566784
+          ]
+        },
+        "video_delta_bytes": {
+          "median": 140014704,
+          "range": [
+            140014704,
+            140014704
+          ],
+          "per_trial": [
+            140014704
+          ]
+        },
+        "node_count": {
+          "median": 9,
+          "range": [
+            9,
+            9
+          ],
+          "per_trial": [
+            9
+          ]
+        },
+        "object_count": {
+          "median": 1529,
+          "range": [
+            1529,
+            1529
+          ],
+          "per_trial": [
+            1529
+          ]
+        },
+        "orphan_node_count": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        }
+      },
+      "trial_values": [
+        {
+          "trial": 1,
+          "wall_s": 10.106303299995488,
+          "samples": 9,
+          "measurement_s": 2.047503,
+          "warmup_s": 1.52537,
+          "register_ms": 2.495,
+          "spawn_ms": 1880.766,
+          "setup_tick_ms": 148.334,
+          "setup_total_ms": 2098.715,
+          "average_fps": 4.39559795516783,
+          "one_percent_low_fps": 3.58163623469746,
+          "frame_mean_ms": 227.500333333333,
+          "frame_p50_ms": 220.057,
+          "frame_p95_ms": 279.202,
+          "frame_p99_ms": 279.202,
+          "frame_max_ms": 279.202,
+          "cpu_mean_ms": 217.531555548297,
+          "cpu_p50_ms": 216.366999988079,
+          "cpu_p95_ms": 232.180000003099,
+          "cpu_p99_ms": 232.180000003099,
+          "cpu_max_ms": 232.180000003099,
+          "cpu_process_mean_ms": 216.886444444444,
+          "cpu_render_mean_ms": 0.64511110385259,
+          "sim_cpu_mean_ms": 216.723777777778,
+          "sim_ticks_mean": 4.0,
+          "gpu_mean_ms": 45.7408883836534,
+          "gpu_p50_ms": 46.8790016174316,
+          "gpu_p95_ms": 46.9329986572266,
+          "gpu_p99_ms": 46.9329986572266,
+          "gpu_max_ms": 46.9329986572266
+        }
+      ],
+      "errors": [],
+      "warnings": [],
+      "failed_runs": [],
+      "static_delta_mb": {
+        "median": 52.60372734069824
+      },
+      "video_delta_mb": {
+        "median": 133.52842712402344
+      },
+      "environment": {
+        "cmdline_args": [
+          "--script",
+          "res://test/rendered_benchmark.gd"
+        ],
+        "cpu": "AMD A9-9420 RADEON R5, 5 COMPUTE CORES 2C+3G",
+        "display_server": "Windows",
+        "godot_version": "4.7.2-stable (official)",
+        "godot_version_info": {
+          "build": "official",
+          "hash": "ed1daf0bf001b61586d9930840f2f1394092c079",
+          "hex": 263938,
+          "major": 4,
+          "minor": 7,
+          "patch": 2,
+          "status": "stable",
+          "string": "4.7.2-stable (official)",
+          "timestamp": 0
+        },
+        "logical_cores": 2,
+        "memory_info": {
+          "available": 14877671424,
+          "free": 1604575232,
+          "physical": 8017076224,
+          "stack": 8388608
+        },
+        "os": "Windows",
+        "os_version": "10.0.19045",
+        "renderer": {
+          "adapter": "AMD Radeon (TM) R5 M330",
+          "adapter_type": 2,
+          "api_version": "1.2.170",
+          "driver": "vulkan",
+          "method": "forward_plus",
+          "vendor": "AMD"
+        },
+        "screen_size": [
+          1366,
+          768
+        ],
+        "user_args": [
+          "--verify=0",
+          "--scenario=frozen_far_moving",
+          "--archetype=multi",
+          "--far-geometry=proxy",
+          "--count=100000",
+          "--warmup=1.5",
+          "--duration=2.0",
+          "--min-samples=5",
+          "--max-duration=10.0",
+          "--commit=fc03b61",
+          "--trial=1"
+        ],
+        "viewport_size": [
+          1280,
+          720
+        ],
+        "window_mode": 0,
+        "window_size": [
+          1280,
+          720
+        ]
+      },
+      "renderer": {
+        "adapter": "AMD Radeon (TM) R5 M330",
+        "adapter_type": 2,
+        "api_version": "1.2.170",
+        "driver": "vulkan",
+        "method": "forward_plus",
+        "vendor": "AMD"
+      },
+      "settings": {
+        "directional_shadow_size_setting": 4096,
+        "environment": {
+          "ambient_energy": 0.65,
+          "background": "solid (0.02, 0.03, 0.05, 1.0)",
+          "fog": false,
+          "glow": false,
+          "sdfgi": false,
+          "ssao": false,
+          "ssil": false
+        },
+        "max_fps": 0,
+        "max_physics_steps_per_frame": 8,
+        "msaa_2d": 0,
+        "msaa_3d": 0,
+        "physics_ticks_per_second": 60,
+        "resolution_actual": [
+          1280,
+          720
+        ],
+        "resolution_expected": [
+          1280,
+          720
+        ],
+        "scaling_3d_mode": 0,
+        "scaling_3d_scale": 1.0,
+        "screen_space_aa": 0,
+        "shadow_enabled": false,
+        "shadow_note": "Benchmark sun has shadow_enabled=false; no other shadow-casting lights.",
+        "soft_shadow_filter_quality_setting": 2,
+        "use_debanding": false,
+        "use_taa": false,
+        "viewport_measure_render_time": true,
+        "vsync_disabled": true,
+        "vsync_mode": 0
+      },
+      "workload_meta": {
+        "setup_total_ms": 2098.715,
+        "setup_tick_ms": 148.334,
+        "spawn_ms": 1880.766,
+        "motion_mode": "all_far_moving",
+        "moving_entities_assigned": 100000,
+        "moving_far_candidate_count": 100000,
+        "motion_horizon_seconds": 12.5,
+        "simulation_ticks_executed": 59
+      }
+    },
+    {
+      "backend_label": "forward_plus (vulkan)",
+      "backend": "forward_plus",
+      "render_method": "forward_plus",
+      "commit": "fc03b61",
+      "far_geometry": "proxy",
+      "count": 100000,
+      "archetype": "multi",
+      "scenario": "frozen_far_sparse",
+      "trials_requested": 1,
+      "trials_ok": 1,
+      "trial_numbers": [
+        1
+      ],
+      "gpu_available": true,
+      "proxy_verified": true,
+      "metrics": {
+        "samples": {
+          "median": 34,
+          "range": [
+            34,
+            34
+          ],
+          "per_trial": [
+            34
+          ]
+        },
+        "measurement_s": {
+          "median": 2.015076,
+          "range": [
+            2.015076,
+            2.015076
+          ],
+          "per_trial": [
+            2.015076
+          ]
+        },
+        "warmup_s": {
+          "median": 1.508431,
+          "range": [
+            1.508431,
+            1.508431
+          ],
+          "per_trial": [
+            1.508431
+          ]
+        },
+        "register_ms": {
+          "median": 2.391,
+          "range": [
+            2.391,
+            2.391
+          ],
+          "per_trial": [
+            2.391
+          ]
+        },
+        "spawn_ms": {
+          "median": 1326.297,
+          "range": [
+            1326.297,
+            1326.297
+          ],
+          "per_trial": [
+            1326.297
+          ]
+        },
+        "setup_tick_ms": {
+          "median": 146.751,
+          "range": [
+            146.751,
+            146.751
+          ],
+          "per_trial": [
+            146.751
+          ]
+        },
+        "setup_total_ms": {
+          "median": 1551.058,
+          "range": [
+            1551.058,
+            1551.058
+          ],
+          "per_trial": [
+            1551.058
+          ]
+        },
+        "average_fps": {
+          "median": 16.8728127375841,
+          "range": [
+            16.8728127375841,
+            16.8728127375841
+          ],
+          "per_trial": [
+            16.8728127375841
+          ]
+        },
+        "one_percent_low_fps": {
+          "median": 10.1772883632885,
+          "range": [
+            10.1772883632885,
+            10.1772883632885
+          ],
+          "per_trial": [
+            10.1772883632885
+          ]
+        },
+        "frame_mean_ms": {
+          "median": 59.2669411764706,
+          "range": [
+            59.2669411764706,
+            59.2669411764706
+          ],
+          "per_trial": [
+            59.2669411764706
+          ]
+        },
+        "frame_p50_ms": {
+          "median": 58.861,
+          "range": [
+            58.861,
+            58.861
+          ],
+          "per_trial": [
+            58.861
+          ]
+        },
+        "frame_p95_ms": {
+          "median": 65.459,
+          "range": [
+            65.459,
+            65.459
+          ],
+          "per_trial": [
+            65.459
+          ]
+        },
+        "frame_p99_ms": {
+          "median": 98.258,
+          "range": [
+            98.258,
+            98.258
+          ],
+          "per_trial": [
+            98.258
+          ]
+        },
+        "frame_max_ms": {
+          "median": 98.258,
+          "range": [
+            98.258,
+            98.258
+          ],
+          "per_trial": [
+            98.258
+          ]
+        },
+        "cpu_mean_ms": {
+          "median": 18.2924705877514,
+          "range": [
+            18.2924705877514,
+            18.2924705877514
+          ],
+          "per_trial": [
+            18.2924705877514
+          ]
+        },
+        "cpu_p50_ms": {
+          "median": 19.4919999887943,
+          "range": [
+            19.4919999887943,
+            19.4919999887943
+          ],
+          "per_trial": [
+            19.4919999887943
+          ]
+        },
+        "cpu_p95_ms": {
+          "median": 23.0579999747276,
+          "range": [
+            23.0579999747276,
+            23.0579999747276
+          ],
+          "per_trial": [
+            23.0579999747276
+          ]
+        },
+        "cpu_p99_ms": {
+          "median": 34.1429999983311,
+          "range": [
+            34.1429999983311,
+            34.1429999983311
+          ],
+          "per_trial": [
+            34.1429999983311
+          ]
+        },
+        "cpu_max_ms": {
+          "median": 34.1429999983311,
+          "range": [
+            34.1429999983311,
+            34.1429999983311
+          ],
+          "per_trial": [
+            34.1429999983311
+          ]
+        },
+        "cpu_process_mean_ms": {
+          "median": 17.8245,
+          "range": [
+            17.8245,
+            17.8245
+          ],
+          "per_trial": [
+            17.8245
+          ]
+        },
+        "cpu_render_mean_ms": {
+          "median": 0.467970587751445,
+          "range": [
+            0.467970587751445,
+            0.467970587751445
+          ],
+          "per_trial": [
+            0.467970587751445
+          ]
+        },
+        "sim_cpu_mean_ms": {
+          "median": 17.6616764705882,
+          "range": [
+            17.6616764705882,
+            17.6616764705882
+          ],
+          "per_trial": [
+            17.6616764705882
+          ]
+        },
+        "sim_ticks_mean": {
+          "median": 1.76470588235294,
+          "range": [
+            1.76470588235294,
+            1.76470588235294
+          ],
+          "per_trial": [
+            1.76470588235294
+          ]
+        },
+        "gpu_mean_ms": {
+          "median": 47.5371765809901,
+          "range": [
+            47.5371765809901,
+            47.5371765809901
+          ],
+          "per_trial": [
+            47.5371765809901
+          ]
+        },
+        "gpu_p50_ms": {
+          "median": 47.2709999084473,
+          "range": [
+            47.2709999084473,
+            47.2709999084473
+          ],
+          "per_trial": [
+            47.2709999084473
+          ]
+        },
+        "gpu_p95_ms": {
+          "median": 48.3470001220703,
+          "range": [
+            48.3470001220703,
+            48.3470001220703
+          ],
+          "per_trial": [
+            48.3470001220703
+          ]
+        },
+        "gpu_p99_ms": {
+          "median": 48.3470001220703,
+          "range": [
+            48.3470001220703,
+            48.3470001220703
+          ],
+          "per_trial": [
+            48.3470001220703
+          ]
+        },
+        "gpu_max_ms": {
+          "median": 48.3470001220703,
+          "range": [
+            48.3470001220703,
+            48.3470001220703
+          ],
+          "per_trial": [
+            48.3470001220703
+          ]
+        }
+      },
+      "counts": {
+        "active": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        },
+        "frozen": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "frozen_outside_far": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        },
+        "far_visual": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "total": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "active_meshes": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        },
+        "visible_mm_layers": {
+          "median": 2,
+          "range": [
+            2,
+            2
+          ],
+          "per_trial": [
+            2
+          ]
+        },
+        "mm_layers_total": {
+          "median": 2,
+          "range": [
+            2,
+            2
+          ],
+          "per_trial": [
+            2
+          ]
+        },
+        "visible_mm_instances": {
+          "median": 200000,
+          "range": [
+            200000,
+            200000
+          ],
+          "per_trial": [
+            200000
+          ]
+        },
+        "rendered_instances": {
+          "median": 200000,
+          "range": [
+            200000,
+            200000
+          ],
+          "per_trial": [
+            200000
+          ]
+        },
+        "visible_scene_objects": {
+          "median": 2,
+          "range": [
+            2,
+            2
+          ],
+          "per_trial": [
+            2
+          ]
+        },
+        "draw_calls": {
+          "median": 3,
+          "range": [
+            3,
+            3
+          ],
+          "per_trial": [
+            3
+          ]
+        },
+        "primitives": {
+          "median": 8200000,
+          "range": [
+            8200000,
+            8200000
+          ],
+          "per_trial": [
+            8200000
+          ]
+        },
+        "expected_primitives": {
+          "median": 8200000,
+          "range": [
+            8200000,
+            8200000
+          ],
+          "per_trial": [
+            8200000
+          ]
+        },
+        "renderer_objects_monitor": {
+          "median": 3,
+          "range": [
+            3,
+            3
+          ],
+          "per_trial": [
+            3
+          ]
+        },
+        "active_primitives_per_entity": {
+          "median": 4228,
+          "range": [
+            4228,
+            4228
+          ],
+          "per_trial": [
+            4228
+          ]
+        },
+        "far_primitives_per_entity": {
+          "median": 82,
+          "range": [
+            82,
+            82
+          ],
+          "per_trial": [
+            82
+          ]
+        },
+        "proxy_configured_layers": {
+          "median": 2,
+          "range": [
+            2,
+            2
+          ],
+          "per_trial": [
+            2
+          ]
+        },
+        "proxy_verified_layers": {
+          "median": 2,
+          "range": [
+            2,
+            2
+          ],
+          "per_trial": [
+            2
+          ]
+        }
+      },
+      "memory": {
+        "static_end_bytes": {
+          "median": 104653810,
+          "range": [
+            104653810,
+            104653810
+          ],
+          "per_trial": [
+            104653810
+          ]
+        },
+        "static_delta_bytes": {
+          "median": 55162190,
+          "range": [
+            55162190,
+            55162190
+          ],
+          "per_trial": [
+            55162190
+          ]
+        },
+        "static_peak_bytes": {
+          "median": 104653926,
+          "range": [
+            104653926,
+            104653926
+          ],
+          "per_trial": [
+            104653926
+          ]
+        },
+        "video_bytes": {
+          "median": 112817024,
+          "range": [
+            112817024,
+            112817024
+          ],
+          "per_trial": [
+            112817024
+          ]
+        },
+        "video_delta_bytes": {
+          "median": 102265968,
+          "range": [
+            102265968,
+            102265968
+          ],
+          "per_trial": [
+            102265968
+          ]
+        },
+        "node_count": {
+          "median": 9,
+          "range": [
+            9,
+            9
+          ],
+          "per_trial": [
+            9
+          ]
+        },
+        "object_count": {
+          "median": 1529,
+          "range": [
+            1529,
+            1529
+          ],
+          "per_trial": [
+            1529
+          ]
+        },
+        "orphan_node_count": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        }
+      },
+      "trial_values": [
+        {
+          "trial": 1,
+          "wall_s": 9.437164699993446,
+          "samples": 34,
+          "measurement_s": 2.015076,
+          "warmup_s": 1.508431,
+          "register_ms": 2.391,
+          "spawn_ms": 1326.297,
+          "setup_tick_ms": 146.751,
+          "setup_total_ms": 1551.058,
+          "average_fps": 16.8728127375841,
+          "one_percent_low_fps": 10.1772883632885,
+          "frame_mean_ms": 59.2669411764706,
+          "frame_p50_ms": 58.861,
+          "frame_p95_ms": 65.459,
+          "frame_p99_ms": 98.258,
+          "frame_max_ms": 98.258,
+          "cpu_mean_ms": 18.2924705877514,
+          "cpu_p50_ms": 19.4919999887943,
+          "cpu_p95_ms": 23.0579999747276,
+          "cpu_p99_ms": 34.1429999983311,
+          "cpu_max_ms": 34.1429999983311,
+          "cpu_process_mean_ms": 17.8245,
+          "cpu_render_mean_ms": 0.467970587751445,
+          "sim_cpu_mean_ms": 17.6616764705882,
+          "sim_ticks_mean": 1.76470588235294,
+          "gpu_mean_ms": 47.5371765809901,
+          "gpu_p50_ms": 47.2709999084473,
+          "gpu_p95_ms": 48.3470001220703,
+          "gpu_p99_ms": 48.3470001220703,
+          "gpu_max_ms": 48.3470001220703
+        }
+      ],
+      "errors": [],
+      "warnings": [],
+      "failed_runs": [],
+      "static_delta_mb": {
+        "median": 52.60676383972168
+      },
+      "video_delta_mb": {
+        "median": 97.52842712402344
+      },
+      "environment": {
+        "cmdline_args": [
+          "--script",
+          "res://test/rendered_benchmark.gd"
+        ],
+        "cpu": "AMD A9-9420 RADEON R5, 5 COMPUTE CORES 2C+3G",
+        "display_server": "Windows",
+        "godot_version": "4.7.2-stable (official)",
+        "godot_version_info": {
+          "build": "official",
+          "hash": "ed1daf0bf001b61586d9930840f2f1394092c079",
+          "hex": 263938,
+          "major": 4,
+          "minor": 7,
+          "patch": 2,
+          "status": "stable",
+          "string": "4.7.2-stable (official)",
+          "timestamp": 0
+        },
+        "logical_cores": 2,
+        "memory_info": {
+          "available": 14877671424,
+          "free": 1747009536,
+          "physical": 8017076224,
+          "stack": 8388608
+        },
+        "os": "Windows",
+        "os_version": "10.0.19045",
+        "renderer": {
+          "adapter": "AMD Radeon (TM) R5 M330",
+          "adapter_type": 2,
+          "api_version": "1.2.170",
+          "driver": "vulkan",
+          "method": "forward_plus",
+          "vendor": "AMD"
+        },
+        "screen_size": [
+          1366,
+          768
+        ],
+        "user_args": [
+          "--verify=0",
+          "--scenario=frozen_far_sparse",
+          "--archetype=multi",
+          "--far-geometry=proxy",
+          "--count=100000",
+          "--warmup=1.5",
+          "--duration=2.0",
+          "--min-samples=5",
+          "--max-duration=10.0",
+          "--commit=fc03b61",
+          "--trial=1"
+        ],
+        "viewport_size": [
+          1280,
+          720
+        ],
+        "window_mode": 0,
+        "window_size": [
+          1280,
+          720
+        ]
+      },
+      "renderer": {
+        "adapter": "AMD Radeon (TM) R5 M330",
+        "adapter_type": 2,
+        "api_version": "1.2.170",
+        "driver": "vulkan",
+        "method": "forward_plus",
+        "vendor": "AMD"
+      },
+      "settings": {
+        "directional_shadow_size_setting": 4096,
+        "environment": {
+          "ambient_energy": 0.65,
+          "background": "solid (0.02, 0.03, 0.05, 1.0)",
+          "fog": false,
+          "glow": false,
+          "sdfgi": false,
+          "ssao": false,
+          "ssil": false
+        },
+        "max_fps": 0,
+        "max_physics_steps_per_frame": 8,
+        "msaa_2d": 0,
+        "msaa_3d": 0,
+        "physics_ticks_per_second": 60,
+        "resolution_actual": [
+          1280,
+          720
+        ],
+        "resolution_expected": [
+          1280,
+          720
+        ],
+        "scaling_3d_mode": 0,
+        "scaling_3d_scale": 1.0,
+        "screen_space_aa": 0,
+        "shadow_enabled": false,
+        "shadow_note": "Benchmark sun has shadow_enabled=false; no other shadow-casting lights.",
+        "soft_shadow_filter_quality_setting": 2,
+        "use_debanding": false,
+        "use_taa": false,
+        "viewport_measure_render_time": true,
+        "vsync_disabled": true,
+        "vsync_mode": 0
+      },
+      "workload_meta": {
+        "setup_total_ms": 1551.058,
+        "setup_tick_ms": 146.751,
+        "spawn_ms": 1326.297,
+        "motion_mode": "sparse_far_1_percent",
+        "moving_entities_assigned": 1000,
+        "moving_far_candidate_count": 100000,
+        "motion_horizon_seconds": 12.5,
+        "simulation_ticks_executed": 103
+      }
+    },
+    {
+      "backend_label": "forward_plus (vulkan)",
+      "backend": "forward_plus",
+      "render_method": "forward_plus",
+      "commit": "fc03b61",
+      "far_geometry": "proxy",
+      "count": 100000,
+      "archetype": "single",
+      "scenario": "frozen_far",
+      "trials_requested": 1,
+      "trials_ok": 1,
+      "trial_numbers": [
+        1
+      ],
+      "gpu_available": true,
+      "proxy_verified": true,
+      "metrics": {
+        "samples": {
+          "median": 39,
+          "range": [
+            39,
+            39
+          ],
+          "per_trial": [
+            39
+          ]
+        },
+        "measurement_s": {
+          "median": 2.021197,
+          "range": [
+            2.021197,
+            2.021197
+          ],
+          "per_trial": [
+            2.021197
+          ]
+        },
+        "warmup_s": {
+          "median": 1.538578,
+          "range": [
+            1.538578,
+            1.538578
+          ],
+          "per_trial": [
+            1.538578
+          ]
+        },
+        "register_ms": {
+          "median": 0.433,
+          "range": [
+            0.433,
+            0.433
+          ],
+          "per_trial": [
+            0.433
+          ]
+        },
+        "spawn_ms": {
+          "median": 707.846,
+          "range": [
+            707.846,
+            707.846
+          ],
+          "per_trial": [
+            707.846
+          ]
+        },
+        "setup_tick_ms": {
+          "median": 44.637,
+          "range": [
+            44.637,
+            44.637
+          ],
+          "per_trial": [
+            44.637
+          ]
+        },
+        "setup_total_ms": {
+          "median": 840.79,
+          "range": [
+            840.79,
+            840.79
+          ],
+          "per_trial": [
+            840.79
+          ]
+        },
+        "average_fps": {
+          "median": 19.2954966784534,
+          "range": [
+            19.2954966784534,
+            19.2954966784534
+          ],
+          "per_trial": [
+            19.2954966784534
+          ]
+        },
+        "one_percent_low_fps": {
+          "median": 15.7646650796904,
+          "range": [
+            15.7646650796904,
+            15.7646650796904
+          ],
+          "per_trial": [
+            15.7646650796904
+          ]
+        },
+        "frame_mean_ms": {
+          "median": 51.8255641025641,
+          "range": [
+            51.8255641025641,
+            51.8255641025641
+          ],
+          "per_trial": [
+            51.8255641025641
+          ]
+        },
+        "frame_p50_ms": {
+          "median": 51.443,
+          "range": [
+            51.443,
+            51.443
+          ],
+          "per_trial": [
+            51.443
+          ]
+        },
+        "frame_p95_ms": {
+          "median": 52.914,
+          "range": [
+            52.914,
+            52.914
+          ],
+          "per_trial": [
+            52.914
+          ]
+        },
+        "frame_p99_ms": {
+          "median": 63.433,
+          "range": [
+            63.433,
+            63.433
+          ],
+          "per_trial": [
+            63.433
+          ]
+        },
+        "frame_max_ms": {
+          "median": 63.433,
+          "range": [
+            63.433,
+            63.433
+          ],
+          "per_trial": [
+            63.433
+          ]
+        },
+        "cpu_mean_ms": {
+          "median": 4.93756410089517,
+          "range": [
+            4.93756410089517,
+            4.93756410089517
+          ],
+          "per_trial": [
+            4.93756410089517
+          ]
+        },
+        "cpu_p50_ms": {
+          "median": 5.71999998688698,
+          "range": [
+            5.71999998688698,
+            5.71999998688698
+          ],
+          "per_trial": [
+            5.71999998688698
+          ]
+        },
+        "cpu_p95_ms": {
+          "median": 7.21199998044968,
+          "range": [
+            7.21199998044968,
+            7.21199998044968
+          ],
+          "per_trial": [
+            7.21199998044968
+          ]
+        },
+        "cpu_p99_ms": {
+          "median": 8.02799999690056,
+          "range": [
+            8.02799999690056,
+            8.02799999690056
+          ],
+          "per_trial": [
+            8.02799999690056
+          ]
+        },
+        "cpu_max_ms": {
+          "median": 8.02799999690056,
+          "range": [
+            8.02799999690056,
+            8.02799999690056
+          ],
+          "per_trial": [
+            8.02799999690056
+          ]
+        },
+        "cpu_process_mean_ms": {
+          "median": 4.46610256410256,
+          "range": [
+            4.46610256410256,
+            4.46610256410256
+          ],
+          "per_trial": [
+            4.46610256410256
+          ]
+        },
+        "cpu_render_mean_ms": {
+          "median": 0.471461536792608,
+          "range": [
+            0.471461536792608,
+            0.471461536792608
+          ],
+          "per_trial": [
+            0.471461536792608
+          ]
+        },
+        "sim_cpu_mean_ms": {
+          "median": 4.32323076923077,
+          "range": [
+            4.32323076923077,
+            4.32323076923077
+          ],
+          "per_trial": [
+            4.32323076923077
+          ]
+        },
+        "sim_ticks_mean": {
+          "median": 1.56410256410256,
+          "range": [
+            1.56410256410256,
+            1.56410256410256
+          ],
+          "per_trial": [
+            1.56410256410256
+          ]
+        },
+        "gpu_mean_ms": {
+          "median": 49.0364871880947,
+          "range": [
+            49.0364871880947,
+            49.0364871880947
+          ],
+          "per_trial": [
+            49.0364871880947
+          ]
+        },
+        "gpu_p50_ms": {
+          "median": 48.826000213623,
+          "range": [
+            48.826000213623,
+            48.826000213623
+          ],
+          "per_trial": [
+            48.826000213623
+          ]
+        },
+        "gpu_p95_ms": {
+          "median": 50.0,
+          "range": [
+            50.0,
+            50.0
+          ],
+          "per_trial": [
+            50.0
+          ]
+        },
+        "gpu_p99_ms": {
+          "median": 50.0099983215332,
+          "range": [
+            50.0099983215332,
+            50.0099983215332
+          ],
+          "per_trial": [
+            50.0099983215332
+          ]
+        },
+        "gpu_max_ms": {
+          "median": 50.0099983215332,
+          "range": [
+            50.0099983215332,
+            50.0099983215332
+          ],
+          "per_trial": [
+            50.0099983215332
+          ]
+        }
+      },
+      "counts": {
+        "active": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        },
+        "frozen": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "frozen_outside_far": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        },
+        "far_visual": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "total": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "active_meshes": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        },
+        "visible_mm_layers": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        },
+        "mm_layers_total": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        },
+        "visible_mm_instances": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "rendered_instances": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "visible_scene_objects": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        },
+        "draw_calls": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        },
+        "primitives": {
+          "median": 8000000,
+          "range": [
+            8000000,
+            8000000
+          ],
+          "per_trial": [
+            8000000
+          ]
+        },
+        "expected_primitives": {
+          "median": 8000000,
+          "range": [
+            8000000,
+            8000000
+          ],
+          "per_trial": [
+            8000000
+          ]
+        },
+        "renderer_objects_monitor": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        },
+        "active_primitives_per_entity": {
+          "median": 4224,
+          "range": [
+            4224,
+            4224
+          ],
+          "per_trial": [
+            4224
+          ]
+        },
+        "far_primitives_per_entity": {
+          "median": 80,
+          "range": [
+            80,
+            80
+          ],
+          "per_trial": [
+            80
+          ]
+        },
+        "proxy_configured_layers": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        },
+        "proxy_verified_layers": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        }
+      },
+      "memory": {
+        "static_end_bytes": {
+          "median": 79538559,
+          "range": [
+            79538559,
+            79538559
+          ],
+          "per_trial": [
+            79538559
+          ]
+        },
+        "static_delta_bytes": {
+          "median": 30046987,
+          "range": [
+            30046987,
+            30046987
+          ],
+          "per_trial": [
+            30046987
+          ]
+        },
+        "static_peak_bytes": {
+          "median": 79538675,
+          "range": [
+            79538675,
+            79538675
+          ],
+          "per_trial": [
+            79538675
+          ]
+        },
+        "video_bytes": {
+          "median": 49641248,
+          "range": [
+            49641248,
+            49641248
+          ],
+          "per_trial": [
+            49641248
+          ]
+        },
+        "video_delta_bytes": {
+          "median": 39087632,
+          "range": [
+            39087632,
+            39087632
+          ],
+          "per_trial": [
+            39087632
+          ]
+        },
+        "node_count": {
+          "median": 8,
+          "range": [
+            8,
+            8
+          ],
+          "per_trial": [
+            8
+          ]
+        },
+        "object_count": {
+          "median": 1516,
+          "range": [
+            1516,
+            1516
+          ],
+          "per_trial": [
+            1516
+          ]
+        },
+        "orphan_node_count": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        }
+      },
+      "trial_values": [
+        {
+          "trial": 1,
+          "wall_s": 7.632480800006306,
+          "samples": 39,
+          "measurement_s": 2.021197,
+          "warmup_s": 1.538578,
+          "register_ms": 0.433,
+          "spawn_ms": 707.846,
+          "setup_tick_ms": 44.637,
+          "setup_total_ms": 840.79,
+          "average_fps": 19.2954966784534,
+          "one_percent_low_fps": 15.7646650796904,
+          "frame_mean_ms": 51.8255641025641,
+          "frame_p50_ms": 51.443,
+          "frame_p95_ms": 52.914,
+          "frame_p99_ms": 63.433,
+          "frame_max_ms": 63.433,
+          "cpu_mean_ms": 4.93756410089517,
+          "cpu_p50_ms": 5.71999998688698,
+          "cpu_p95_ms": 7.21199998044968,
+          "cpu_p99_ms": 8.02799999690056,
+          "cpu_max_ms": 8.02799999690056,
+          "cpu_process_mean_ms": 4.46610256410256,
+          "cpu_render_mean_ms": 0.471461536792608,
+          "sim_cpu_mean_ms": 4.32323076923077,
+          "sim_ticks_mean": 1.56410256410256,
+          "gpu_mean_ms": 49.0364871880947,
+          "gpu_p50_ms": 48.826000213623,
+          "gpu_p95_ms": 50.0,
+          "gpu_p99_ms": 50.0099983215332,
+          "gpu_max_ms": 50.0099983215332
+        }
+      ],
+      "errors": [],
+      "warnings": [],
+      "failed_runs": [],
+      "static_delta_mb": {
+        "median": 28.65503978729248
+      },
+      "video_delta_mb": {
+        "median": 37.27687072753906
+      },
+      "environment": {
+        "cmdline_args": [
+          "--script",
+          "res://test/rendered_benchmark.gd"
+        ],
+        "cpu": "AMD A9-9420 RADEON R5, 5 COMPUTE CORES 2C+3G",
+        "display_server": "Windows",
+        "godot_version": "4.7.2-stable (official)",
+        "godot_version_info": {
+          "build": "official",
+          "hash": "ed1daf0bf001b61586d9930840f2f1394092c079",
+          "hex": 263938,
+          "major": 4,
+          "minor": 7,
+          "patch": 2,
+          "status": "stable",
+          "string": "4.7.2-stable (official)",
+          "timestamp": 0
+        },
+        "logical_cores": 2,
+        "memory_info": {
+          "available": 14877671424,
+          "free": 1786298368,
+          "physical": 8017076224,
+          "stack": 8388608
+        },
+        "os": "Windows",
+        "os_version": "10.0.19045",
+        "renderer": {
+          "adapter": "AMD Radeon (TM) R5 M330",
+          "adapter_type": 2,
+          "api_version": "1.2.170",
+          "driver": "vulkan",
+          "method": "forward_plus",
+          "vendor": "AMD"
+        },
+        "screen_size": [
+          1366,
+          768
+        ],
+        "user_args": [
+          "--verify=0",
+          "--scenario=frozen_far",
+          "--archetype=single",
+          "--far-geometry=proxy",
+          "--count=100000",
+          "--warmup=1.5",
+          "--duration=2.0",
+          "--min-samples=5",
+          "--max-duration=10.0",
+          "--commit=fc03b61",
+          "--trial=1"
+        ],
+        "viewport_size": [
+          1280,
+          720
+        ],
+        "window_mode": 0,
+        "window_size": [
+          1280,
+          720
+        ]
+      },
+      "renderer": {
+        "adapter": "AMD Radeon (TM) R5 M330",
+        "adapter_type": 2,
+        "api_version": "1.2.170",
+        "driver": "vulkan",
+        "method": "forward_plus",
+        "vendor": "AMD"
+      },
+      "settings": {
+        "directional_shadow_size_setting": 4096,
+        "environment": {
+          "ambient_energy": 0.65,
+          "background": "solid (0.02, 0.03, 0.05, 1.0)",
+          "fog": false,
+          "glow": false,
+          "sdfgi": false,
+          "ssao": false,
+          "ssil": false
+        },
+        "max_fps": 0,
+        "max_physics_steps_per_frame": 8,
+        "msaa_2d": 0,
+        "msaa_3d": 0,
+        "physics_ticks_per_second": 60,
+        "resolution_actual": [
+          1280,
+          720
+        ],
+        "resolution_expected": [
+          1280,
+          720
+        ],
+        "scaling_3d_mode": 0,
+        "scaling_3d_scale": 1.0,
+        "screen_space_aa": 0,
+        "shadow_enabled": false,
+        "shadow_note": "Benchmark sun has shadow_enabled=false; no other shadow-casting lights.",
+        "soft_shadow_filter_quality_setting": 2,
+        "use_debanding": false,
+        "use_taa": false,
+        "viewport_measure_render_time": true,
+        "vsync_disabled": true,
+        "vsync_mode": 0
+      },
+      "workload_meta": {
+        "setup_total_ms": 840.79,
+        "setup_tick_ms": 44.637,
+        "spawn_ms": 707.846,
+        "motion_mode": "static",
+        "moving_entities_assigned": 0,
+        "moving_far_candidate_count": 100000,
+        "motion_horizon_seconds": 12.5,
+        "simulation_ticks_executed": 105
+      }
+    },
+    {
+      "backend_label": "forward_plus (vulkan)",
+      "backend": "forward_plus",
+      "render_method": "forward_plus",
+      "commit": "fc03b61",
+      "far_geometry": "proxy",
+      "count": 100000,
+      "archetype": "single",
+      "scenario": "frozen_far_moving",
+      "trials_requested": 1,
+      "trials_ok": 1,
+      "trial_numbers": [
+        1
+      ],
+      "gpu_available": true,
+      "proxy_verified": true,
+      "metrics": {
+        "samples": {
+          "median": 11,
+          "range": [
+            11,
+            11
+          ],
+          "per_trial": [
+            11
+          ]
+        },
+        "measurement_s": {
+          "median": 2.004747,
+          "range": [
+            2.004747,
+            2.004747
+          ],
+          "per_trial": [
+            2.004747
+          ]
+        },
+        "warmup_s": {
+          "median": 1.591561,
+          "range": [
+            1.591561,
+            1.591561
+          ],
+          "per_trial": [
+            1.591561
+          ]
+        },
+        "register_ms": {
+          "median": 0.592,
+          "range": [
+            0.592,
+            0.592
+          ],
+          "per_trial": [
+            0.592
+          ]
+        },
+        "spawn_ms": {
+          "median": 1931.802,
+          "range": [
+            1931.802,
+            1931.802
+          ],
+          "per_trial": [
+            1931.802
+          ]
+        },
+        "setup_tick_ms": {
+          "median": 77.465,
+          "range": [
+            77.465,
+            77.465
+          ],
+          "per_trial": [
+            77.465
+          ]
+        },
+        "setup_total_ms": {
+          "median": 2158.662,
+          "range": [
+            2158.662,
+            2158.662
+          ],
+          "per_trial": [
+            2158.662
+          ]
+        },
+        "average_fps": {
+          "median": 5.48697666089537,
+          "range": [
+            5.48697666089537,
+            5.48697666089537
+          ],
+          "per_trial": [
+            5.48697666089537
+          ]
+        },
+        "one_percent_low_fps": {
+          "median": 4.48412395912273,
+          "range": [
+            4.48412395912273,
+            4.48412395912273
+          ],
+          "per_trial": [
+            4.48412395912273
+          ]
+        },
+        "frame_mean_ms": {
+          "median": 182.249727272727,
+          "range": [
+            182.249727272727,
+            182.249727272727
+          ],
+          "per_trial": [
+            182.249727272727
+          ]
+        },
+        "frame_p50_ms": {
+          "median": 174.685,
+          "range": [
+            174.685,
+            174.685
+          ],
+          "per_trial": [
+            174.685
+          ]
+        },
+        "frame_p95_ms": {
+          "median": 223.009,
+          "range": [
+            223.009,
+            223.009
+          ],
+          "per_trial": [
+            223.009
+          ]
+        },
+        "frame_p99_ms": {
+          "median": 223.009,
+          "range": [
+            223.009,
+            223.009
+          ],
+          "per_trial": [
+            223.009
+          ]
+        },
+        "frame_max_ms": {
+          "median": 223.009,
+          "range": [
+            223.009,
+            223.009
+          ],
+          "per_trial": [
+            223.009
+          ]
+        },
+        "cpu_mean_ms": {
+          "median": 174.720454547449,
+          "range": [
+            174.720454547449,
+            174.720454547449
+          ],
+          "per_trial": [
+            174.720454547449
+          ]
+        },
+        "cpu_p50_ms": {
+          "median": 172.032000013351,
+          "range": [
+            172.032000013351,
+            172.032000013351
+          ],
+          "per_trial": [
+            172.032000013351
+          ]
+        },
+        "cpu_p95_ms": {
+          "median": 190.280999987602,
+          "range": [
+            190.280999987602,
+            190.280999987602
+          ],
+          "per_trial": [
+            190.280999987602
+          ]
+        },
+        "cpu_p99_ms": {
+          "median": 190.280999987602,
+          "range": [
+            190.280999987602,
+            190.280999987602
+          ],
+          "per_trial": [
+            190.280999987602
+          ]
+        },
+        "cpu_max_ms": {
+          "median": 190.280999987602,
+          "range": [
+            190.280999987602,
+            190.280999987602
+          ],
+          "per_trial": [
+            190.280999987602
+          ]
+        },
+        "cpu_process_mean_ms": {
+          "median": 174.304363636364,
+          "range": [
+            174.304363636364,
+            174.304363636364
+          ],
+          "per_trial": [
+            174.304363636364
+          ]
+        },
+        "cpu_render_mean_ms": {
+          "median": 0.416090911084955,
+          "range": [
+            0.416090911084955,
+            0.416090911084955
+          ],
+          "per_trial": [
+            0.416090911084955
+          ]
+        },
+        "sim_cpu_mean_ms": {
+          "median": 174.156909090909,
+          "range": [
+            174.156909090909,
+            174.156909090909
+          ],
+          "per_trial": [
+            174.156909090909
+          ]
+        },
+        "sim_ticks_mean": {
+          "median": 4.0,
+          "range": [
+            4.0,
+            4.0
+          ],
+          "per_trial": [
+            4.0
+          ]
+        },
+        "gpu_mean_ms": {
+          "median": 43.7792725996538,
+          "range": [
+            43.7792725996538,
+            43.7792725996538
+          ],
+          "per_trial": [
+            43.7792725996538
+          ]
+        },
+        "gpu_p50_ms": {
+          "median": 41.7159996032715,
+          "range": [
+            41.7159996032715,
+            41.7159996032715
+          ],
+          "per_trial": [
+            41.7159996032715
+          ]
+        },
+        "gpu_p95_ms": {
+          "median": 50.6230010986328,
+          "range": [
+            50.6230010986328,
+            50.6230010986328
+          ],
+          "per_trial": [
+            50.6230010986328
+          ]
+        },
+        "gpu_p99_ms": {
+          "median": 50.6230010986328,
+          "range": [
+            50.6230010986328,
+            50.6230010986328
+          ],
+          "per_trial": [
+            50.6230010986328
+          ]
+        },
+        "gpu_max_ms": {
+          "median": 50.6230010986328,
+          "range": [
+            50.6230010986328,
+            50.6230010986328
+          ],
+          "per_trial": [
+            50.6230010986328
+          ]
+        }
+      },
+      "counts": {
+        "active": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        },
+        "frozen": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "frozen_outside_far": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        },
+        "far_visual": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "total": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "active_meshes": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        },
+        "visible_mm_layers": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        },
+        "mm_layers_total": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        },
+        "visible_mm_instances": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "rendered_instances": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "visible_scene_objects": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        },
+        "draw_calls": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        },
+        "primitives": {
+          "median": 8000000,
+          "range": [
+            8000000,
+            8000000
+          ],
+          "per_trial": [
+            8000000
+          ]
+        },
+        "expected_primitives": {
+          "median": 8000000,
+          "range": [
+            8000000,
+            8000000
+          ],
+          "per_trial": [
+            8000000
+          ]
+        },
+        "renderer_objects_monitor": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        },
+        "active_primitives_per_entity": {
+          "median": 4224,
+          "range": [
+            4224,
+            4224
+          ],
+          "per_trial": [
+            4224
+          ]
+        },
+        "far_primitives_per_entity": {
+          "median": 80,
+          "range": [
+            80,
+            80
+          ],
+          "per_trial": [
+            80
+          ]
+        },
+        "proxy_configured_layers": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        },
+        "proxy_verified_layers": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        }
+      },
+      "memory": {
+        "static_end_bytes": {
+          "median": 79541120,
+          "range": [
+            79541120,
+            79541120
+          ],
+          "per_trial": [
+            79541120
+          ]
+        },
+        "static_delta_bytes": {
+          "median": 30049492,
+          "range": [
+            30049492,
+            30049492
+          ],
+          "per_trial": [
+            30049492
+          ]
+        },
+        "static_peak_bytes": {
+          "median": 79541236,
+          "range": [
+            79541236,
+            79541236
+          ],
+          "per_trial": [
+            79541236
+          ]
+        },
+        "video_bytes": {
+          "median": 93937440,
+          "range": [
+            93937440,
+            93937440
+          ],
+          "per_trial": [
+            93937440
+          ]
+        },
+        "video_delta_bytes": {
+          "median": 83389968,
+          "range": [
+            83389968,
+            83389968
+          ],
+          "per_trial": [
+            83389968
+          ]
+        },
+        "node_count": {
+          "median": 8,
+          "range": [
+            8,
+            8
+          ],
+          "per_trial": [
+            8
+          ]
+        },
+        "object_count": {
+          "median": 1516,
+          "range": [
+            1516,
+            1516
+          ],
+          "per_trial": [
+            1516
+          ]
+        },
+        "orphan_node_count": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        }
+      },
+      "trial_values": [
+        {
+          "trial": 1,
+          "wall_s": 10.243336200001067,
+          "samples": 11,
+          "measurement_s": 2.004747,
+          "warmup_s": 1.591561,
+          "register_ms": 0.592,
+          "spawn_ms": 1931.802,
+          "setup_tick_ms": 77.465,
+          "setup_total_ms": 2158.662,
+          "average_fps": 5.48697666089537,
+          "one_percent_low_fps": 4.48412395912273,
+          "frame_mean_ms": 182.249727272727,
+          "frame_p50_ms": 174.685,
+          "frame_p95_ms": 223.009,
+          "frame_p99_ms": 223.009,
+          "frame_max_ms": 223.009,
+          "cpu_mean_ms": 174.720454547449,
+          "cpu_p50_ms": 172.032000013351,
+          "cpu_p95_ms": 190.280999987602,
+          "cpu_p99_ms": 190.280999987602,
+          "cpu_max_ms": 190.280999987602,
+          "cpu_process_mean_ms": 174.304363636364,
+          "cpu_render_mean_ms": 0.416090911084955,
+          "sim_cpu_mean_ms": 174.156909090909,
+          "sim_ticks_mean": 4.0,
+          "gpu_mean_ms": 43.7792725996538,
+          "gpu_p50_ms": 41.7159996032715,
+          "gpu_p95_ms": 50.6230010986328,
+          "gpu_p99_ms": 50.6230010986328,
+          "gpu_max_ms": 50.6230010986328
+        }
+      ],
+      "errors": [],
+      "warnings": [],
+      "failed_runs": [],
+      "static_delta_mb": {
+        "median": 28.657428741455078
+      },
+      "video_delta_mb": {
+        "median": 79.52687072753906
+      },
+      "environment": {
+        "cmdline_args": [
+          "--script",
+          "res://test/rendered_benchmark.gd"
+        ],
+        "cpu": "AMD A9-9420 RADEON R5, 5 COMPUTE CORES 2C+3G",
+        "display_server": "Windows",
+        "godot_version": "4.7.2-stable (official)",
+        "godot_version_info": {
+          "build": "official",
+          "hash": "ed1daf0bf001b61586d9930840f2f1394092c079",
+          "hex": 263938,
+          "major": 4,
+          "minor": 7,
+          "patch": 2,
+          "status": "stable",
+          "string": "4.7.2-stable (official)",
+          "timestamp": 0
+        },
+        "logical_cores": 2,
+        "memory_info": {
+          "available": 14877671424,
+          "free": 1751252992,
+          "physical": 8017076224,
+          "stack": 8388608
+        },
+        "os": "Windows",
+        "os_version": "10.0.19045",
+        "renderer": {
+          "adapter": "AMD Radeon (TM) R5 M330",
+          "adapter_type": 2,
+          "api_version": "1.2.170",
+          "driver": "vulkan",
+          "method": "forward_plus",
+          "vendor": "AMD"
+        },
+        "screen_size": [
+          1366,
+          768
+        ],
+        "user_args": [
+          "--verify=0",
+          "--scenario=frozen_far_moving",
+          "--archetype=single",
+          "--far-geometry=proxy",
+          "--count=100000",
+          "--warmup=1.5",
+          "--duration=2.0",
+          "--min-samples=5",
+          "--max-duration=10.0",
+          "--commit=fc03b61",
+          "--trial=1"
+        ],
+        "viewport_size": [
+          1280,
+          720
+        ],
+        "window_mode": 0,
+        "window_size": [
+          1280,
+          720
+        ]
+      },
+      "renderer": {
+        "adapter": "AMD Radeon (TM) R5 M330",
+        "adapter_type": 2,
+        "api_version": "1.2.170",
+        "driver": "vulkan",
+        "method": "forward_plus",
+        "vendor": "AMD"
+      },
+      "settings": {
+        "directional_shadow_size_setting": 4096,
+        "environment": {
+          "ambient_energy": 0.65,
+          "background": "solid (0.02, 0.03, 0.05, 1.0)",
+          "fog": false,
+          "glow": false,
+          "sdfgi": false,
+          "ssao": false,
+          "ssil": false
+        },
+        "max_fps": 0,
+        "max_physics_steps_per_frame": 8,
+        "msaa_2d": 0,
+        "msaa_3d": 0,
+        "physics_ticks_per_second": 60,
+        "resolution_actual": [
+          1280,
+          720
+        ],
+        "resolution_expected": [
+          1280,
+          720
+        ],
+        "scaling_3d_mode": 0,
+        "scaling_3d_scale": 1.0,
+        "screen_space_aa": 0,
+        "shadow_enabled": false,
+        "shadow_note": "Benchmark sun has shadow_enabled=false; no other shadow-casting lights.",
+        "soft_shadow_filter_quality_setting": 2,
+        "use_debanding": false,
+        "use_taa": false,
+        "viewport_measure_render_time": true,
+        "vsync_disabled": true,
+        "vsync_mode": 0
+      },
+      "workload_meta": {
+        "setup_total_ms": 2158.662,
+        "setup_tick_ms": 77.465,
+        "spawn_ms": 1931.802,
+        "motion_mode": "all_far_moving",
+        "moving_entities_assigned": 100000,
+        "moving_far_candidate_count": 100000,
+        "motion_horizon_seconds": 12.5,
+        "simulation_ticks_executed": 77
+      }
+    },
+    {
+      "backend_label": "forward_plus (vulkan)",
+      "backend": "forward_plus",
+      "render_method": "forward_plus",
+      "commit": "fc03b61",
+      "far_geometry": "proxy",
+      "count": 100000,
+      "archetype": "single",
+      "scenario": "frozen_far_sparse",
+      "trials_requested": 1,
+      "trials_ok": 1,
+      "trial_numbers": [
+        1
+      ],
+      "gpu_available": true,
+      "proxy_verified": true,
+      "metrics": {
+        "samples": {
+          "median": 36,
+          "range": [
+            36,
+            36
+          ],
+          "per_trial": [
+            36
+          ]
+        },
+        "measurement_s": {
+          "median": 2.006318,
+          "range": [
+            2.006318,
+            2.006318
+          ],
+          "per_trial": [
+            2.006318
+          ]
+        },
+        "warmup_s": {
+          "median": 1.55111,
+          "range": [
+            1.55111,
+            1.55111
+          ],
+          "per_trial": [
+            1.55111
+          ]
+        },
+        "register_ms": {
+          "median": 0.837,
+          "range": [
+            0.837,
+            0.837
+          ],
+          "per_trial": [
+            0.837
+          ]
+        },
+        "spawn_ms": {
+          "median": 1333.062,
+          "range": [
+            1333.062,
+            1333.062
+          ],
+          "per_trial": [
+            1333.062
+          ]
+        },
+        "setup_tick_ms": {
+          "median": 77.262,
+          "range": [
+            77.262,
+            77.262
+          ],
+          "per_trial": [
+            77.262
+          ]
+        },
+        "setup_total_ms": {
+          "median": 1575.394,
+          "range": [
+            1575.394,
+            1575.394
+          ],
+          "per_trial": [
+            1575.394
+          ]
+        },
+        "average_fps": {
+          "median": 17.943317061403,
+          "range": [
+            17.943317061403,
+            17.943317061403
+          ],
+          "per_trial": [
+            17.943317061403
+          ]
+        },
+        "one_percent_low_fps": {
+          "median": 12.3155742752285,
+          "range": [
+            12.3155742752285,
+            12.3155742752285
+          ],
+          "per_trial": [
+            12.3155742752285
+          ]
+        },
+        "frame_mean_ms": {
+          "median": 55.7310555555556,
+          "range": [
+            55.7310555555556,
+            55.7310555555556
+          ],
+          "per_trial": [
+            55.7310555555556
+          ]
+        },
+        "frame_p50_ms": {
+          "median": 55.017,
+          "range": [
+            55.017,
+            55.017
+          ],
+          "per_trial": [
+            55.017
+          ]
+        },
+        "frame_p95_ms": {
+          "median": 63.893,
+          "range": [
+            63.893,
+            63.893
+          ],
+          "per_trial": [
+            63.893
+          ]
+        },
+        "frame_p99_ms": {
+          "median": 81.198,
+          "range": [
+            81.198,
+            81.198
+          ],
+          "per_trial": [
+            81.198
+          ]
+        },
+        "frame_max_ms": {
+          "median": 81.198,
+          "range": [
+            81.198,
+            81.198
+          ],
+          "per_trial": [
+            81.198
+          ]
+        },
+        "cpu_mean_ms": {
+          "median": 11.4535000006557,
+          "range": [
+            11.4535000006557,
+            11.4535000006557
+          ],
+          "per_trial": [
+            11.4535000006557
+          ]
+        },
+        "cpu_p50_ms": {
+          "median": 12.5240000123978,
+          "range": [
+            12.5240000123978,
+            12.5240000123978
+          ],
+          "per_trial": [
+            12.5240000123978
+          ]
+        },
+        "cpu_p95_ms": {
+          "median": 15.6459999861717,
+          "range": [
+            15.6459999861717,
+            15.6459999861717
+          ],
+          "per_trial": [
+            15.6459999861717
+          ]
+        },
+        "cpu_p99_ms": {
+          "median": 22.1689999916554,
+          "range": [
+            22.1689999916554,
+            22.1689999916554
+          ],
+          "per_trial": [
+            22.1689999916554
+          ]
+        },
+        "cpu_max_ms": {
+          "median": 22.1689999916554,
+          "range": [
+            22.1689999916554,
+            22.1689999916554
+          ],
+          "per_trial": [
+            22.1689999916554
+          ]
+        },
+        "cpu_process_mean_ms": {
+          "median": 11.0085277777778,
+          "range": [
+            11.0085277777778,
+            11.0085277777778
+          ],
+          "per_trial": [
+            11.0085277777778
+          ]
+        },
+        "cpu_render_mean_ms": {
+          "median": 0.444972222877873,
+          "range": [
+            0.444972222877873,
+            0.444972222877873
+          ],
+          "per_trial": [
+            0.444972222877873
+          ]
+        },
+        "sim_cpu_mean_ms": {
+          "median": 10.8638888888889,
+          "range": [
+            10.8638888888889,
+            10.8638888888889
+          ],
+          "per_trial": [
+            10.8638888888889
+          ]
+        },
+        "sim_ticks_mean": {
+          "median": 1.69444444444444,
+          "range": [
+            1.69444444444444,
+            1.69444444444444
+          ],
+          "per_trial": [
+            1.69444444444444
+          ]
+        },
+        "gpu_mean_ms": {
+          "median": 48.7068055470785,
+          "range": [
+            48.7068055470785,
+            48.7068055470785
+          ],
+          "per_trial": [
+            48.7068055470785
+          ]
+        },
+        "gpu_p50_ms": {
+          "median": 48.4729995727539,
+          "range": [
+            48.4729995727539,
+            48.4729995727539
+          ],
+          "per_trial": [
+            48.4729995727539
+          ]
+        },
+        "gpu_p95_ms": {
+          "median": 50.0069999694824,
+          "range": [
+            50.0069999694824,
+            50.0069999694824
+          ],
+          "per_trial": [
+            50.0069999694824
+          ]
+        },
+        "gpu_p99_ms": {
+          "median": 50.8460006713867,
+          "range": [
+            50.8460006713867,
+            50.8460006713867
+          ],
+          "per_trial": [
+            50.8460006713867
+          ]
+        },
+        "gpu_max_ms": {
+          "median": 50.8460006713867,
+          "range": [
+            50.8460006713867,
+            50.8460006713867
+          ],
+          "per_trial": [
+            50.8460006713867
+          ]
+        }
+      },
+      "counts": {
+        "active": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        },
+        "frozen": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "frozen_outside_far": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        },
+        "far_visual": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "total": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "active_meshes": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        },
+        "visible_mm_layers": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        },
+        "mm_layers_total": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        },
+        "visible_mm_instances": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "rendered_instances": {
+          "median": 100000,
+          "range": [
+            100000,
+            100000
+          ],
+          "per_trial": [
+            100000
+          ]
+        },
+        "visible_scene_objects": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        },
+        "draw_calls": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        },
+        "primitives": {
+          "median": 8000000,
+          "range": [
+            8000000,
+            8000000
+          ],
+          "per_trial": [
+            8000000
+          ]
+        },
+        "expected_primitives": {
+          "median": 8000000,
+          "range": [
+            8000000,
+            8000000
+          ],
+          "per_trial": [
+            8000000
+          ]
+        },
+        "renderer_objects_monitor": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        },
+        "active_primitives_per_entity": {
+          "median": 4224,
+          "range": [
+            4224,
+            4224
+          ],
+          "per_trial": [
+            4224
+          ]
+        },
+        "far_primitives_per_entity": {
+          "median": 80,
+          "range": [
+            80,
+            80
+          ],
+          "per_trial": [
+            80
+          ]
+        },
+        "proxy_configured_layers": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        },
+        "proxy_verified_layers": {
+          "median": 1,
+          "range": [
+            1,
+            1
+          ],
+          "per_trial": [
+            1
+          ]
+        }
+      },
+      "memory": {
+        "static_end_bytes": {
+          "median": 79547232,
+          "range": [
+            79547232,
+            79547232
+          ],
+          "per_trial": [
+            79547232
+          ]
+        },
+        "static_delta_bytes": {
+          "median": 30055604,
+          "range": [
+            30055604,
+            30055604
+          ],
+          "per_trial": [
+            30055604
+          ]
+        },
+        "static_peak_bytes": {
+          "median": 79547348,
+          "range": [
+            79547348,
+            79547348
+          ],
+          "per_trial": [
+            79547348
+          ]
+        },
+        "video_bytes": {
+          "median": 68772128,
+          "range": [
+            68772128,
+            68772128
+          ],
+          "per_trial": [
+            68772128
+          ]
+        },
+        "video_delta_bytes": {
+          "median": 58224144,
+          "range": [
+            58224144,
+            58224144
+          ],
+          "per_trial": [
+            58224144
+          ]
+        },
+        "node_count": {
+          "median": 8,
+          "range": [
+            8,
+            8
+          ],
+          "per_trial": [
+            8
+          ]
+        },
+        "object_count": {
+          "median": 1516,
+          "range": [
+            1516,
+            1516
+          ],
+          "per_trial": [
+            1516
+          ]
+        },
+        "orphan_node_count": {
+          "median": 0,
+          "range": [
+            0,
+            0
+          ],
+          "per_trial": [
+            0
+          ]
+        }
+      },
+      "trial_values": [
+        {
+          "trial": 1,
+          "wall_s": 9.610689799999818,
+          "samples": 36,
+          "measurement_s": 2.006318,
+          "warmup_s": 1.55111,
+          "register_ms": 0.837,
+          "spawn_ms": 1333.062,
+          "setup_tick_ms": 77.262,
+          "setup_total_ms": 1575.394,
+          "average_fps": 17.943317061403,
+          "one_percent_low_fps": 12.3155742752285,
+          "frame_mean_ms": 55.7310555555556,
+          "frame_p50_ms": 55.017,
+          "frame_p95_ms": 63.893,
+          "frame_p99_ms": 81.198,
+          "frame_max_ms": 81.198,
+          "cpu_mean_ms": 11.4535000006557,
+          "cpu_p50_ms": 12.5240000123978,
+          "cpu_p95_ms": 15.6459999861717,
+          "cpu_p99_ms": 22.1689999916554,
+          "cpu_max_ms": 22.1689999916554,
+          "cpu_process_mean_ms": 11.0085277777778,
+          "cpu_render_mean_ms": 0.444972222877873,
+          "sim_cpu_mean_ms": 10.8638888888889,
+          "sim_ticks_mean": 1.69444444444444,
+          "gpu_mean_ms": 48.7068055470785,
+          "gpu_p50_ms": 48.4729995727539,
+          "gpu_p95_ms": 50.0069999694824,
+          "gpu_p99_ms": 50.8460006713867,
+          "gpu_max_ms": 50.8460006713867
+        }
+      ],
+      "errors": [],
+      "warnings": [],
+      "failed_runs": [],
+      "static_delta_mb": {
+        "median": 28.663257598876953
+      },
+      "video_delta_mb": {
+        "median": 55.52687072753906
+      },
+      "environment": {
+        "cmdline_args": [
+          "--script",
+          "res://test/rendered_benchmark.gd"
+        ],
+        "cpu": "AMD A9-9420 RADEON R5, 5 COMPUTE CORES 2C+3G",
+        "display_server": "Windows",
+        "godot_version": "4.7.2-stable (official)",
+        "godot_version_info": {
+          "build": "official",
+          "hash": "ed1daf0bf001b61586d9930840f2f1394092c079",
+          "hex": 263938,
+          "major": 4,
+          "minor": 7,
+          "patch": 2,
+          "status": "stable",
+          "string": "4.7.2-stable (official)",
+          "timestamp": 0
+        },
+        "logical_cores": 2,
+        "memory_info": {
+          "available": 14877671424,
+          "free": 1782550528,
+          "physical": 8017076224,
+          "stack": 8388608
+        },
+        "os": "Windows",
+        "os_version": "10.0.19045",
+        "renderer": {
+          "adapter": "AMD Radeon (TM) R5 M330",
+          "adapter_type": 2,
+          "api_version": "1.2.170",
+          "driver": "vulkan",
+          "method": "forward_plus",
+          "vendor": "AMD"
+        },
+        "screen_size": [
+          1366,
+          768
+        ],
+        "user_args": [
+          "--verify=0",
+          "--scenario=frozen_far_sparse",
+          "--archetype=single",
+          "--far-geometry=proxy",
+          "--count=100000",
+          "--warmup=1.5",
+          "--duration=2.0",
+          "--min-samples=5",
+          "--max-duration=10.0",
+          "--commit=fc03b61",
+          "--trial=1"
+        ],
+        "viewport_size": [
+          1280,
+          720
+        ],
+        "window_mode": 0,
+        "window_size": [
+          1280,
+          720
+        ]
+      },
+      "renderer": {
+        "adapter": "AMD Radeon (TM) R5 M330",
+        "adapter_type": 2,
+        "api_version": "1.2.170",
+        "driver": "vulkan",
+        "method": "forward_plus",
+        "vendor": "AMD"
+      },
+      "settings": {
+        "directional_shadow_size_setting": 4096,
+        "environment": {
+          "ambient_energy": 0.65,
+          "background": "solid (0.02, 0.03, 0.05, 1.0)",
+          "fog": false,
+          "glow": false,
+          "sdfgi": false,
+          "ssao": false,
+          "ssil": false
+        },
+        "max_fps": 0,
+        "max_physics_steps_per_frame": 8,
+        "msaa_2d": 0,
+        "msaa_3d": 0,
+        "physics_ticks_per_second": 60,
+        "resolution_actual": [
+          1280,
+          720
+        ],
+        "resolution_expected": [
+          1280,
+          720
+        ],
+        "scaling_3d_mode": 0,
+        "scaling_3d_scale": 1.0,
+        "screen_space_aa": 0,
+        "shadow_enabled": false,
+        "shadow_note": "Benchmark sun has shadow_enabled=false; no other shadow-casting lights.",
+        "soft_shadow_filter_quality_setting": 2,
+        "use_debanding": false,
+        "use_taa": false,
+        "viewport_measure_render_time": true,
+        "vsync_disabled": true,
+        "vsync_mode": 0
+      },
+      "workload_meta": {
+        "setup_total_ms": 1575.394,
+        "setup_tick_ms": 77.262,
+        "spawn_ms": 1333.062,
+        "motion_mode": "sparse_far_1_percent",
+        "moving_entities_assigned": 1000,
+        "moving_far_candidate_count": 100000,
+        "motion_horizon_seconds": 12.5,
+        "simulation_ticks_executed": 105
+      }
+    }
+  ]
+}

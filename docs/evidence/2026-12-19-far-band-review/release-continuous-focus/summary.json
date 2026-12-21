@@ -1,0 +1,612 @@
+{
+  "environment": {
+    "display_driver": "headless",
+    "godot_build": "official",
+    "godot_version": "4.7.2-stable (official)",
+    "logical_cpus": 2,
+    "machine": "LAPTOP-5US7QL1L",
+    "memory_info": {
+      "available": 12848914432,
+      "free": 2679808000,
+      "physical": 8017076224,
+      "stack": 8388608
+    },
+    "os": "Windows",
+    "os_distribution": "Windows",
+    "os_version": "10.0.19045",
+    "processor": "AMD A9-9420 RADEON R5, 5 COMPUTE CORES 2C+3G",
+    "utc_datetime": "2026-12-19T18:28:22"
+  },
+  "groups": {
+    "10000|multi|baseline-c8aa082-release": {
+      "build_configs": [
+        [
+          "template_release",
+          "cpp",
+          "godot-4.7.2-stable-editor-console"
+        ]
+      ],
+      "clean_ticks": 0,
+      "counter_sources": [
+        "derived_baseline_profile"
+      ],
+      "counter_ticks": 360,
+      "full_rebuild_ticks": 360,
+      "incremental_ticks": 0,
+      "per_tick": {
+        "aabb_updates": 2.0,
+        "buffer_upload_bytes": 1572864.0,
+        "dirty_entities": 10000.0,
+        "far_entities": 10000.0,
+        "far_layers": 2.0,
+        "multi_mesh_uploads": 2.0,
+        "slots_scanned": 16384.0,
+        "transforms_written": 20000.0,
+        "visibility_changes": null,
+        "visibility_writes": null
+      },
+      "profile_means_ms": {
+        "far_collect": 0.18643916666666702,
+        "far_transform_bounds": 1.97560111111111,
+        "far_upload": 0.40389583333333334,
+        "profiled_tick_total": 2.725979443391163
+      },
+      "samples": 600,
+      "tick_ms": {
+        "max": 16.153,
+        "mean": 2.716945,
+        "min": 2.543,
+        "p50": 2.607,
+        "p95": 3.227,
+        "p99": 3.701,
+        "trial_mean_range": [
+          2.6319,
+          2.8354
+        ],
+        "trial_p50_range": [
+          2.588,
+          2.65
+        ],
+        "trial_p95_range": [
+          2.818,
+          3.465
+        ],
+        "trial_p99_range": [
+          2.983,
+          3.738
+        ]
+      },
+      "totals": {
+        "aabb_updates": 720,
+        "buffer_upload_bytes": 566231040,
+        "dirty_entities": 3600000,
+        "far_entities": 3600000,
+        "far_layers": 720,
+        "multi_mesh_uploads": 720,
+        "slots_scanned": 5898240,
+        "transforms_written": 7200000,
+        "visibility_changes": 0,
+        "visibility_writes": 0
+      },
+      "trials": 3,
+      "visibility_counter_source": "not_instrumented_in_baseline"
+    },
+    "10000|multi|current-d99f0ce-release": {
+      "build_configs": [
+        [
+          "template_release",
+          "cpp",
+          "godot-4.7.2-stable-editor-console"
+        ]
+      ],
+      "clean_ticks": 0,
+      "counter_sources": [
+        "measured"
+      ],
+      "counter_ticks": 360,
+      "full_rebuild_ticks": 360,
+      "incremental_ticks": 0,
+      "per_tick": {
+        "aabb_updates": 2.0,
+        "buffer_upload_bytes": 1572864.0,
+        "dirty_entities": 10000.0,
+        "far_entities": 10000.0,
+        "far_layers": 2.0,
+        "multi_mesh_uploads": 2.0,
+        "slots_scanned": 16384.0,
+        "transforms_written": 20000.0,
+        "visibility_changes": 0.0,
+        "visibility_writes": 0.0
+      },
+      "profile_means_ms": {
+        "far_collect": 0.30312833333333333,
+        "far_transform_bounds": 2.28213222222222,
+        "far_upload": 0.405491111111111,
+        "profiled_tick_total": 3.19619055721495
+      },
+      "samples": 600,
+      "tick_ms": {
+        "max": 9.239,
+        "mean": 2.8060983333333334,
+        "min": 2.593,
+        "p50": 2.7,
+        "p95": 3.414,
+        "p99": 3.897,
+        "trial_mean_range": [
+          2.8002,
+          2.8099
+        ],
+        "trial_p50_range": [
+          2.665,
+          2.728
+        ],
+        "trial_p95_range": [
+          3.132,
+          3.543
+        ],
+        "trial_p99_range": [
+          3.644,
+          3.899
+        ]
+      },
+      "totals": {
+        "aabb_updates": 720,
+        "buffer_upload_bytes": 566231040,
+        "dirty_entities": 3600000,
+        "far_entities": 3600000,
+        "far_layers": 720,
+        "multi_mesh_uploads": 720,
+        "slots_scanned": 5898240,
+        "transforms_written": 7200000,
+        "visibility_changes": 0,
+        "visibility_writes": 0
+      },
+      "trials": 3,
+      "visibility_counter_source": "measured"
+    },
+    "10000|single|baseline-c8aa082-release": {
+      "build_configs": [
+        [
+          "template_release",
+          "cpp",
+          "godot-4.7.2-stable-editor-console"
+        ]
+      ],
+      "clean_ticks": 0,
+      "counter_sources": [
+        "derived_baseline_profile"
+      ],
+      "counter_ticks": 360,
+      "full_rebuild_ticks": 360,
+      "incremental_ticks": 0,
+      "per_tick": {
+        "aabb_updates": 1.0,
+        "buffer_upload_bytes": 786432.0,
+        "dirty_entities": 10000.0,
+        "far_entities": 10000.0,
+        "far_layers": 1.0,
+        "multi_mesh_uploads": 1.0,
+        "slots_scanned": 16384.0,
+        "transforms_written": 10000.0,
+        "visibility_changes": null,
+        "visibility_writes": null
+      },
+      "profile_means_ms": {
+        "far_collect": 0.19222555555555534,
+        "far_transform_bounds": 0.8393044444444446,
+        "far_upload": 0.20860944444444465,
+        "profiled_tick_total": 1.3942055530018267
+      },
+      "samples": 600,
+      "tick_ms": {
+        "max": 3.415,
+        "mean": 1.3670383333333334,
+        "min": 1.268,
+        "p50": 1.325,
+        "p95": 1.532,
+        "p99": 2.051,
+        "trial_mean_range": [
+          1.3492,
+          1.3798
+        ],
+        "trial_p50_range": [
+          1.291,
+          1.332
+        ],
+        "trial_p95_range": [
+          1.515,
+          1.54
+        ],
+        "trial_p99_range": [
+          1.954,
+          2.233
+        ]
+      },
+      "totals": {
+        "aabb_updates": 360,
+        "buffer_upload_bytes": 283115520,
+        "dirty_entities": 3600000,
+        "far_entities": 3600000,
+        "far_layers": 360,
+        "multi_mesh_uploads": 360,
+        "slots_scanned": 5898240,
+        "transforms_written": 3600000,
+        "visibility_changes": 0,
+        "visibility_writes": 0
+      },
+      "trials": 3,
+      "visibility_counter_source": "not_instrumented_in_baseline"
+    },
+    "10000|single|current-d99f0ce-release": {
+      "build_configs": [
+        [
+          "template_release",
+          "cpp",
+          "godot-4.7.2-stable-editor-console"
+        ]
+      ],
+      "clean_ticks": 0,
+      "counter_sources": [
+        "measured"
+      ],
+      "counter_ticks": 360,
+      "full_rebuild_ticks": 360,
+      "incremental_ticks": 0,
+      "per_tick": {
+        "aabb_updates": 1.0,
+        "buffer_upload_bytes": 786432.0,
+        "dirty_entities": 10000.0,
+        "far_entities": 10000.0,
+        "far_layers": 1.0,
+        "multi_mesh_uploads": 1.0,
+        "slots_scanned": 16384.0,
+        "transforms_written": 10000.0,
+        "visibility_changes": 0.0,
+        "visibility_writes": 0.0
+      },
+      "profile_means_ms": {
+        "far_collect": 0.30330305555555565,
+        "far_transform_bounds": 0.972671944444445,
+        "far_upload": 0.2104475,
+        "profiled_tick_total": 1.6682613899310432
+      },
+      "samples": 600,
+      "tick_ms": {
+        "max": 2.331,
+        "mean": 1.4342033333333333,
+        "min": 1.34,
+        "p50": 1.406,
+        "p95": 1.575,
+        "p99": 1.762,
+        "trial_mean_range": [
+          1.4212,
+          1.4476
+        ],
+        "trial_p50_range": [
+          1.391,
+          1.411
+        ],
+        "trial_p95_range": [
+          1.506,
+          1.593
+        ],
+        "trial_p99_range": [
+          1.565,
+          2.0
+        ]
+      },
+      "totals": {
+        "aabb_updates": 360,
+        "buffer_upload_bytes": 283115520,
+        "dirty_entities": 3600000,
+        "far_entities": 3600000,
+        "far_layers": 360,
+        "multi_mesh_uploads": 360,
+        "slots_scanned": 5898240,
+        "transforms_written": 3600000,
+        "visibility_changes": 0,
+        "visibility_writes": 0
+      },
+      "trials": 3,
+      "visibility_counter_source": "measured"
+    },
+    "50000|multi|baseline-c8aa082-release": {
+      "build_configs": [
+        [
+          "template_release",
+          "cpp",
+          "godot-4.7.2-stable-editor-console"
+        ]
+      ],
+      "clean_ticks": 0,
+      "counter_sources": [
+        "derived_baseline_profile"
+      ],
+      "counter_ticks": 360,
+      "full_rebuild_ticks": 360,
+      "incremental_ticks": 0,
+      "per_tick": {
+        "aabb_updates": 2.0,
+        "buffer_upload_bytes": 6291456.0,
+        "dirty_entities": 50000.0,
+        "far_entities": 50000.0,
+        "far_layers": 2.0,
+        "multi_mesh_uploads": 2.0,
+        "slots_scanned": 65536.0,
+        "transforms_written": 100000.0,
+        "visibility_changes": null,
+        "visibility_writes": null
+      },
+      "profile_means_ms": {
+        "far_collect": 0.9523483333333337,
+        "far_transform_bounds": 9.874537499999997,
+        "far_upload": 1.6489858333333334,
+        "profiled_tick_total": 13.321672219700298
+      },
+      "samples": 600,
+      "tick_ms": {
+        "max": 24.95,
+        "mean": 13.201383333333332,
+        "min": 12.675,
+        "p50": 13.038,
+        "p95": 14.08,
+        "p99": 15.513,
+        "trial_mean_range": [
+          13.1074,
+          13.2929
+        ],
+        "trial_p50_range": [
+          12.987,
+          13.133
+        ],
+        "trial_p95_range": [
+          13.72,
+          14.234
+        ],
+        "trial_p99_range": [
+          15.294,
+          15.682
+        ]
+      },
+      "totals": {
+        "aabb_updates": 720,
+        "buffer_upload_bytes": 2264924160,
+        "dirty_entities": 18000000,
+        "far_entities": 18000000,
+        "far_layers": 720,
+        "multi_mesh_uploads": 720,
+        "slots_scanned": 23592960,
+        "transforms_written": 36000000,
+        "visibility_changes": 0,
+        "visibility_writes": 0
+      },
+      "trials": 3,
+      "visibility_counter_source": "not_instrumented_in_baseline"
+    },
+    "50000|multi|current-d99f0ce-release": {
+      "build_configs": [
+        [
+          "template_release",
+          "cpp",
+          "godot-4.7.2-stable-editor-console"
+        ]
+      ],
+      "clean_ticks": 0,
+      "counter_sources": [
+        "measured"
+      ],
+      "counter_ticks": 360,
+      "full_rebuild_ticks": 360,
+      "incremental_ticks": 0,
+      "per_tick": {
+        "aabb_updates": 2.0,
+        "buffer_upload_bytes": 6291456.0,
+        "dirty_entities": 50000.0,
+        "far_entities": 50000.0,
+        "far_layers": 2.0,
+        "multi_mesh_uploads": 2.0,
+        "slots_scanned": 65536.0,
+        "transforms_written": 100000.0,
+        "visibility_changes": 0.0,
+        "visibility_writes": 0.0
+      },
+      "profile_means_ms": {
+        "far_collect": 1.6083986111111102,
+        "far_transform_bounds": 11.483148055555667,
+        "far_upload": 1.68373611111111,
+        "profiled_tick_total": 15.783201670646667
+      },
+      "samples": 600,
+      "tick_ms": {
+        "max": 19.702,
+        "mean": 13.809448333333334,
+        "min": 13.046,
+        "p50": 13.607,
+        "p95": 15.343,
+        "p99": 16.559,
+        "trial_mean_range": [
+          13.6547,
+          13.9402
+        ],
+        "trial_p50_range": [
+          13.529,
+          13.664
+        ],
+        "trial_p95_range": [
+          14.433,
+          15.55
+        ],
+        "trial_p99_range": [
+          16.014,
+          17.099
+        ]
+      },
+      "totals": {
+        "aabb_updates": 720,
+        "buffer_upload_bytes": 2264924160,
+        "dirty_entities": 18000000,
+        "far_entities": 18000000,
+        "far_layers": 720,
+        "multi_mesh_uploads": 720,
+        "slots_scanned": 23592960,
+        "transforms_written": 36000000,
+        "visibility_changes": 0,
+        "visibility_writes": 0
+      },
+      "trials": 3,
+      "visibility_counter_source": "measured"
+    },
+    "50000|single|baseline-c8aa082-release": {
+      "build_configs": [
+        [
+          "template_release",
+          "cpp",
+          "godot-4.7.2-stable-editor-console"
+        ]
+      ],
+      "clean_ticks": 0,
+      "counter_sources": [
+        "derived_baseline_profile"
+      ],
+      "counter_ticks": 360,
+      "full_rebuild_ticks": 360,
+      "incremental_ticks": 0,
+      "per_tick": {
+        "aabb_updates": 1.0,
+        "buffer_upload_bytes": 3145728.0,
+        "dirty_entities": 50000.0,
+        "far_entities": 50000.0,
+        "far_layers": 1.0,
+        "multi_mesh_uploads": 1.0,
+        "slots_scanned": 65536.0,
+        "transforms_written": 50000.0,
+        "visibility_changes": null,
+        "visibility_writes": null
+      },
+      "profile_means_ms": {
+        "far_collect": 0.9487647222222219,
+        "far_transform_bounds": 4.246460833333333,
+        "far_upload": 0.8743038888888887,
+        "profiled_tick_total": 6.9160930527581135
+      },
+      "samples": 600,
+      "tick_ms": {
+        "max": 16.73,
+        "mean": 6.891588333333334,
+        "min": 6.548,
+        "p50": 6.756,
+        "p95": 7.523,
+        "p99": 8.729,
+        "trial_mean_range": [
+          6.8435,
+          6.9203
+        ],
+        "trial_p50_range": [
+          6.707,
+          6.796
+        ],
+        "trial_p95_range": [
+          7.146,
+          7.654
+        ],
+        "trial_p99_range": [
+          8.116,
+          10.025
+        ]
+      },
+      "totals": {
+        "aabb_updates": 360,
+        "buffer_upload_bytes": 1132462080,
+        "dirty_entities": 18000000,
+        "far_entities": 18000000,
+        "far_layers": 360,
+        "multi_mesh_uploads": 360,
+        "slots_scanned": 23592960,
+        "transforms_written": 18000000,
+        "visibility_changes": 0,
+        "visibility_writes": 0
+      },
+      "trials": 3,
+      "visibility_counter_source": "not_instrumented_in_baseline"
+    },
+    "50000|single|current-d99f0ce-release": {
+      "build_configs": [
+        [
+          "template_release",
+          "cpp",
+          "godot-4.7.2-stable-editor-console"
+        ]
+      ],
+      "clean_ticks": 0,
+      "counter_sources": [
+        "measured"
+      ],
+      "counter_ticks": 360,
+      "full_rebuild_ticks": 360,
+      "incremental_ticks": 0,
+      "per_tick": {
+        "aabb_updates": 1.0,
+        "buffer_upload_bytes": 3145728.0,
+        "dirty_entities": 50000.0,
+        "far_entities": 50000.0,
+        "far_layers": 1.0,
+        "multi_mesh_uploads": 1.0,
+        "slots_scanned": 65536.0,
+        "transforms_written": 50000.0,
+        "visibility_changes": 0.0,
+        "visibility_writes": 0.0
+      },
+      "profile_means_ms": {
+        "far_collect": 1.6316072222222233,
+        "far_transform_bounds": 4.931848888888894,
+        "far_upload": 0.846696111111111,
+        "profiled_tick_total": 8.347802481386394
+      },
+      "samples": 600,
+      "tick_ms": {
+        "max": 19.386,
+        "mean": 7.436883333333333,
+        "min": 7.035,
+        "p50": 7.285,
+        "p95": 8.192,
+        "p99": 9.695,
+        "trial_mean_range": [
+          7.405,
+          7.4826
+        ],
+        "trial_p50_range": [
+          7.253,
+          7.324
+        ],
+        "trial_p95_range": [
+          7.931,
+          8.279
+        ],
+        "trial_p99_range": [
+          9.162,
+          10.65
+        ]
+      },
+      "totals": {
+        "aabb_updates": 360,
+        "buffer_upload_bytes": 1132462080,
+        "dirty_entities": 18000000,
+        "far_entities": 18000000,
+        "far_layers": 360,
+        "multi_mesh_uploads": 360,
+        "slots_scanned": 23592960,
+        "transforms_written": 18000000,
+        "visibility_changes": 0,
+        "visibility_writes": 0
+      },
+      "trials": 3,
+      "visibility_counter_source": "measured"
+    }
+  },
+  "invalid_records": 0,
+  "labels": [
+    "baseline-c8aa082-release",
+    "current-d99f0ce-release"
+  ],
+  "records": 24
+}

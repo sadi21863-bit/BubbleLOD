@@ -153,6 +153,13 @@ private:
 			ObjectID instance_id;
 			PackedFloat32Array buffer;
 			uint32_t capacity = 0;
+			// Conservative bounds retained for incremental dirty updates. Raw
+			// union is stored; custom AABB upload adds the existing 0.01 guard.
+			// Exact-bounds rebuilds reset the growth tracking fields.
+			AABB bounds;
+			bool has_bounds = false;
+			double exact_bounds_diagonal = 0.0;
+			uint32_t dirty_bounds_updates = 0;
 			// Deterministic source identity and configured proxy (null when the
 			// layer falls back to its source mesh). The proxy resource is kept
 			// for registration-configuration equality checks; `mesh` is the
@@ -164,7 +171,10 @@ private:
 		// Optional T1 far visual, extracted from the fresh probe instance at
 		// registration. Entities in the band are shared by every layer.
 		std::vector<FarLayer> far_layers;
+		// Persistent far-band membership (when far_membership_valid_ is true)
+		// and per-tick incremental dirty members (runtime scratch only).
 		std::vector<uint32_t> far_indices;
+		std::vector<uint32_t> dirty_far_indices;
 	};
 
 	struct ActivationCandidate {
@@ -207,7 +217,18 @@ private:
 	MultiMeshInstance3D *far_layer_instance(const ArchetypeRuntime::FarLayer &p_layer) const;
 	void ensure_far_instances(ArchetypeRuntime &r_archetype);
 	void update_far_visuals(const Vector3 &p_focus);
-	void hide_far_visuals();
+	void hide_far_visuals(bool p_profile = false);
+	void hide_far_visuals_if_needed(bool p_profile);
+	double set_far_layer_visibility(MultiMeshInstance3D *p_instance, bool p_visible, bool p_profile);
+	// Far-band runtime tracking (all runtime-only; not serialized).
+	void invalidate_far_full();
+	void ensure_far_runtime_capacity();
+	void clear_moving_slot(uint32_t p_index);
+	void refresh_slot_moving(uint32_t p_index);
+	bool prune_moving_slots();
+	void reset_far_runtime_tracking();
+	bool validate_far_membership_invariant(const Vector3 &p_focus) const;
+	bool validate_moving_slot_invariant() const;
 
 	// Watchdog callback. Bound to both slot index and generation so a stale
 	// connection cannot corrupt a recycled slot.
@@ -263,11 +284,65 @@ private:
 	double prof_far_upload_ms_ = 0.0;
 	int64_t prof_far_layers_ = 0;
 	int64_t prof_far_entities_ = 0;
+	// Detailed far-band breakdown (all zeroed unless profiling_enabled_).
+	double prof_far_reset_ms_ = 0.0;
+	double prof_far_archetype_resolve_ms_ = 0.0;
+	double prof_far_slot_collect_ms_ = 0.0;
+	double prof_far_layer_prepare_ms_ = 0.0;
+	double prof_far_transform_ms_ = 0.0;
+	double prof_far_buffer_populate_ms_ = 0.0;
+	double prof_far_bounds_ms_ = 0.0;
+	double prof_far_buffer_grow_ms_ = 0.0;
+	double prof_far_visible_count_ms_ = 0.0;
+	double prof_far_buffer_upload_ms_ = 0.0;
+	double prof_far_aabb_update_ms_ = 0.0;
+	double prof_far_visibility_ms_ = 0.0;
+	int64_t prof_slots_scanned_ = 0;
+	int64_t prof_frozen_slots_scanned_ = 0;
+	int64_t prof_dirty_entities_ = 0;
+	int64_t prof_far_layers_total_ = 0;
+	int64_t prof_transforms_written_ = 0;
+	int64_t prof_multi_mesh_uploads_ = 0;
+	int64_t prof_aabb_updates_ = 0;
+	int64_t prof_buffer_reallocations_ = 0;
+	int64_t prof_buffer_capacity_ = 0;
+	int64_t prof_buffer_upload_bytes_ = 0;
+	int64_t prof_visibility_writes_ = 0;
+	int64_t prof_visibility_changes_ = 0;
 
 	// Reused scratch buffers (no per-tick allocations once warmed up).
 	std::vector<uint32_t> deactivate_scratch_;
 	std::vector<ActivationCandidate> activation_scratch_;
 	std::vector<uint32_t> exhausted_scratch_;
+	// Profiling-only per-slot archetype resolution cache (pre-sized to capacity).
+	std::vector<ArchetypeRuntime *> prof_slot_archetypes_;
+
+	// Far-band runtime tracking (not saved). When far_membership_valid_ is true,
+	// far_dense_index_[slot] is the exact dense index of that slot in its owning
+	// archetype's far_indices vector, or -1 when the slot is not a far member.
+	// Every far_indices entry has the matching unique positive dense index and
+	// belongs to the owning archetype; duplicates/cross-archetype entries are
+	// invalid. Structural changes invalidate membership until a full rebuild.
+	bool far_full_rebuild_ = true;
+	bool far_membership_valid_ = false;
+	bool far_visuals_hidden_ = true;
+	bool far_has_last_focus_ = false;
+	Vector3 far_last_focus_;
+	std::vector<int32_t> far_dense_index_;
+	// FROZEN slots with non-zero velocity, maintained by every manager mutation
+	// path that can change slot state or velocity (never edited by Rust itself).
+	std::vector<int32_t> moving_slot_index_;
+	std::vector<uint32_t> moving_slots_;
+	// True between this tick's frozen integration and completion of
+	// update_far_visuals(). During that window a frozen slot whose velocity is
+	// cleared must remain in moving_slots_ until update_far_visuals() consumes
+	// this tick's moved transform; retiring it immediately would lose the only
+	// pending update for a slot whose position changed during integration.
+	bool integration_completed_ = false;
+	bool moving_retirement_pending_ = false;
+	// Per-tick dirty-member root transform scratch (reused, not serialized).
+	std::vector<Basis> far_dirty_root_basis_scratch_;
+	std::vector<Vector3> far_dirty_root_origin_scratch_;
 };
 
 } // namespace godot
