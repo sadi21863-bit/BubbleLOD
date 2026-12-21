@@ -36,18 +36,18 @@ Bump the version in `rust/Cargo.toml` only when the Rust ABI changes; `sim_core_
 
    The script copies only platform directories that exist and rewrites the manifest to contain only libraries actually present in the zip. This is required by the Asset Store: every shared library listed in `.gdextension` must be present. Build every variant you advertise before packaging; the repo manifest may list more platforms than a given build.
 
-   The packaged README is cut at the `<!-- addon-readme-end -->` marker in the repository README, and its Screenshots section is removed, so the zip does not link to images, build scripts or internal docs it does not contain. Keep user-facing documentation above that marker.
+   The packaged README is cut at the `<!-- addon-readme-end -->` marker in the repository README, and its Screenshots section is removed; keep user-facing documentation above that marker. Before writing the zip, `package_addon.ps1` runs `scripts/validate_addon_markdown_links.py` over every staged Markdown file and fails if a supported inline local Markdown link or image target is missing from the package. The validator checks inline Markdown links and image references only: it ignores fenced/inline code, external URLs, mailto links and standalone anchors; it does not parse reference-style Markdown links or raw HTML links/images; and it checks local target-file existence only, without validating fragment/heading anchors. Its fixture tests run with `python scripts/test_validate_addon_markdown_links.py` and execute in CI.
 
 6. **Smoke-test the zip in a fresh project.** Copy `addons/bubble_lod` into a new Godot project, open it, and confirm `BubbleLODManager` appears in the Create Node dialog and in the editor help. Check that the packaged manifest contains only the files in the zip, and that the packaged README has no broken relative links.
 
-7. **Tag and publish.** `release.yml` runs on a `v*` tag: it builds `template_debug` and `template_release` libraries for Linux x86_64, Windows x86_64, macOS-universal, Android-arm64 and Web (single-threaded), packages one all-platform addon zip, writes `SHA256SUMS.txt`, and attaches both to a GitHub Release. Create the release notes in the tag, then submit the zip to the **Godot Asset Store** (successor to the Asset Library).
+7. **Tag, review notes, and publish.** Prepare the next version and curated release notes only after the publication gates pass. Pushing a `v*` tag triggers `release.yml`, which builds `template_debug` and `template_release` libraries for Linux x86_64, Windows x86_64, macOS-universal, Android-arm64 and Web (single-threaded), packages one all-platform addon zip, writes `SHA256SUMS.txt`, and attaches both to a GitHub Release. The workflow creates the GitHub Release with `gh release create ... --generate-notes`; tag annotation text is **not** used as the GitHub Release body. After the workflow completes, review the generated notes, then edit the GitHub Release body to include the curated notes and compatibility/migration information before announcing publication. A `workflow_dispatch` run on a branch is build/package validation only and does not attach or publish a release.
 
    ```powershell
    git tag v0.1.0
    git push origin v0.1.0
    ```
 
-   Release notes must state the supported Godot versions (4.6 floor, 4.7.2 tested, 4.8-stable compatibility) and the known limitations (3D only, no prewarm/fast travel, reserved fields, hybrid source-only). They must also disclose Phase 2B-3's additive 24-key `get_stage_profile()` surface (37 keys total), the non-finite activation and far-membership behavior changes, the supported external layer-node recovery limits, and the measured worst-case continuous-focus slowdown (up to +17.45% debug and +7.91% release on the single tested host). They ship with the tag and are the first thing a downloader reads.
+   Release notes must state the supported Godot versions (4.6 floor, 4.7.2 tested, 4.8-stable compatibility) and the known limitations (3D only, no prewarm/fast travel, reserved fields, hybrid source-only). They must also disclose Phase 2B-3's additive 24-key `get_stage_profile()` surface (37 keys total), the non-finite activation and far-membership behavior changes, the supported external layer-node recovery limits, and the measured worst-case continuous-focus slowdown (up to +17.45% debug and +7.91% release on the single tested host). Curated release notes are edited into the GitHub Release body after the workflow creates the release; they are the first thing a downloader reads.
 
    The packaged manifest is filtered to those five platforms. Add a matrix row to `release.yml` (and the corresponding binary) before advertising another platform in the store listing.
 
@@ -76,6 +76,8 @@ The full matrix passed on GitHub Actions (run `48994555468`, v0.1.1 suite T1–T
 The Phase 1 baseline/profiler commit `f9667d0` (suite T1–T26) passed the full matrix in run `50254080304`, including the new CMake 3.17.5 configure/build job and the `cpp`-vs-`hybrid` determinism hash comparison, after rerunning the macOS job that the first attempt left queued without a hosted runner.
 
 The merged Phase 2B-3 commit `f4b42ce` passed the full post-merge matrix in run `50789081534` (14/14 jobs, including macOS), after the earlier PR run's hosted macOS allocation failure.
+
+The non-publishing release workflow run `50807394930` on `f4b42ce` built both debug and release libraries for all five platforms, packaged and checksummed the addon ZIP, skipped the tag-only GitHub Release step, and was verified with Windows-only fresh-install and exported-release smoke tests. Evidence and scope limitations are recorded in `docs/evidence/2026-12-21-release-readiness/workflow-50807394930/`.
 
 ## Install test
 

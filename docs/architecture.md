@@ -1,6 +1,6 @@
 # Architecture — as implemented
 
-This document describes `src/bubble_lod_manager.cpp`, `src/sim_state.cpp`, and `src/bubble_lod_config.h` as they exist in the repository. The design intent lives in [`plan/bubble_lod_plan_v2.md`](../plan/bubble_lod_plan_v2.md); where the two differ, this document follows the code.
+This document describes `src/bubble_lod_manager.cpp`, `src/sim_state.cpp`, and `src/bubble_lod_config.h` as they exist in the repository. The design intent lives in `plan/bubble_lod_plan_v2.md` in the project repository; where the two differ, this document follows the code.
 
 ## Tier model
 

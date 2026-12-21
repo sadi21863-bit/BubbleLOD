@@ -1,7 +1,8 @@
-# Asset Store listing — BubbleLOD 0.1.1
+# Asset Store listing — BubbleLOD (next release draft; version pending owner decision)
 
-Ready-to-paste copy for the Godot Asset Store submission. Pricing and the AI
-disclosure are already filled in; confirm both against the live form.
+Internal draft for the next Godot Asset Store submission; no version, tag, or
+release has been published for this update. Pricing and the AI disclosure are
+draft wording; confirm both against the live form.
 
 ## Store fields
 
@@ -15,11 +16,11 @@ disclosure are already filled in; confirm both against the live form.
 | Issue tracker | https://github.com/sadi21863-bit/BubbleLOD/issues |
 | Minimum Godot | 4.6 |
 | Maximum Godot | **4.8** |
-| Version | 0.1.1 |
+| Version | **Pending owner decision** (v0.1.1 is the current published release) |
 | Price | Free — the Store's pricing tab is free-only during the beta (optional donations link) |
 | Icon | `assets/icon.png` (512×512) |
 | Thumbnail | `assets/thumbnail.png` (1280×720, 16:9) |
-| Artifact | `bubble_lod-addon.zip` from the tagged `release.yml` run (one zip, five platforms) |
+| Artifact | `bubble_lod-addon.zip` from a future tagged `release.yml` run (one zip, five platforms); validation runs do not publish |
 
 ## Short description
 
@@ -46,7 +47,12 @@ population between three tiers as the player moves:
   radius stream into one `MultiMeshInstance3D` per visible static
   `MeshInstance3D` in the archetype scene, preserving accumulated relative
   transforms and surface materials, so distant crowds remain visible without
-  per-entity nodes.
+  per-entity nodes. Optional authored `far_proxies` can replace distant layers
+  with lower-detail meshes while active nodes keep the original scene.
+- **Fast far band.** Unchanged far-band ticks skip far scans, transforms,
+  uploads and AABB/visibility work. Moving far members are updated in place
+  through incremental dirty updates, while each affected layer still uploads
+  its full packed buffer; structural changes fall back to a full rebuild.
 
 A hysteresis pair (`deactivate_radius` above `activate_radius`) prevents churn
 when the player strafes the boundary. Activation is budgeted per tick and
@@ -62,8 +68,15 @@ keeps memory bounded.
 - Fixed-rate frozen kinematics (`sim_tick_hz`, default 30) with SceneTree-pause
   and `time_scale == 0` gating.
 - One MultiMesh far-band layer per visible static `MeshInstance3D` (one for
-  the common single-mesh archetype), each uploaded with a single `set_buffer()`
-  per tick and bounded by the transformed mesh extents.
+  the common single-mesh archetype), preserved through full packed-buffer
+  `set_buffer()` updates and bounded by transformed mesh extents.
+- Authored far-visual proxies via an optional `far_proxies` map, with
+  source-authoritative per-surface materials (including null clearing),
+  `material_overlay`, proxy bounds validation and source fallback.
+- Optional stage profiling: `set_profiling_enabled()` enables or disables
+  profiling, and `get_stage_profile()` returns a Dictionary containing the
+  original 13 keys plus 24 additive Phase 2B-3 keys (37 total) for detailed
+  far-band timings and work counters.
 - Versioned binary save/load with magic, version, size and FNV-1a checksum
   validation, atomic writes, and fuzz-tested rejection of corrupt files.
 - Signals: `entity_activated`, `entity_deactivated`, `pool_exhausted`,
@@ -87,6 +100,19 @@ Headless CPU measurements on the development machine (Godot 4.7.2, Windows,
 Spawning 100k entities takes roughly 0.15–0.3 s. These are desktop numbers on
 an older laptop CPU; budget accordingly on mobile. The bundled 10k demo scene
 reports about 0.5–1.5 ms per tick.
+
+**Phase 2B-3 far-band benchmark notes (one documented Windows laptop host):** in
+`template_debug` headless measurements at 50,000 frozen far entities, unchanged
+far-band tick medians across three trials fell from 10.247 ms to 0.652 ms for
+single-mesh (-93.6%) and from 18.846 ms to 0.770 ms for multi-mesh (-95.9%).
+Sparse movement rewrites only dirty far members, but each affected layer still
+uploads its full packed buffer (`set_buffer` has no partial GPU range update).
+Worst-case continuous-focus workloads that invalidate focus every tick remain on
+the full-rebuild path and measured slower on that host (+8.56–17.45% debug,
++3.28–7.91% release; the 10k multi release result was inconclusive because trial
+means overlapped). These are single-host debug/release measurements, not
+universal performance guarantees; see the repository `docs/performance.md` for
+methodology and qualifiers.
 
 ### Quick start
 
@@ -121,7 +147,8 @@ addons/bubble_lod/
 ```
 
 The packaged README is the user-facing part of the repository README (no build
-scripts or internal docs), and every link in it resolves inside the zip.
+scripts or internal docs), and every local relative link in the packaged
+Markdown is checked during packaging and must resolve inside the zip.
 
 Debug (editor) and release (export) libraries for Windows x86_64, Linux x86_64,
 macOS universal, Android arm64 and single-threaded Web (wasm32). Both variants
@@ -143,6 +170,16 @@ every library it advertises is present.
 - `health` and `target` are reserved fields (`health` is fixed at 100).
 - Save format is version 2; version 1 snapshots remain readable. Files with a
   bad magic or an unsupported version are rejected.
+- `get_stage_profile()` is a 37-key additive Dictionary surface (13 original +
+  24 Phase 2B-3 keys); no new method, property or signal was added.
+- Non-finite focus values hide the far band; non-finite positions/yaw are
+  excluded from far membership and active entities with non-finite positions
+  deactivate. NaN inputs are tested; ±Infinity shares the finite-check paths
+  but is not separately exercised.
+- External far-layer node recovery covers deletion/queue-freeing and direct
+  local visibility toggles. Reparenting/detaching live layer nodes, ancestor
+  hiding, and arbitrary MultiMesh/mesh/material replacement are unsupported
+  and not automatically repaired. There is no resync method.
 - The shipped libraries are the default `cpp` profile. The optional Rust core
   is a source build (`scons simulation_profile=hybrid`, Rust 1.85+).
 
@@ -162,19 +199,28 @@ limit if needed):
 > assistance. All code is reviewed, built and tested by the publisher; the
 > shipped binaries are built from the public source at the tagged commit.
 
-## Changelog — 0.1.1
+## Changelog — next release draft (version pending)
 
-Packaging and documentation release. No API or behaviour changes.
+No version or publication is assigned yet. Draft notes for the next release:
 
-- Added `docs/install.md`, `docs/performance.md` and `docs/README.md`, and
-  shipped install and performance docs inside the addon zip.
-- Restructured the README (problem, overview, supported platforms, Godot
-  versions, performance, limitations, license) and cut the packaged README at
-  an explicit marker so it no longer links to files absent from the zip.
-- Added `CONTRIBUTING.md`, `SECURITY.md`, issue and pull-request templates,
-  and Discussions links.
-- Added a clean-runner install test and Godot 4.6-stable and 4.8-stable
-  compatibility smoke legs.
+- Added optional authored far-visual proxy meshes (`far_proxies`) with strict
+  validation, source-authoritative per-surface materials (including null
+  clearing), `material_overlay`, proxy bounds and source fallback.
+- Added far-band clean-frame fast path and membership-stable incremental dirty
+  updates, with conservative bounded bounds (exact full rebuild after 600 dirty
+  updates or 2x diagonal growth) and full rebuild fallback for structural
+  changes.
+- `get_stage_profile()` keeps its original 13 keys and adds 24 additive
+  detailed timing/counter keys (37 total); no new method, property or signal.
+- Documented non-finite input handling and supported/unsupported external
+  far-layer mutation behavior.
+- Performance qualification: clean frozen-far ticks improved substantially on
+  the single tested host, while worst-case continuous-focus workloads remained
+  slower in single-host debug/release measurements (see Requirements and
+  limits above); no general hardware guarantee is claimed.
+
+Previous released versions: **0.1.1** (packaging/documentation update) and
+**0.1.0** (first public build).
 
 ## Media checklist
 
@@ -194,7 +240,7 @@ godot --path demo --resolution 1280x720 --script res://test/record.gd
 python scripts/make_demo_gif.py
 ```
 
-Suggested additional screenshots (optional for 0.1.1):
+Suggested additional screenshots (optional for the next release):
 
 1. `BubbleLODManager` in the Create Node dialog / inspector.
 2. A close-up of the far-visual band meeting the active pool at the radius.
@@ -214,7 +260,18 @@ Suggested additional screenshots (optional for 0.1.1):
 5. Submit zip + thumbnail + screenshots; fill min/max Godot version and confirm
    the free price and the AI disclosure.
 
-Latest verified pass (2026-12-09, tag `v0.1.1`, run `48263469793`): zip
+**Current validation status (2026-12-21):** non-publishing release workflow run
+`50807394930` compiled both debug and release libraries for all five targets
+(Linux x86_64, Windows x86_64, macOS universal, Android arm64, Web
+single-threaded wasm32), packaged and checksummed the ten-library ZIP, and was
+verified with Windows-only fresh-install (editor/debug library) and
+exported-release headless class/API smoke tests. Linux, macOS, Android, Web and
+hybrid release runtime were **not** tested. No tag or GitHub Release was created
+by that validation run. The packaged Markdown link check failed on the original
+run artifact and is now enforced during packaging; the corrected package still
+requires a fresh workflow-generated artifact check after merge.
+
+Latest historical release pass (2026-12-09, tag `v0.1.1`, run `48263469793`): zip
 3,187,449 bytes (3.04 MiB), ten manifest entries present, SHA-256
 `25f92bfd03602f485ec469d0327dcc20a08bff999bb15abd93dd2a4e1b722568`
 matched, and a fresh-project probe registered the class and returned an empty
