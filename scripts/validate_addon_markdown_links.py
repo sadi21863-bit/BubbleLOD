@@ -3,7 +3,8 @@
 
 The validator is intentionally a small, dependency-free subset rather than a
 full CommonMark parser. It checks inline Markdown links and image references
-against files staged in the addon directory:
+(including an image nested inside a link label) against files staged in the
+addon directory:
 
 - Query strings and fragments are stripped for target-file existence checks
   only; heading anchors are not validated.
@@ -109,8 +110,13 @@ def _strip_fenced_code(text: str) -> str:
 
 def _iter_link_destinations(text: str):
     """Yield (line_number, destination) for inline Markdown links/images."""
-    i = 0
-    n = len(text)
+    yield from _iter_link_destinations_in_range(text, 0, len(text))
+
+
+def _iter_link_destinations_in_range(text: str, start: int, end: int):
+    """Yield links/images in text[start:end], recursing into link labels."""
+    i = start
+    n = end
     while i < n:
         if (
             text[i] == "!"
@@ -148,7 +154,7 @@ def _iter_link_destinations(text: str):
         while k < n and text[k] in " \t\r\n":
             k += 1
         if k < n and text[k] == "<":
-            close_angle = text.find(">", k + 1)
+            close_angle = text.find(">", k + 1, n)
             if close_angle < 0:
                 i = j + 1
                 continue
@@ -201,6 +207,11 @@ def _iter_link_destinations(text: str):
         if p < n:
             line_number = text.count("\n", 0, i) + 1
             yield line_number, destination
+            # An image can be nested inside a link label, for example
+            # [![badge](image.png)](target.md). Scan the label content as well
+            # without attempting a full CommonMark inline parser.
+            if label_start + 1 < j:
+                yield from _iter_link_destinations_in_range(text, label_start + 1, j)
             i = p + 1
         else:
             i = j + 1

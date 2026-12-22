@@ -139,6 +139,19 @@ class ValidateAddonMarkdownLinksTests(unittest.TestCase):
         _, _, errors = validator.validate_tree(self.root)
         self.assertEqual(errors, [])
 
+    def test_image_nested_inside_link_label_is_checked(self) -> None:
+        (self.root / "docs" / "nested.md").write_text(
+            "# Nested\n\n"
+            "[![badge](missing-badge.png)](guide.md)\n"
+            "[![image](image.png)](guide.md)\n",
+            encoding="utf-8",
+        )
+        _, links, errors = validator.validate_tree(self.root)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("docs/nested.md", errors[0])
+        self.assertIn("missing-badge.png", errors[0])
+        self.assertEqual(links, 10)
+
     def test_cli_exit_codes_and_messages(self) -> None:
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
