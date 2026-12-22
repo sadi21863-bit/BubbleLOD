@@ -8,6 +8,9 @@ All notable changes to BubbleLOD are recorded here. The format follows
 
 ### Added
 
+- Phase 2B-3 far-band clean-frame fast path and membership-stable incremental dirty updates: unchanged ticks skip far scans, transforms/bounds/population, `MultiMesh.set_buffer()`, AABB updates and visibility calls after layer-node validation; moving far members are rewritten in place with conservative expand-only bounds and exact full rebuilds after 600 dirty updates or 2x diagonal growth; structural changes and defensive preflight mismatches invalidate and fall back to the full rebuild path. T28 adds 39 checks (suite now 249).
+- Detailed Phase 2B-3 far-band profiling: `get_stage_profile()` keeps its 13 original keys and adds 24 additive keys (12 detailed timing fields and 12 counters), for 37 total. Profiling remains disabled by default and the normal production loops are unchanged when disabled.
+- Continuous-focus far-band benchmark scenario (`demo/test/benchmark_continuous_focus.gd`) and summarizer (`tools/summarize_continuous_focus.py`), with debug, release-configured and rendered evidence in `docs/far-band-dirty-tracking-2026-12-19.md` and `docs/evidence/2026-12-19-far-band-review/`.
 - Optional authored far-visual proxy meshes: `register_archetype()` accepts a fourth `far_proxies: Dictionary = {}` mapping strict relative source `NodePath` keys (`.` for a root mesh) to non-null `Mesh` resources. Active nodes always use the original scene; mapped far layers use proxies with source-authoritative per-surface materials (including null clearing on a private copy) and preserved `material_overlay`, unmapped layers fall back to source, and registration validates paths/targets/surface counts/proxy AABBs atomically. Normalized proxy configuration participates in idempotent re-registration and rejection; save format remains version 2. Headless T27 adds 38 checks (suite now 205) and a separate windowed `far_proxy_parity.gd` verifies proxies on Forward+, Mobile and Compatibility.
 - Rendered benchmark `--far-geometry=source|proxy` supports source-vs-proxy comparisons with general surface primitive-type/element accounting, per-layer proxy mesh/surface/primitive verification and registration/setup cost fields. The Phase 2B report and raw Forward+ 10k/25k/50k plus Mobile/Compatibility 10k evidence are in `docs/far-visual-proxies-2026-12-19.md` and `docs/evidence/2026-12-19-far-visual-proxies/`.
 - Optional pooled-node lifecycle hooks on the archetype root script:
@@ -53,6 +56,10 @@ All notable changes to BubbleLOD are recorded here. The format follows
 
 ### Changed
 
+- `get_stage_profile()` is now a 37-key additive script-visible data/API surface (13 original + 24 new keys); callers that enumerate every Dictionary key will see the additions. No new public method, property, or signal was added.
+- Far-band non-finite handling is consistent through the shared `far_band_contains()` predicate: non-finite positions or yaw are excluded from far membership, non-finite focus is treated as unresolvable, active entities with non-finite positions deactivate, and non-finite velocity remains bounded moving-slot bookkeeping rather than causing rebuild loops.
+- External far-layer mutation recovery is limited to supported invalidation: layer-node deletion/queue-free and direct local visibility toggles are recovered, while reparenting or detaching live layer nodes, ancestor hiding, and arbitrary MultiMesh/mesh/material replacement are unsupported and are not automatically repaired. No public resync API was added.
+- Worst-case continuous-focus workloads that move focus every tick still take the full-rebuild path: measured slowdowns were up to +17.45% in debug and up to +7.91% in release-configured runs on the single tested host (the 10k multi release difference was inconclusive because trial means overlapped); clean-frame savings are not a general hardware guarantee. See `docs/performance.md` and `docs/far-band-dirty-tracking-2026-12-19.md` for full qualifications.
 - Re-registering an existing archetype name now also compares normalized far-proxy configuration: same scene + same resolved proxy mapping remains an idempotent no-op, while a different/missing proxy configuration is rejected with an error and leaves runtime state untouched.
 - The rendered benchmark derives expected primitive counts from mesh surface primitive types and array/index element counts instead of assuming triangles, and verifies proxy layers actually render their configured proxy meshes.
 - `register_archetype()` no longer replaces or appends to an existing
@@ -78,6 +85,9 @@ All notable changes to BubbleLOD are recorded here. The format follows
 
 ### Fixed
 
+- Far-band runtime tracking now recovers visibility and membership after `load_world()` and `clear_world()` resets: visible far layers are hidden, stale visibility is reconciled on clean ticks and no-focus frames, and loaded velocity/moving tracking is rebuilt without clean-tick churn.
+- Deferred retirement preserves post-integration velocity changes and moving-list compaction/reuse updates inverse indices safely, so each moved entity is consumed exactly once and repeated clean ticks remain zero-work.
+- Incremental dirty preflight validation runs before any buffer, bounds, or counter mutation and falls back to a full rebuild in the same `update_far_visuals()` call on defensive invariant mismatches, preventing partial writes or duplicate uploads.
 - Pooled nodes can no longer leak the previous entity's pitch/roll/scale,
   visibility, process mode, or game-owned state: nodes reset to the archetype
   baseline before reuse, and optional state hooks carry per-entity data.
