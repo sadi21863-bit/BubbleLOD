@@ -29,7 +29,7 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-FENCE_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})")
+FENCE_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
 WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:[\\/]")
 ESCAPE_RE = re.compile(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~ ])")
 
@@ -66,6 +66,17 @@ def _strip_inline_code(line: str) -> str:
     return "".join(result)
 
 
+def _is_opening_fence(match: re.Match[str]) -> bool:
+    """Return whether a fence match opens a block, following CommonMark.
+
+    A backtick fence may not carry a backtick in its info string, so a line
+    such as ```x``` text is inline code followed by text, not an unclosed fence.
+    """
+    if match.group(1)[0] == "`":
+        return "`" not in match.group(2)
+    return True
+
+
 def _strip_fenced_code(text: str) -> str:
     """Blank fenced code blocks and inline code while preserving line numbers."""
     output: list[str] = []
@@ -74,12 +85,20 @@ def _strip_fenced_code(text: str) -> str:
     for line in text.splitlines():
         match = FENCE_RE.match(line)
         if fence_char:
-            if match and match.group(1)[0] == fence_char and len(match.group(1)) >= fence_len:
+            # A closing fence uses the same character, is at least as long as
+            # the opener and has no info string. A line like "```py" inside a
+            # block is content, not a closer.
+            if (
+                match
+                and match.group(1)[0] == fence_char
+                and len(match.group(1)) >= fence_len
+                and not match.group(2).strip()
+            ):
                 fence_char = ""
                 fence_len = 0
             output.append("")
             continue
-        if match:
+        if match and _is_opening_fence(match):
             fence_char = match.group(1)[0]
             fence_len = len(match.group(1))
             output.append("")

@@ -52,9 +52,6 @@ $ErrorActionPreference = "Stop"
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $manifest = Join-Path $repoRoot "demo/bin/bubble_lod.gdextension"
-if (-not (Test-Path -LiteralPath $manifest)) {
-    throw "Missing $manifest. Build the extension first."
-}
 
 $outputRoot = Join-Path $repoRoot $OutputDir
 $stageRoot = Join-Path $outputRoot "package"
@@ -65,8 +62,14 @@ $tempZipPath = Join-Path $outputRoot ("bubble_lod-addon$suffix.tmp-" + [Guid]::N
 
 try {
     # Never leave a stale package that could be mistaken for this run's output.
+    # This runs before the manifest precondition so that even a missing build
+    # cannot leave an older ZIP behind looking like this run's result.
     if (Test-Path -LiteralPath $zipPath) {
         Remove-Item -LiteralPath $zipPath -Force
+    }
+
+    if (-not (Test-Path -LiteralPath $manifest)) {
+        throw "Missing $manifest. Build the extension first."
     }
 
     if (Test-Path -LiteralPath $stageRoot) {

@@ -120,6 +120,25 @@ class ValidateAddonMarkdownLinksTests(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertIn("docs/Guide.md", errors[0])
 
+    def test_inline_backticks_at_line_start_do_not_open_a_fence(self) -> None:
+        with (self.root / "README.md").open("a", encoding="utf-8") as fh:
+            fh.write("\n```x``` then [real link](missing-after-inline.md)\n")
+        _, _, errors = validator.validate_tree(self.root)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("missing-after-inline.md", errors[0])
+
+    def test_fence_info_string_does_not_close_the_block(self) -> None:
+        (self.root / "fence.md").write_text(
+            "# Fence\n\n"
+            "```markdown\n"
+            "```py\n"
+            "[still fenced](missing-inside-fence.md)\n"
+            "```\n",
+            encoding="utf-8",
+        )
+        _, _, errors = validator.validate_tree(self.root)
+        self.assertEqual(errors, [])
+
     def test_cli_exit_codes_and_messages(self) -> None:
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
