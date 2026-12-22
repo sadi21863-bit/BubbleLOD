@@ -1,0 +1,12 @@
+{
+  "godot_sha256": "c8f0a6bc45a19b33541501e57f6f7cd972ab18453743266339d495cbbe846643",
+  "artifact_debug_dll_sha256": "d29c361e6ffe59d851905d36b7123f61140a5c6fdc962bb73fee97e8315e4ceb",
+  "artifact_release_dll_sha256": "01fc3fff25dcc23114cf1f256a96f7ec023d3a992760061097fae75a02fc4ed7",
+  "fresh_install_exit": 0,
+  "release_suite_exit": 0,
+  "release_suite_pass_lines": 249,
+  "release_suite_fail_lines": 0,
+  "export_exit": 0,
+  "exported_run_exit": 0,
+  "exported_exe_sha256": "da99933b8b06c0316ea862f45f1470b4868e74b09a0dbe19a8893cea0bd3030e"
+}

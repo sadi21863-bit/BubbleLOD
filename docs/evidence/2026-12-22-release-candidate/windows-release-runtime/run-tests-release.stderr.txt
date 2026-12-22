@@ -1,0 +1,417 @@
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:428)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:437)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2599)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:449)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:595)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:618)
+ERROR: bubble_lod: spawn() cannot be called from a state hook.
+   at: spawn (src\bubble_lod_manager.cpp:2594)
+   GDScript backtrace (most recent call first):
+       [0] _bubble_lod_reset_state (res://test/lifecycle_probe.gd:69)
+       [1] _run_tests (res://test/run_tests.gd:698)
+ERROR: bubble_lod: _bubble_lod_capture_state() returned a non-data payload (Object/Callable/Signal/RID or cyclic container); clearing stored payload.
+   at: capture_entity_payload (src\bubble_lod_manager.cpp:2072)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:850)
+ERROR: bubble_lod: set_entity_payload() requires a data-only Variant payload (no Object, Callable, Signal, RID, or cyclic container).
+   at: set_entity_payload (src\bubble_lod_manager.cpp:2698)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:1006)
+ERROR: bubble_lod: set_entity_payload() requires a data-only Variant payload (no Object, Callable, Signal, RID, or cyclic container).
+   at: set_entity_payload (src\bubble_lod_manager.cpp:2698)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:1006)
+ERROR: bubble_lod: set_entity_payload() requires a data-only Variant payload (no Object, Callable, Signal, RID, or cyclic container).
+   at: set_entity_payload (src\bubble_lod_manager.cpp:2698)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:1006)
+ERROR: bubble_lod: set_entity_payload() requires a data-only Variant payload (no Object, Callable, Signal, RID, or cyclic container).
+   at: set_entity_payload (src\bubble_lod_manager.cpp:2698)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:1006)
+ERROR: bubble_lod: set_entity_payload() requires a data-only Variant payload (no Object, Callable, Signal, RID, or cyclic container).
+   at: set_entity_payload (src\bubble_lod_manager.cpp:2698)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:1006)
+ERROR: bubble_lod: set_entity_payload() requires a data-only Variant payload (no Object, Callable, Signal, RID, or cyclic container).
+   at: set_entity_payload (src\bubble_lod_manager.cpp:2698)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:1006)
+ERROR: bubble_lod: load_world() rejected a snapshot with an invalid entity payload.
+   at: load_world (src\bubble_lod_manager.cpp:3008)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:1066)
+ERROR: bubble_lod: load_world() rejected a snapshot with an invalid entity payload.
+   at: load_world (src\bubble_lod_manager.cpp:3008)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:1086)
+ERROR: bubble_lod: load_world() rejected the snapshot.
+   at: load_world (src\bubble_lod_manager.cpp:2994)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:1108)
+ERROR: bubble_lod: register_archetype() rejected replacing the scene for existing archetype 'slot_a'; choose a new archetype name.
+   at: register_archetype (src\bubble_lod_manager.cpp:442)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:1277)
+ERROR: bubble_lod: far_proxies keys for archetype 'inv_non_nodepath_key' must be NodePath values relative to the archetype root.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:740)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2140)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2599)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2141)
+ERROR: bubble_lod: far proxy path 'Missing' does not resolve in archetype 'inv_unknown_path'.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:768)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2140)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2599)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2141)
+ERROR: bubble_lod: invalid far proxy path '../NoMaterialMesh' for archetype 'inv_parent_traversal': path must not contain parent traversal '..'.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2140)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2599)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2141)
+ERROR: bubble_lod: invalid far proxy path 'NoMaterialMesh/../NoMaterialMesh' for archetype 'inv_nested_parent_traversal': path must not contain parent traversal '..'.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2140)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2599)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2141)
+ERROR: bubble_lod: invalid far proxy path '/root/NullRoot/NoMaterialMesh' for archetype 'inv_absolute_path': path must be relative to the archetype scene root.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2140)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2599)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2141)
+ERROR: bubble_lod: invalid far proxy path 'NoMaterialMesh:foo' for archetype 'inv_subname_path': path must not contain subnames.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2140)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2599)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2141)
+ERROR: bubble_lod: invalid far proxy path '' for archetype 'inv_empty_path': path is empty.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:747)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2140)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2599)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2141)
+ERROR: bubble_lod: far proxy path '.' in archetype 'inv_non_layer_root' is not a visible static MeshInstance3D source layer (hidden or ineligible nodes cannot be mapped).
+   at: extract_far_visual (src\bubble_lod_manager.cpp:774)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2140)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2599)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2141)
+ERROR: bubble_lod: far proxy for path 'NoMaterialMesh' in archetype 'inv_null_value' must be a non-null Mesh.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:753)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2140)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2599)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2141)
+ERROR: bubble_lod: far proxy for path 'NoMaterialMesh' in archetype 'inv_wrong_value_type' must be a Mesh resource.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:760)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2140)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2599)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2141)
+ERROR: bubble_lod: far proxy for path 'NoMaterialMesh' in archetype 'inv_surface_mismatch' must have the same non-zero surface count as the source (1), got 2.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:793)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2140)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2599)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2141)
+ERROR: bubble_lod: far proxy for path 'NoMaterialMesh' in archetype 'inv_zero_surface_proxy' must have the same non-zero surface count as the source (1), got 0.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:793)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2140)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2599)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2141)
+ERROR: bubble_lod: invalid far proxy bounds for path 'NoMaterialMesh' in archetype 'inv_zero_extent_bounds': proxy AABB has no meaningful extent (all axes <= 0.0001).
+   at: extract_far_visual (src\bubble_lod_manager.cpp:801)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2140)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2599)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2141)
+ERROR: bubble_lod: far proxy path 'HiddenMesh' in archetype 'inv_hidden_mesh' is not a visible static MeshInstance3D source layer (hidden or ineligible nodes cannot be mapped).
+   at: extract_far_visual (src\bubble_lod_manager.cpp:774)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2140)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2599)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2141)
+ERROR: bubble_lod: far proxy path 'Group' in archetype 'inv_non_mesh_node' is not a visible static MeshInstance3D source layer (hidden or ineligible nodes cannot be mapped).
+   at: extract_far_visual (src\bubble_lod_manager.cpp:774)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2140)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2599)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2141)
+ERROR: bubble_lod: multiple far proxy paths resolve to the same source mesh in archetype 'inv_duplicate_alias' ('./Group/EmbeddedSurfaces').
+   at: extract_far_visual (src\bubble_lod_manager.cpp:780)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2140)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2599)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2141)
+ERROR: bubble_lod: invalid far proxy bounds for path 'NoMaterialMesh' in archetype 'inv_non_finite_bounds': proxy AABB position/size contains a non-finite value.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:801)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2140)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2599)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2141)
+ERROR: bubble_lod: invalid far proxy bounds for path 'NoMaterialMesh' in archetype 'inv_negative_bounds': proxy AABB size has a negative component.
+   at: extract_far_visual (src\bubble_lod_manager.cpp:801)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2140)
+ERROR: bubble_lod: spawn() called with an unregistered archetype.
+   at: spawn (src\bubble_lod_manager.cpp:2599)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2141)
+ERROR: bubble_lod: register_archetype() rejected changing the far-visual proxy configuration for existing archetype 'cfg_proxy'; choose a new archetype name.
+   at: register_archetype (src\bubble_lod_manager.cpp:488)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2197)
+ERROR: bubble_lod: register_archetype() rejected changing the far-visual proxy configuration for existing archetype 'cfg_proxy'; omit or match the original proxy dictionary, or choose a new archetype name.
+   at: register_archetype (src\bubble_lod_manager.cpp:457)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2198)
+ERROR: bubble_lod: register_archetype() rejected replacing the scene for existing archetype 'cfg_proxy'; choose a new archetype name.
+   at: register_archetype (src\bubble_lod_manager.cpp:442)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2199)
+ERROR: bubble_lod: register_archetype() rejected changing the far-visual proxy configuration for existing archetype 'cfg_legacy'; choose a new archetype name.
+   at: register_archetype (src\bubble_lod_manager.cpp:488)
+   GDScript backtrace (most recent call first):
+       [0] _run_tests (res://test/run_tests.gd:2218)

@@ -1,0 +1,22 @@
+{
+  "zip_name": "bubble_lod-addon.zip",
+  "zip_size_bytes": 3725486,
+  "zip_sha256": "6b5e1e2f1a35c4f5c7a6726463d0cc3a4116f56abedee22ed8d47fa934b9c993",
+  "sha256sums_match": true,
+  "zip_testzip": null,
+  "entry_count": 19,
+  "manifest_library_count": 10,
+  "platform_artifacts_matched": 10,
+  "validator_exit": 0,
+  "validator_stdout": "OK: validated 20 local Markdown link(s) across 8 Markdown file(s).",
+  "validator_stderr": "",
+  "readme": {
+    "sha256": "3c046b62c7db2e6b9054ca59057dc71ab942aca0c531432fc1860fb0cf0933ab",
+    "bytes": 13440,
+    "lines": 145,
+    "addon_marker_present": false,
+    "screenshots_heading_present": false,
+    "building_heading_present": false,
+    "repository_layout_heading_present": false
+  }
+}

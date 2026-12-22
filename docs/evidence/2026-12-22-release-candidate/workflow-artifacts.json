@@ -1,0 +1,50 @@
+[
+  {
+    "id": 17575737618,
+    "name": "bubble_lod-release-windows",
+    "size_in_bytes": 894222,
+    "expired": false,
+    "created_at": "2026-12-22T17:36:44Z",
+    "expires_at": "2026-12-29T17:36:44Z"
+  },
+  {
+    "id": 17575392053,
+    "name": "bubble_lod-addon",
+    "size_in_bytes": 3699094,
+    "expired": false,
+    "created_at": "2026-12-22T17:37:16Z",
+    "expires_at": "2027-03-22T17:02:02Z"
+  },
+  {
+    "id": 17572168456,
+    "name": "bubble_lod-release-web",
+    "size_in_bytes": 503533,
+    "expired": false,
+    "created_at": "2026-12-22T17:03:13Z",
+    "expires_at": "2026-12-29T17:03:12Z"
+  },
+  {
+    "id": 17572083567,
+    "name": "bubble_lod-release-linux",
+    "size_in_bytes": 1004645,
+    "expired": false,
+    "created_at": "2026-12-22T17:02:39Z",
+    "expires_at": "2026-12-29T17:02:38Z"
+  },
+  {
+    "id": 17570323932,
+    "name": "bubble_lod-release-macos",
+    "size_in_bytes": 619470,
+    "expired": false,
+    "created_at": "2026-12-22T17:03:01Z",
+    "expires_at": "2026-12-29T17:02:59Z"
+  },
+  {
+    "id": 17570024912,
+    "name": "bubble_lod-release-android",
+    "size_in_bytes": 623092,
+    "expired": false,
+    "created_at": "2026-12-22T17:03:07Z",
+    "expires_at": "2026-12-29T17:03:03Z"
+  }
+]

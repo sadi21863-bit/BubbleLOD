@@ -1,0 +1,13 @@
+command=C:\Users\aditya\Desktop\Godot472\Godot_v4.7.2-stable_win64_console.exe --headless --path C:\Users\aditya\AppData\Local\Temp\opencode\candidate-51117300946\winwork\demo-release-runtime --script res://test/run_tests.gd
+godot_sha256=c8f0a6bc45a19b33541501e57f6f7cd972ab18453743266339d495cbbe846643
+artifact_release_dll_sha256=01fc3fff25dcc23114cf1f256a96f7ec023d3a992760061097fae75a02fc4ed7
+staged_debug_key_dll_sha256=01fc3fff25dcc23114cf1f256a96f7ec023d3a992760061097fae75a02fc4ed7
+staged_release_key_dll_sha256=01fc3fff25dcc23114cf1f256a96f7ec023d3a992760061097fae75a02fc4ed7
+run-tests-release_exit=0
+run-tests-release_stdout_bytes=16670
+run-tests-release_stderr_bytes=25155
+run-tests-release_stdout_sha256=570d46c173d11f99c17918afadde8f9db7b64e0050686656d1f898fa2faaa663
+run-tests-release_stderr_sha256=d21fd684dcfec0be340d49470d2d7c2e76c3ea9a98f17e0428c23d31067e3d60
+pass_lines=249
+fail_lines=0
+final_line=TESTS PASS (0 failures)

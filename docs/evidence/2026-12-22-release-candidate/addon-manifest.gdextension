@@ -1,0 +1,37 @@
+[configuration]
+
+entry_symbol = "bubble_lod_init"
+compatibility_minimum = "4.6"
+reloadable = false
+
+[libraries]
+; Relative paths ensure that our GDExtension can be placed anywhere in the project directory.
+; File names must match godot-cpp's SCons suffix:
+;   .<platform>.<target>[.dev][.double].<arch>[.simulator][.nothreads]
+; i.e. ".double" goes *before* the architecture, and ".nothreads" is only added
+; when the build uses threads=no (the default is threads=yes).
+macos.single.debug = "./macos/libbubble_lod.macos.template_debug.dylib"
+macos.single.release = "./macos/libbubble_lod.macos.template_release.dylib"
+
+
+
+windows.x86_64.single.debug = "./windows/bubble_lod.windows.template_debug.x86_64.dll"
+windows.x86_64.single.release = "./windows/bubble_lod.windows.template_release.x86_64.dll"
+
+linux.x86_64.single.debug = "./linux/libbubble_lod.linux.template_debug.x86_64.so"
+linux.x86_64.single.release = "./linux/libbubble_lod.linux.template_release.x86_64.so"
+
+
+
+
+
+
+android.arm64.single.debug = "./android/libbubble_lod.android.template_debug.arm64.so"
+android.arm64.single.release = "./android/libbubble_lod.android.template_release.arm64.so"
+
+
+
+; Web: built with threads=no (Godot's default web export is single-threaded),
+; so the file names carry the ".nothreads" feature tag.
+web.wasm32.single.debug = "./web/libbubble_lod.web.template_debug.wasm32.nothreads.wasm"
+web.wasm32.single.release = "./web/libbubble_lod.web.template_release.wasm32.nothreads.wasm"

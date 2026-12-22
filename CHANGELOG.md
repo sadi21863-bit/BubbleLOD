@@ -6,6 +6,15 @@ All notable changes to BubbleLOD are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
+Phase 2B-3 feature release: optional authored far-visual proxies, clean-tick
+far-band fast path with incremental dirty updates, detailed far-band stage
+profiling, and pooled-node lifecycle/payload hardening. No new public method,
+property, or signal was added; `get_stage_profile()` gains 24 additive keys
+(37 total), and save format version 2 remains readable from version 1
+snapshots.
+
 ### Added
 
 - Phase 2B-3 far-band clean-frame fast path and membership-stable incremental dirty updates: unchanged ticks skip far scans, transforms/bounds/population, `MultiMesh.set_buffer()`, AABB updates and visibility calls after layer-node validation; moving far members are rewritten in place with conservative expand-only bounds and exact full rebuilds after 600 dirty updates or 2x diagonal growth; structural changes and defensive preflight mismatches invalidate and fall back to the full rebuild path. T28 adds 39 checks (suite now 249).
@@ -109,6 +118,10 @@ All notable changes to BubbleLOD are recorded here. The format follows
   so godot-cpp's CMake generator configures successfully, and no longer
   requires CMake 3.19's `COMMAND_ERROR_IS_FATAL`; the declared minimum remains
   3.17.
+- Packaging validates shipped inline Markdown links and image references
+  (including images nested inside link labels) before writing the zip, rejects
+  stale target zips by removing them before validation, and promotes a
+  temporary zip only after successful compression.
 
 ## [0.1.1] — 2026-12-09
 
@@ -161,6 +174,7 @@ First public build.
   single-threaded Web (wasm32).
 - The packaged manifest lists only libraries present in the zip.
 
-[Unreleased]: https://github.com/sadi21863-bit/BubbleLOD/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/sadi21863-bit/BubbleLOD/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/sadi21863-bit/BubbleLOD/releases/tag/v0.2.0
 [0.1.0]: https://github.com/sadi21863-bit/BubbleLOD/releases/tag/v0.1.0
 [0.1.1]: https://github.com/sadi21863-bit/BubbleLOD/releases/tag/v0.1.1

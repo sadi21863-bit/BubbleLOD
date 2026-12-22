@@ -1,7 +1,8 @@
-# Asset Store listing — BubbleLOD (next release draft; version pending owner decision)
+# Asset Store listing - BubbleLOD v0.2.0 release candidate
 
-Internal draft for the next Godot Asset Store submission; no version, tag, or
-release has been published for this update. Pricing and the AI disclosure are
+Internal draft for the v0.2.0 Godot Asset Store submission. The release
+candidate package has been verified from a non-publishing workflow run; no
+version has been tagged or published yet. Pricing and the AI disclosure are
 draft wording; confirm both against the live form.
 
 ## Store fields
@@ -16,11 +17,11 @@ draft wording; confirm both against the live form.
 | Issue tracker | https://github.com/sadi21863-bit/BubbleLOD/issues |
 | Minimum Godot | 4.6 |
 | Maximum Godot | **4.8** |
-| Version | **Pending owner decision** (v0.1.1 is the current published release) |
+| Version | **0.2.0** release candidate (latest published release is v0.1.1) |
 | Price | Free — the Store's pricing tab is free-only during the beta (optional donations link) |
 | Icon | `assets/icon.png` (512×512) |
 | Thumbnail | `assets/thumbnail.png` (1280×720, 16:9) |
-| Artifact | `bubble_lod-addon.zip` from a future tagged `release.yml` run (one zip, five platforms); validation runs do not publish |
+| Artifact | `bubble_lod-addon.zip` from the eventual tagged `release.yml` run (one zip, five platforms); candidate inspected from non-publishing run `51117300946` |
 
 ## Short description
 
@@ -199,9 +200,10 @@ limit if needed):
 > assistance. All code is reviewed, built and tested by the publisher; the
 > shipped binaries are built from the public source at the tagged commit.
 
-## Changelog — next release draft (version pending)
+## Changelog - v0.2.0 release candidate
 
-No version or publication is assigned yet. Draft notes for the next release:
+Prepared for v0.2.0; no tag or publication is assigned yet. Curated release
+notes are in [`release-notes-v0.2.0.md`](release-notes-v0.2.0.md). Highlights:
 
 - Added optional authored far-visual proxy meshes (`far_proxies`) with strict
   validation, source-authoritative per-surface materials (including null
@@ -210,8 +212,13 @@ No version or publication is assigned yet. Draft notes for the next release:
   updates, with conservative bounded bounds (exact full rebuild after 600 dirty
   updates or 2x diagonal growth) and full rebuild fallback for structural
   changes.
+- Added pooled-node lifecycle hooks and data-only per-entity payloads; save
+  format version 2 remains readable for version 1 snapshots.
 - `get_stage_profile()` keeps its original 13 keys and adds 24 additive
   detailed timing/counter keys (37 total); no new method, property or signal.
+- Packaging validates shipped inline Markdown links and image references
+  (including images nested in link labels), removes stale target zips before
+  validation and promotes a temporary zip only after successful compression.
 - Documented non-finite input handling and supported/unsupported external
   far-layer mutation behavior.
 - Performance qualification: clean frozen-far ticks improved substantially on
@@ -260,16 +267,22 @@ Suggested additional screenshots (optional for the next release):
 5. Submit zip + thumbnail + screenshots; fill min/max Godot version and confirm
    the free price and the AI disclosure.
 
-**Current validation status (2026-12-21):** non-publishing release workflow run
-`50807394930` compiled both debug and release libraries for all five targets
-(Linux x86_64, Windows x86_64, macOS universal, Android arm64, Web
-single-threaded wasm32), packaged and checksummed the ten-library ZIP, and was
-verified with Windows-only fresh-install (editor/debug library) and
-exported-release headless class/API smoke tests. Linux, macOS, Android, Web and
-hybrid release runtime were **not** tested. No tag or GitHub Release was created
-by that validation run. The packaged Markdown link check failed on the original
-run artifact and is now enforced during packaging; the corrected package still
-requires a fresh workflow-generated artifact check after merge.
+**Current validation status (2026-12-22):** non-publishing release workflow run
+`51117300946` on `main` at `9a712fd` compiled both debug and release libraries
+for all five targets (Linux x86_64, Windows x86_64, macOS universal, Android
+arm64, Web single-threaded wasm32) and packaged and checksummed the
+ten-library ZIP: 3,725,486 bytes, SHA-256
+`6b5e1e2f1a35c4f5c7a6726463d0cc3a4116f56abedee22ed8d47fa934b9c993`, 19 entries,
+10/10 manifest libraries matching the platform build artifacts, no unwanted
+build files, and packaged Markdown validation OK (20 local links across 8
+files). Windows x86_64 checks with Godot 4.7.2-stable against that exact
+artifact passed: fresh-install probe, 249/249 checks against the artifact
+release DLL, and an exported-release headless probe (`debug_stats()` 9 keys,
+`get_stage_profile()` 37 keys). The tag-only release step was skipped, so no
+tag or GitHub Release was created. Linux, macOS, Android, Web and hybrid
+release runtime were **not** tested; human install, Android/Web exported
+runtime and macOS hardware gates remain tracked in issues #1, #2 and #4. See
+`docs/evidence/2026-12-22-release-candidate/SUMMARY.md`.
 
 Latest historical release pass (2026-12-09, tag `v0.1.1`, run `48263469793`): zip
 3,187,449 bytes (3.04 MiB), ten manifest entries present, SHA-256

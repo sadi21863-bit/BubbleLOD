@@ -1,0 +1,1 @@
+OK: validated 20 local Markdown link(s) across 8 Markdown file(s).

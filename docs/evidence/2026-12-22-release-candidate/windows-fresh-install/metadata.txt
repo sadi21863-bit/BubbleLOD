@@ -1,0 +1,9 @@
+command=C:\Users\aditya\Desktop\Godot472\Godot_v4.7.2-stable_win64_console.exe --path C:\Users\aditya\AppData\Local\Temp\opencode\candidate-51117300946\winwork\fresh-install-project --headless --script res://probe.gd
+godot_sha256=c8f0a6bc45a19b33541501e57f6f7cd972ab18453743266339d495cbbe846643
+artifact_debug_dll_sha256=d29c361e6ffe59d851905d36b7123f61140a5c6fdc962bb73fee97e8315e4ceb
+staged_debug_dll_sha256=d29c361e6ffe59d851905d36b7123f61140a5c6fdc962bb73fee97e8315e4ceb
+probe_exit=0
+probe_stdout_bytes=156
+probe_stderr_bytes=0
+probe_stdout_sha256=082f99050eddebbe60f237a28ba05e33bab676c74d7aa24ca976731f65c99f1f
+probe_stderr_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

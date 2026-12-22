@@ -1,0 +1,7 @@
+sha256=3c046b62c7db2e6b9054ca59057dc71ab942aca0c531432fc1860fb0cf0933ab
+bytes=13440
+lines=145
+addon_marker_present=False
+screenshots_heading_present=False
+building_heading_present=False
+repository_layout_heading_present=False
